@@ -7,6 +7,7 @@ import { ComposePage } from './pages/Compose'
 import { SyncPage } from './pages/Sync'
 import { AccountsPage } from './pages/Accounts'
 import { HistoryPage } from './pages/History'
+import { InsightsPage } from './pages/Insights'
 import { FailuresPage } from './pages/Failures'
 import { DiagnosticsPage } from './pages/Diagnostics'
 import { bindConsoleProgressListener, bindHandoffListener, useConsoleStore } from './lib/store'
@@ -39,6 +40,7 @@ export default function ConsoleApp() {
           <Route path="/sync" element={<SyncPage />} />
           <Route path="/accounts" element={<AccountsPage />} />
           <Route path="/history" element={<HistoryPage />} />
+          <Route path="/insights" element={<InsightsPage />} />
           <Route path="/failures" element={<FailuresPage />} />
           <Route path="/diagnostics" element={<DiagnosticsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

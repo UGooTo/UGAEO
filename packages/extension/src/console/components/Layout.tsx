@@ -13,6 +13,7 @@ import {
   Send,
   Settings2,
   Sparkles,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react'
@@ -29,6 +30,7 @@ const NAV = [
   { to: '/sync', label: '同步', icon: Send, desc: '选择平台并发布文章' },
   { to: '/accounts', label: '账号', icon: Users, desc: '多平台登录状态查验' },
   { to: '/history', label: '记录', icon: History, desc: '每次同步的明细' },
+  { to: '/insights', label: '效果', icon: TrendingUp, desc: '阅读、互动与询盘归因' },
   { to: '/failures', label: '失败处理', icon: AlertTriangle, desc: '失败原因与返回编辑' },
   { to: '/diagnostics', label: '自检', icon: ScanSearch, desc: '逐平台验证通不通、有没有坑' },
 ]

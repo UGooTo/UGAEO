@@ -53,6 +53,7 @@ import {
   type ActiveSyncState,
 } from './sync-service'
 import { runAITask, listModels, listModelLibrary, testConnection, type AITask } from './ai-service'
+import { syncAllMetrics } from './metrics-service'
 import {
   addScheduledJob,
   cancelScheduledJob,
@@ -128,6 +129,7 @@ type MessageAction =
   | { type: 'SCHEDULE_LAST_RESULT' }
   | { type: 'DIAGNOSE_PLATFORMS' }
   | { type: 'DIAGNOSE_PAGE'; payload: { platformId: string; dryFill?: boolean; force?: boolean } }
+  | { type: 'METRICS_SYNC' }
 
 /**
  * 消息处理
@@ -739,6 +741,13 @@ async function handleMessage(message: MessageAction, sender?: chrome.runtime.Mes
       return await runAITask(message.payload)
     }
 
+    case 'METRICS_SYNC': {
+      // 效果页「刷新数据」：只跑支持自动取数的平台，失败不影响其它平台
+      return await syncAllMetrics()
+        .then(data => ({ ok: true, data }))
+        .catch(error => ({ ok: false, error: (error as Error).message }))
+    }
+
     case 'SCHEDULE_CREATE': {
       const { article, platforms, publishAt, draftOnlyByPlatform, kind, draftRefs, title } = message.payload
       if (!platforms?.length) {
@@ -1116,6 +1125,8 @@ preCheckPlatformsAuth()
 
 // 设置每日增长指标追踪
 chrome.alarms.create('daily_growth_metrics', { periodInMinutes: 24 * 60 })
+// 每日刷新一次平台侧指标（阅读 / 互动），失败静默等待下次或手填
+chrome.alarms.create('insights_metrics_daily', { periodInMinutes: 24 * 60 })
 // 设置远程配置定期拉取（每 6 小时）
 chrome.alarms.create('remote_config_fetch', { periodInMinutes: 6 * 60 })
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -1124,6 +1135,9 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   }
   if (alarm.name === 'remote_config_fetch') {
     fetchRemoteConfig().catch(() => {})
+  }
+  if (alarm.name === 'insights_metrics_daily') {
+    syncAllMetrics().catch(() => {})
   }
   // 定时发布任务
   handleScheduledAlarm(alarm.name)

@@ -120,6 +120,23 @@ vi.mock('@ugaeo/core', async () => {
     PLATFORM_PROFILES: actual.PLATFORM_PROFILES,
     getPlatformProfile: actual.getPlatformProfile,
     CONTENT_KIND_LABEL: actual.CONTENT_KIND_LABEL,
+    // 效果追踪 / 归因（纯函数，页面与落库都直接透传真实实现）
+    buildTrackingCode: actual.buildTrackingCode,
+    buildAttributionLink: actual.buildAttributionLink,
+    appendUtm: actual.appendUtm,
+    appendCallToAction: actual.appendCallToAction,
+    summarize: actual.summarize,
+    byPlatform: actual.byPlatform,
+    trendSeries: actual.trendSeries,
+    contentStats: actual.contentStats,
+    channelBreakdown: actual.channelBreakdown,
+    funnel: actual.funnel,
+    formatCompact: actual.formatCompact,
+    rate: actual.rate,
+    resolveInquiryContent: actual.resolveInquiryContent,
+    buildReviewPrompt: actual.buildReviewPrompt,
+    parseNextActions: actual.parseNextActions,
+    interactionOf: actual.interactionOf,
   }
 })
 

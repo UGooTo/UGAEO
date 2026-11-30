@@ -1,9 +1,11 @@
 import { useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, CheckCircle2, Clock3, LogIn, Send, Users } from 'lucide-react'
-import { isLocalToolPlatform } from '@ugaeo/core'
+import { AlertTriangle, ArrowRight, BarChart3, CheckCircle2, Clock3, LogIn, Send, Users } from 'lucide-react'
+import { formatCompact, isLocalToolPlatform, summarize, trendSeries } from '@ugaeo/core'
 import { isManualOnly } from '../lib/publish-flow'
 import { collectFailures, useConsoleStore } from '../lib/store'
+import { useInsightsStore } from '../lib/insights-store'
+import { TrendChart } from '../components/charts'
 import { formatRelative } from '../lib/format'
 import { PlatformIcon, ResultPill } from '../components/PlatformBadge'
 
@@ -41,10 +43,12 @@ function StatCard({
 
 export function OverviewPage() {
   const { platforms, history, lastCheckedAt, openPlatform, refreshPlatforms, refreshHistory } = useConsoleStore()
+  const { perf, inquiries, refresh: refreshInsights } = useInsightsStore()
 
   useEffect(() => {
     refreshHistory().catch(() => {})
-  }, [refreshHistory])
+    refreshInsights().catch(() => {})
+  }, [refreshHistory, refreshInsights])
 
   // 本地工具（Markdown 压缩包）不是平台，不能占登录率的分母
   const dslPlatforms = platforms.filter(p => p.sourceType !== 'cms' && !isLocalToolPlatform(p.id))
@@ -58,6 +62,9 @@ export function OverviewPage() {
     [history]
   )
   const recent = history.slice(0, 4)
+
+  const effect = useMemo(() => summarize(perf, inquiries), [perf, inquiries])
+  const effectTrend = useMemo(() => trendSeries(perf, inquiries, 14), [perf, inquiries])
 
   return (
     <div className="space-y-6">
@@ -84,6 +91,50 @@ export function OverviewPage() {
           hint="可直发 + AI 自动发布；词条平台需人工"
         />
       </div>
+
+      {/* 分发效果：概览上直接给「发了之后怎么样」，细节在效果页 */}
+      <section className="uga-card p-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="flex items-center gap-1.5 text-sm font-medium">
+            <BarChart3 className="h-3.5 w-3.5 text-muted-foreground" />
+            分发效果
+          </h2>
+          <Link to="/insights" className="flex items-center gap-1 text-xs text-primary hover:underline">
+            效果详情 <ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
+
+        {perf.length === 0 ? (
+          <p className="py-6 text-center text-xs text-muted-foreground">
+            还没有效果数据。发布一次后，各平台链接会自动入账；阅读数可自动取或手填。
+          </p>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                { label: '已分发内容', value: `${effect.contents} 篇`, hint: `${effect.published} 次成功` },
+                { label: '累计阅读', value: formatCompact(effect.views), hint: `${effect.interactions} 次互动` },
+                { label: '询盘', value: `${effect.inquiries} 条`, hint: effect.won ? `成交 ${effect.won}` : '暂无成交' },
+                {
+                  label: '询盘 / 万阅读',
+                  value: effect.views ? ((effect.inquiries / effect.views) * 10000).toFixed(1) : '—',
+                  hint: effect.bestPlatform ? `最佳平台 ${effect.bestPlatform}` : '待更多数据',
+                },
+              ].map(item => (
+                <div key={item.label} className="rounded-lg border bg-background/60 p-3">
+                  <p className="text-[10.5px] text-muted-foreground">{item.label}</p>
+                  <p className="mt-0.5 text-lg font-semibold tabular-nums">{item.value}</p>
+                  <p className="truncate text-[10px] text-muted-foreground">{item.hint}</p>
+                </div>
+              ))}
+            </div>
+            <div>
+              <p className="mb-1 text-[10.5px] text-muted-foreground">近 14 天累计阅读</p>
+              <TrendChart points={effectTrend} height={132} />
+            </div>
+          </div>
+        )}
+      </section>
 
       <div className="grid grid-cols-3 gap-4">
         <div className="uga-card col-span-2 p-5">

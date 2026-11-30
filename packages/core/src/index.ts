@@ -16,5 +16,8 @@ export * from './lib'
 // 对外地址（唯一真源）
 export * from './endpoints'
 
+// 效果追踪 / 询盘归因
+export * from './insights'
+
 // Version
 export const VERSION = '2.10.0'
