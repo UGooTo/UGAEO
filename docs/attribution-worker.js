@@ -19,6 +19,89 @@ const HOME = 'https://www.ugooto.cn/'
 /** 收紧到自己的官网域名，避免被别的站拿去当开放代理 */
 const ALLOWED_ORIGINS = ['https://www.ugooto.cn', 'https://ugooto.cn']
 
+/**
+ * 需要注入埋点的站点
+ *
+ * 站点源码改不了也没关系：把 Worker 路由挂到这两个主机上，
+ * 返回 HTML 时在 </head> 前插一段脚本，效果等同于「改了站点代码」。
+ */
+const INJECT_HOSTS = ['www.ugooto.cn', 'ugooto.cn']
+
+/**
+ * 埋点脚本（内联注入，不额外发请求）
+ *
+ * 做四件事：
+ * 1. 从 ?code / ?utm_campaign / Cookie 里取归因码，存 30 天；
+ * 2. 每个会话回传一次 view（用 sessionStorage 去重，刷新不重复计）；
+ * 3. 页面里所有原生表单提交时自动补一个 attr_code 隐藏字段；
+ * 4. 落在感谢页/成功页时自动补一条 inquiry。
+ *
+ * 注意：这里不用反引号和 ${}，整段会被当成字符串塞进 HTML。
+ */
+const TRACK_JS =
+  '(function(){try{' +
+  'var q=new URLSearchParams(location.search);' +
+  'var code=q.get("code")||q.get("utm_campaign")||"";' +
+  'var m=document.cookie.match(/(?:^|;\\s*)ugc=([^;]+)/);' +
+  'if(!code&&m){code=decodeURIComponent(m[1]);}' +
+  'if(!code){return;}' +
+  'code=String(code).toLowerCase();' +
+  'try{document.cookie="ugc="+code+";path=/;max-age=2592000;SameSite=Lax";}catch(e){}' +
+  'window.__ugaeo={code:code};' +
+  'var send=function(ev){try{' +
+  'var body=JSON.stringify({code:code,event:ev,meta:{path:location.pathname}});' +
+  'if(navigator.sendBeacon){navigator.sendBeacon("https://go.ugooto-ai.com/track",new Blob([body],{type:"text/plain;charset=UTF-8"}));}' +
+  'else{fetch("https://go.ugooto-ai.com/track",{method:"POST",headers:{"content-type":"text/plain;charset=UTF-8"},body:body,keepalive:true});}' +
+  '}catch(e){}};' +
+  'var k="ugaeo_view_"+code;' +
+  'try{if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,"1");send("view");}}catch(e){send("view");}' +
+  'document.addEventListener("submit",function(e){try{' +
+  'var f=e.target;if(!f||f.tagName!=="FORM"){return;}' +
+  'if(f.querySelector(\'input[name="attr_code"]\')){return;}' +
+  'var i=document.createElement("input");i.type="hidden";i.name="attr_code";i.value=code;f.appendChild(i);' +
+  '}catch(err){}},true);' +
+  'if(/thank|success|wancheng|chenggong/i.test(location.pathname)){send("inquiry");}' +
+  '}catch(e){}})();'
+
+/** 埋点脚本对外路径（同源，兼容严格的 CSP script-src 'self'） */
+const TRACK_PATH = '/__ugaeo/t.js'
+
+/**
+ * 给 HTML 响应注入埋点脚本；非 HTML 原样放行
+ *
+ * 注意：这个函数挂在用户官网的流量上，任何一步出错都必须让页面照常返回 ——
+ * 宁可少记一次，也不能因为统计脚本把站点搞白屏。
+ */
+async function inject(request) {
+  const response = await fetch(request)
+  const type = response.headers.get('content-type') || ''
+  if (!type.includes('text/html') || request.method !== 'GET') return response
+
+  const copy = response.clone()
+  try {
+    return await new HTMLRewriter()
+      .on('head', {
+        element(el) {
+          el.append(`<script src="${TRACK_PATH}" defer></script>`, { html: true })
+        },
+      })
+      .transform(copy)
+  } catch {
+    return response
+  }
+}
+
+function trackScript() {
+  return new Response(TRACK_JS, {
+    headers: {
+      'content-type': 'application/javascript; charset=utf-8',
+      // 脚本不常改，但改完要能立刻生效：5 分钟即可
+      'cache-control': 'public, max-age=300',
+      'access-control-allow-origin': '*',
+    },
+  })
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -29,6 +112,12 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
     const path = url.pathname
+
+    // 官网主机：脚本请求直接给，其余 HTML 注入后透传
+    if (INJECT_HOSTS.includes(url.hostname)) {
+      if (path === TRACK_PATH) return trackScript()
+      return inject(request)
+    }
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS })

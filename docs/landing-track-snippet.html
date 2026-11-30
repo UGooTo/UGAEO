@@ -1,0 +1,82 @@
+<!--
+  UG·AEO 归因埋点（手动粘贴版）
+
+  用法：把下面整段 <script> 复制到官网每个页面的 </head> 之前。
+  只有首页需要带 ?code= 进来，Cookie 会覆盖整个域名，后续页面自动沿用。
+
+  与 Worker 自动注入的那份逻辑完全一致，二选一即可，不要同时装。
+-->
+<script>
+(function () {
+  try {
+    // 1. 取归因码：优先 URL，其次 30 天内的 Cookie
+    var params = new URLSearchParams(location.search);
+    var code = params.get('code') || params.get('utm_campaign') || '';
+    var cookie = document.cookie.match(/(?:^|;\s*)ugc=([^;]+)/);
+    if (!code && cookie) code = decodeURIComponent(cookie[1]);
+    if (!code) return;
+    code = String(code).toLowerCase();
+
+    document.cookie = 'ugc=' + code + ';path=/;max-age=2592000;SameSite=Lax';
+    window.__ugaeo = { code: code };
+
+    // 2. 回传事件（sendBeacon 不阻塞页面关闭）
+    function send(event) {
+      try {
+        var body = JSON.stringify({
+          code: code,
+          event: event,
+          meta: { path: location.pathname }
+        });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon(
+            'https://go.ugooto-ai.com/track',
+            new Blob([body], { type: 'text/plain;charset=UTF-8' })
+          );
+        } else {
+          fetch('https://go.ugooto-ai.com/track', {
+            method: 'POST',
+            headers: { 'content-type': 'text/plain;charset=UTF-8' },
+            body: body,
+            keepalive: true
+          });
+        }
+      } catch (e) {}
+    }
+
+    // 3. 每个会话只记一次 view，刷新不重复计数
+    var key = 'ugaeo_view_' + code;
+    try {
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1');
+        send('view');
+      }
+    } catch (e) {
+      send('view');
+    }
+
+    // 4. 原生表单提交时自动补隐藏字段 attr_code
+    document.addEventListener(
+      'submit',
+      function (e) {
+        try {
+          var form = e.target;
+          if (!form || form.tagName !== 'FORM') return;
+          if (form.querySelector('input[name="attr_code"]')) return;
+          var input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = 'attr_code';
+          input.value = code;
+          form.appendChild(input);
+        } catch (err) {}
+      },
+      true
+    );
+
+    // 5. 落在感谢页/成功页，自动记一条询盘
+    if (/thank|success|wancheng|chenggong/i.test(location.pathname)) {
+      send('inquiry');
+    }
+  } catch (e) {}
+})();
+</script>
