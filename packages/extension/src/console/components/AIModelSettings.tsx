@@ -15,6 +15,7 @@ import {
 import { pickDefaultModel, type ModelCatalog } from '@ugaeo/core'
 import { ApiBaseUrlField } from '../../components/api-base-url-field'
 import { Switch3D } from '../../components/switch-3d'
+import { OFFICIAL_SITE_URL, openOfficialTokenPage } from '../../lib/official-site'
 import {
   DEFAULT_AI_SETTINGS,
   getAISettings,
@@ -151,14 +152,18 @@ export function AIModelSettings({ focus }: Props) {
         </div>
         <Switch3D
           checked={settings.enabled}
-          onChange={next => update({ enabled: next })}
+          onChange={next => {
+            update({ enabled: next })
+            // 开启的那一刻就把人送到官方取 Key 页面，省掉「去哪申请」这一步
+            if (next) openOfficialTokenPage()
+          }}
           label="启用 AI 能力"
         />
       </div>
 
-      {/* 官方站点引导：先把 Key 拿到手，再谈下面的地址与模型 */}
+      {/* 官方站点引导：先把 Key 拿到手，再谈下面的地址与模型。网址不单独展示，整卡可点 */}
       <a
-        href="https://api.ugooto-ai.com/console/token"
+        href={OFFICIAL_SITE_URL}
         target="_blank"
         rel="noreferrer"
         className="group flex items-start gap-2.5 rounded-lg border border-primary/25 bg-primary/[0.04] p-3 transition-colors hover:border-primary/50 hover:bg-primary/[0.08]"
@@ -171,9 +176,6 @@ export function AIModelSettings({ focus }: Props) {
           </p>
           <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
             先注册账号，再在控制台创建 Key，复制后填到下方「API Key」。默认中转站就是它，模型库也最全。
-          </p>
-          <p className="mt-0.5 truncate font-mono text-[10.5px] text-primary">
-            api.ugooto-ai.com/console/token
           </p>
         </div>
       </a>

@@ -20,6 +20,7 @@ import {
 import { isLocalToolPlatform } from '@ugaeo/core'
 import { Switch3D } from '../../components/switch-3d'
 import { getAISettings, saveAISettings, type AISettings } from '../../lib/ai-settings'
+import { openOfficialTokenPage } from '../../lib/official-site'
 import { AISettingsDialog } from './AISettingsDialog'
 import { useConsoleStore } from '../lib/store'
 
@@ -130,6 +131,8 @@ function AIStatusCard() {
     const next = !enabled
     setSettings(prev => (prev ? { ...prev, enabled: next } : prev))
     saveAISettings({ enabled: next }).catch(() => {})
+    // 开启时打开官方取 Key 页面；关闭不打扰
+    if (next) openOfficialTokenPage()
   }
 
   return (
@@ -206,8 +209,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="flex items-center gap-2.5 px-5 py-5">
           <img src="/assets/icon-48.png" alt="UG·AEO" className="h-8 w-8 rounded-lg" />
           <div>
-            <div className="text-sm font-semibold leading-tight">UG·AEO</div>
-            <div className="text-[11px] text-muted-foreground">多平台发布控制台</div>
+            <div className="text-sm font-semibold leading-tight">UG·AEO鱼骨</div>
+            <div className="text-[11px] text-muted-foreground">多平台运维控制台</div>
           </div>
         </div>
 

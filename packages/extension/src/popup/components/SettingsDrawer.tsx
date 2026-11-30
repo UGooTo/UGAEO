@@ -8,6 +8,7 @@ import { pickDefaultModel, type ModelCatalog } from '@ugaeo/core'
 import { PlatformIcon } from '../../components/platform-icon'
 import { ApiBaseUrlField } from '../../components/api-base-url-field'
 import { Switch3D } from '../../components/switch-3d'
+import { openOfficialTokenPage } from '../../lib/official-site'
 import { trackFeatureDiscovery } from '../../lib/analytics'
 import {
   getPublishSettings,
@@ -630,7 +631,10 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
                 </div>
                 <Switch3D
                   checked={!!ai?.enabled}
-                  onChange={next => updateAi({ enabled: next }, true)}
+                  onChange={next => {
+                    updateAi({ enabled: next }, true)
+                    if (next) openOfficialTokenPage()
+                  }}
                   label="启用 AI 能力"
                 />
               </div>
