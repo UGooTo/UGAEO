@@ -33,35 +33,52 @@
 5. **令牌**：Settings → Variables and Secrets → Secret，名字 **`UG_TOKENS`**
 6. **绑域名**：Settings → Domains & Routes → Add → Custom domain → `go.ugooto-ai.com`（橙色云朵）
 
-## 验收（Windows 下用 `curl.exe`）
+## 验收（Windows）
 
-```bat
-:: 1) 未登记的码：302 到官网，不是 404
+### 写法 A：PowerShell（推荐，复制即可，不用改转义）
+
+**关键**：JSON 用**单引号**包起来。PowerShell 的单引号是纯字面量，原样交给 curl；
+用双引号 + `\"` 是 **cmd 的写法，PowerShell 不认**，会报 `body 不是合法 JSON`。
+
+```powershell
+# 1) 未登记的码：302 到官网，不是 404
 curl.exe -i "https://go.ugooto-ai.com/l/abc123"
 
-:: 2) 登记
-curl.exe -X POST "https://go.ugooto-ai.com/link" -H "content-type: application/json" -H "x-ugaeo-token: TOKEN" -d "{\"code\":\"t00001\",\"url\":\"https://www.ugooto.cn/\",\"platform\":\"juejin\"}"
+# 2) 登记
+curl.exe -X POST "https://go.ugooto-ai.com/link" -H "content-type: application/json" -H "x-ugaeo-token: TOKEN" -d '{"code":"t00001","url":"https://www.ugooto.cn/","platform":"juejin"}'
 
-:: 3) 非白名单落地页：必须返回 400（安全底线）
-curl.exe -X POST "https://go.ugooto-ai.com/link" -H "content-type: application/json" -H "x-ugaeo-token: TOKEN" -d "{\"code\":\"evil01\",\"url\":\"https://evil.com/x\"}"
+# 3) 非白名单落地页：必须返回 400（安全底线）
+curl.exe -X POST "https://go.ugooto-ai.com/link" -H "content-type: application/json" -H "x-ugaeo-token: TOKEN" -d '{"code":"evil01","url":"https://evil.com/x"}'
 
-:: 4) 跳转：Location 带 utm_source=juejin&utm_campaign=t00001
+# 4) 跳转：Location 带 utm_source=juejin&utm_campaign=t00001
 curl.exe -i "https://go.ugooto-ai.com/l/t00001"
 
-:: 5) 统计：v2 起必须带令牌
+# 5) 统计：v2 起必须带令牌
 curl.exe "https://go.ugooto-ai.com/stats/t00001" -H "x-ugaeo-token: TOKEN"
 ```
 
-> 为什么用 `curl.exe`：Windows PowerShell 5.1 把 `curl` 当成 `Invoke-WebRequest` 的别名，
+> 为什么用 `curl.exe`：PowerShell 5.1 把 `curl` 当成 `Invoke-WebRequest` 的别名，
 > 不认 `-X / -H / -d`，反斜杠续行也不认。`curl.exe` 才是真 curl。
+> 每条命令写一行，别用 `\` 续行（PS 的续行符是反引号 `` ` ``）。
+
+### 写法 B：PowerShell 原生（完全避开引号问题）
+
+```powershell
+$h = @{ "x-ugaeo-token" = "TOKEN" }
+$b = @{ code = "t00001"; url = "https://www.ugooto.cn/"; platform = "juejin" } | ConvertTo-Json -Compress
+Invoke-RestMethod -Uri "https://go.ugooto-ai.com/link" -Method Post -Headers $h -ContentType "application/json" -Body $b
+```
 
 ## 清理测试数据
 
-```bat
-curl.exe -X POST "https://go.ugooto-ai.com/purge" -H "content-type: application/json" -H "x-ugaeo-token: TOKEN" -d "{\"code\":\"chk001\"}"
+```powershell
+curl.exe -X POST "https://go.ugooto-ai.com/purge" -H "content-type: application/json" -H "x-ugaeo-token: TOKEN" -d '{"code":"chk001"}'
 ```
 
-会同时删掉映射、点击计数与全部事件计数；之后 `/l/chk001` 会跳官网。
+成功返回 `{"ok":true,"purged":"chk001"}`。会同时删掉映射、点击计数与全部事件计数；
+之后 `/l/chk001` 会跳官网 `?utm_source=unknown`。
+
+> 若返回 `{"ok":false,"error":"body 不是合法 JSON"}`，就是引号写错了（PS 里用了 `\"`）。
 
 ## 排错
 
@@ -72,6 +89,8 @@ curl.exe -X POST "https://go.ugooto-ai.com/purge" -H "content-type: application/
 | `/link` 返回 401 | 令牌不一致 | 检查 `UG_TOKENS`，注意首尾空格 |
 | `/link` 返回 400「只允许跳转到…」 | 落地页不在白名单 | 用官网域名；要加新域名改 `ALLOWED_TARGET_HOSTS` |
 | `/link` 返回 429 | 触发每分钟配额 | 等一分钟；正常发布到不了这个量 |
+| 返回 `body 不是合法 JSON` | PowerShell 里用了 cmd 的 `\"` 转义 | JSON 换成单引号包裹，见「写法 A」 |
+| 返回 `curl: (3) URL rejected` | 命令被换行拆散，后半段被当成 URL | 写成一整行，别用 `\` 续行 |
 | `/stats` 返回 401 | v2 起统计要令牌 | 请求头带 `x-ugaeo-token` |
 | 点击数不涨 | KV 写入额度（免费版 1000/天） | 量大告诉我换 D1 |
 
