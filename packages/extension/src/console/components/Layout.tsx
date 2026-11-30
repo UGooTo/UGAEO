@@ -131,8 +131,8 @@ function AIStatusCard() {
     const next = !enabled
     setSettings(prev => (prev ? { ...prev, enabled: next } : prev))
     saveAISettings({ enabled: next }).catch(() => {})
-    // 开启时打开官方取 Key 页面；关闭不打扰
-    if (next) openOfficialTokenPage()
+    // 还没填 Key 才打开官方取 Key 页；已配置则不打扰
+    if (next && !settings?.apiKey?.trim()) openOfficialTokenPage()
   }
 
   return (

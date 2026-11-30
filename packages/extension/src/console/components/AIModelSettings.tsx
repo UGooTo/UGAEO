@@ -154,8 +154,8 @@ export function AIModelSettings({ focus }: Props) {
           checked={settings.enabled}
           onChange={next => {
             update({ enabled: next })
-            // 开启的那一刻就把人送到官方取 Key 页面，省掉「去哪申请」这一步
-            if (next) openOfficialTokenPage()
+            // 还没填 Key 才把人送到官方取 Key 页；已经配好就别打扰
+            if (next && !settings.apiKey.trim()) openOfficialTokenPage()
           }}
           label="启用 AI 能力"
         />

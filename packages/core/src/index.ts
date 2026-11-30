@@ -20,4 +20,4 @@ export * from './endpoints'
 export * from './insights'
 
 // Version
-export const VERSION = '2.10.0'
+export const VERSION = '2.11.0'

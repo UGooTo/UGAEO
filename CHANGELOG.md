@@ -1,3 +1,100 @@
+[![Official Website](https://img.shields.io/badge/Official%20Website-ugooto.cn-blue?style=flat-square)](https://www.ugooto.cn/)
+[![AI Models](https://img.shields.io/badge/AI%20Models-300%2B-orange?style=flat-square)](https://api.ugooto-ai.com)
+[![Release](https://img.shields.io/github/v/release/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/releases)
+[![Last Commit](https://img.shields.io/github/last-commit/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/commits/main)
+[![Issues](https://img.shields.io/github/issues/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/issues)
+
+## v2.11.0 (2026-12-01)
+
+这一版补上了链路最后一段：**发布之后到底有没有用**。新增「效果」一级菜单，把分发出去的每一条内容
+按平台记阅读、互动、询盘，配一条短链做归因，再用 AI 复盘下一轮该改什么。
+同时把 AI 设置页的三处体验打磨了一遍。
+
+### 新：控制台「效果」——发布之后发生了什么
+
+原来只能答「发出去了没」，现在能答「发出去有没有用」。菜单顺序：概览 → AI 对话 → AI 创作 → 同步 → 账号 → 记录 → **效果** → 失败处理 → 自检。
+
+- **KPI 四卡**：分发内容、总阅读、询盘、成交。草稿和编辑器地址不计入效果分母，
+  只有真正发布上线、拿到文章页链接的目标才算「分发成功」。
+- **14 天趋势**：阅读 / 互动 / 询盘三条线可切换，鼠标悬停出当天数值。
+- **平台排行**：按阅读排，条形图直观看出哪个渠道值得加码。
+- **转化漏斗**：阅读 → 互动 → 询盘 → 成交，逐层给转化率。
+  这里刻意没放「分发成功」——它是次数，和阅读量不同量纲，混在一起会出现「阅读 2200、分发 8」的倒挂。
+- **内容表**：文章 × 平台的明细，带迷你趋势线；抓不到数据的平台可以手填，填完立刻进曲线。
+- **询盘登记**：关联到具体内容、渠道、阶段与金额，按渠道统计来源。
+- **AI 复盘**：把 KPI、分平台数据、渠道分布发给模型，产出「结论 / 问题 / 下一轮动作」，
+  末尾抽出下一轮选题，可一键复制回 AI 创作。
+- **概览页**加了「分发效果」摘要卡（4 项数字 + 趋势图），不进二级页也能看到整体。
+- 图表全部自绘 SVG（`TrendChart` / `BarList` / `FunnelBars` / `Sparkline`），没引第三方图表库，包体只涨约 14 KB。
+
+### 新：自动取数与发布即入账
+
+- 发布成功后自动建内容档案：按 `syncId` 生成 `contentId`，逐平台记链接、平台名、发布时间。
+- 每日 alarm 抓公开数据补齐阅读与互动，首批支持 **CSDN / 掘金 / 知乎**（公开接口，不需要登录态）；
+  其余平台标「手填」，界面不装作有数据。
+- 数据存在本机 `chrome.storage.local`（`contentPerf` / `inquiries` / `reviewRounds` 三张表，串行队列防并发覆盖），
+  支持导出 JSON。
+
+### 新：询盘归因短链
+
+每篇内容 × 每个平台生成一个 6 位归因码，`https://go.ugooto-ai.com/l/<code>` 跳转到落地页并计数。
+
+- 发布后自动把 `code → 落地页` 登记到短链服务；登记失败只丢点击统计，**不阻断发布**。
+- 效果页「归因设置」填站点与令牌，带「测试连接」探活；令牌只存本机，不进仓库、不随扩展分发。
+- 内容表的平台标签可点，一点就复制该平台短链，直接贴进正文 CTA。
+- 没配令牌时自动降级成带 UTM 的普通链接，功能不中断。
+- 服务端是一份 Cloudflare Worker（`docs/attribution-worker.js`），与上游网关同账号，故障隔离。
+  v2 安全模型：**落地页白名单**（令牌泄露也做不成开放重定向）、多令牌一人一码便于单独吊销、
+  每令牌 60 次/分钟限流、`/stats` 需鉴权、`/purge` 可删单个码及其计数。
+
+### 新：落地页埋点
+
+官网在阿里云，不走 Cloudflare，所以采用**引一行脚本**而不是服务端注入：
+`<script src="https://go.ugooto-ai.com/t.js" defer></script>`。脚本自动做四件事：
+
+- 从 `?code=` / `utm_campaign` 取码，存进 30 天 Cookie（`path=/`，内页也带着）
+- 每会话回传一次 `view`（`sessionStorage` 去重，刷新不重复计）
+- 原生 `<form>` 提交时自动补 `attr_code` 隐藏字段
+- 落在感谢页 / 成功页（路径含 `thank`、`success`）自动记 `inquiry`
+
+统计脚本加载或上报失败一律静默，不影响官网可用性。
+
+### 改：AI 设置页三处体验
+
+- **开关改成微 3D 实体按键**：渐变轨道 + 内凹阴影 + 带投影与顶部高光的旋钮 + 按下回弹。
+  原来是纯色胶囊，看不出「能按」。一处实现（`Switch3D`），控制台设置弹窗、侧边栏、扩展弹窗三处统一。
+- **官方站点引导卡**：写明「先注册、再创建 Key、填到下方」，整卡可点直接去 `api.ugooto-ai.com`；
+  不再把网址当文字摆出来。
+- **开启 AI 且还没填 Key 时**，自动新标签打开官方取 Key 页（`/console/token`）；已配置则不打扰。
+- **API 地址默认锁定**：输入框只读、右侧一枚锁，确需更换要点锁输入验证码才解锁。
+  这是防手滑的确认动作，不是安全边界——代码在扩展包里，翻源码就能看到。
+
+### 改：控制台标题
+
+左上角改为 **UG·AEO鱼骨 / 多平台运维控制台**。
+
+### 修：空数据时点「归因设置」没反应
+
+效果页在「还没有效果数据」时走的是提前 `return` 的空态分支，那个分支只渲染了页头，
+三个弹窗组件都没挂上去 —— 点按钮状态变了、界面上什么都没发生。
+把弹窗提到两个分支共用，并给配置读取加 600 ms 兜底，保证点了一定开窗。
+
+### 文档
+
+- `docs/归因短链-Worker部署.md`：六步部署、v2 升级、PowerShell / cmd 两套验收命令与排错表
+- `docs/落地页埋点-部署.md`：阿里云加脚本、验收三步、五种失败现象对照
+- `docs/归因服务-安全与多用户.md`：令牌分层、一人一码、吊销与轮换、未来 `/claim` 自助领码
+- `docs/效果追踪-后端对接.md`：接口契约与字段说明，供自建后端参考
+
+### 验证
+
+- core 223 例 / extension 227 例全过；typecheck 通过；`version:check` 全仓 2.11.0
+- 短链服务线上实测五项：登记 `{"ok":true}`、跳转 302 且带 `utm_source`/`utm_campaign`、
+  点击数递增、错误令牌 401、未注册码 302 回官网（不是 404 白屏）
+- Worker 逻辑用 KV 桩跑 26 项断言（鉴权、白名单、限流、多令牌、`/purge`、来源校验、`/t.js`）
+- `/track` 实测：`view` 与 `inquiry` 各回传一次后 `views` / `inquiries` 正确累加，`OPTIONS` 预检 204
+- 视觉核对：无头 Chrome 渲染真实页面截图，逐个修掉漏斗条形溢出、平台名缺失、X 轴首标签裁切
+
 ## v2.10.0 (2026-11-29)
 
 控制台从「发布工具」往「写作 → 发布」的工作台挪了一步：新增 **AI 对话**、**AI 创作** 两个一级菜单，

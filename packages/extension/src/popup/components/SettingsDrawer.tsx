@@ -633,7 +633,8 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
                   checked={!!ai?.enabled}
                   onChange={next => {
                     updateAi({ enabled: next }, true)
-                    if (next) openOfficialTokenPage()
+                    // 还没填 Key 才打开官方取 Key 页；已配置则不打扰
+                    if (next && !ai?.apiKey?.trim()) openOfficialTokenPage()
                   }}
                   label="启用 AI 能力"
                 />
