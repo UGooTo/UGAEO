@@ -1,136 +1,81 @@
-# 归因短链部署指南（Cloudflare Worker）
+# 归因短链服务部署指南（Cloudflare Worker）
 
-> **状态：已部署并验证通过**（2026-12-01）。
-> 服务地址 `https://go.ugooto-ai.com`，五项验收全过：登记 ok、302 带 `utm_source`、点击计数、错误令牌 401、未知码回官网。
-> 本文留作「重装 / 换账号 / 换域名」时的操作手册。
+> **架构前提（别再搞混）**
+> - `api.ugooto-ai.com` → 你的 API 中转站，在 **Cloudflare**
+> - `www.ugooto.cn` → 你的官网，在 **阿里云**（不走 Cloudflare，Worker 管不到它）
+> - `go.ugooto-ai.com` → 本 Worker，跟网关同一个 Cloudflare 账号
+>
+> 状态：**已部署 v1 并验证通过**。v2 增加了「落地页白名单 / 多令牌 / 清理接口 / 统计鉴权」，
+> 按下面「升级到 v2」两步做即可，不用重装。
 
-> 面向：没有服务器源码、但域名托管在 Cloudflare 的运营方。
-> 目标：让「文章里的链接」能记录点击、能带来源参数回到官网。
-> 全程在 Cloudflare 控制台点鼠标 + 粘贴代码，约 15 分钟。
+## 升级到 v2（已部署过就看这一节）
 
-## 为什么不用 api.ugooto-ai.com
+1. Workers & Pages → `ugaeo-links` → **Edit code** → 全选删除 → 粘贴最新 `docs/attribution-worker.js` → **Deploy**
+2. Settings → **Variables and Secrets**：新增 **`UG_TOKENS`**（逗号分隔，支持多令牌），值填你现在的令牌；旧的 `UG_TOKEN` 可以留着（代码兼容）
+3. 保存后再 Deploy 一次
 
-那台机器是别人（上游）的，改不了路由；而且它是 AI 网关，混进跳转服务容易互相拖累。
-用**新子域** `go.ugooto-ai.com` 单独跑一个 Worker：
+升级后的行为变化：
 
-- 不碰现有任何服务，出问题只影响短链
-- `ugooto.cn` 的 DNS 在你手上，加一条记录就能生效
-- Cloudflare 免费额度足够：每天 10 万次请求、10 万次 KV 读
+| 项 | v1 | v2 |
+|---|---|---|
+| 落地页 | 任意 URL | **只允许 `www.ugooto.cn` / `ugooto.cn`** |
+| 令牌 | 单个 `UG_TOKEN` | `UG_TOKENS` 逗号分隔，可一人一码 |
+| `/stats` | 公开可读 | **需要令牌** |
+| 清理 | 只能进 KV 手动删 | `POST /purge` |
+| 限流 | 无 | 每令牌 60 次/分钟 |
 
-准备好了就开始，一共 6 步。
+## 从零部署（没装过才看）
 
----
+1. **建 Worker**：Workers & Pages → Create → Workers → 命名 → Deploy
+2. **贴代码**：Edit code → 清空 → 粘贴 `docs/attribution-worker.js` → Deploy
+3. **建 KV**：Storage & Databases → KV → Create，命名 `ugaeo-links-kv`
+4. **绑定**：Worker → Settings → Bindings → Add → KV Namespace，**变量名必须 `LINKS`**
+5. **令牌**：Settings → Variables and Secrets → Secret，名字 **`UG_TOKENS`**
+6. **绑域名**：Settings → Domains & Routes → Add → Custom domain → `go.ugooto-ai.com`（橙色云朵）
 
-## 第 1 步：创建一个 Worker
-
-1. 打开 <https://dash.cloudflare.com>，登录后左侧点 **Workers & Pages**
-2. 点右上 **Create**（或 Create application）→ 选 **Workers** → **Create Worker**
-3. 名字填 `ugaeo-links`（随意，记下来即可）→ 点 **Deploy**（先用默认的 Hello World 部署出来）
-
-## 第 2 步：把代码贴进去
-
-1. 部署成功后点 **Edit code**（或 Continue to project → 编辑）
-2. 全选左侧编辑框里原有的内容，删掉
-3. 打开本仓库的 `docs/attribution-worker.js`，**整份复制**，粘贴进去
-4. 右上角点 **Deploy**
-
-> 代码里已经写好了四个接口，不需要你再改任何一行。
-
-## 第 3 步：建一个 KV 存链接
-
-1. Cloudflare 左侧菜单 → **Storage & Databases** → **KV** → **Create instance**
-2. 名字填 `ugaeo-links-kv` → **Add**
-3. 回到你的 Worker → **Settings** → **Bindings**（或 Variables and Bindings）
-4. **Add** → 选 **KV Namespace** → Variable name 必须填 **`LINKS`**（全大写，写错会报错）→ 选刚才建的命名空间 → **Save**
-
-## 第 4 步：设一个令牌
-
-1. 同一个 **Settings** 页面 → **Variables and Secrets** → **Add**
-2. Type 选 **Secret**（或 Text），Name 填 **`UG_TOKEN`**
-3. Value 自己编一串，例如 `ugaeo_2026_x7k2m9`，**复制保存好**，后面我要用
-4. **Save and deploy**
-
-## 第 5 步：绑一个域名
-
-1. Worker 页面 → **Settings** → **Domains & Routes** → **Add** → **Custom domain**
-2. 填 `go.ugooto-ai.com` → **Add domain**
-3. Cloudflare 会自动加一条 DNS 记录（必须是橙色云朵 Proxied），等 1~2 分钟生效
-
-> 如果提示域名不在当前账号，说明 `ugooto.cn` 不在这个 Cloudflare 账号下，先确认域名归属。
-
-## 第 6 步：验收（4 条命令，看到对的结果就算成功）
-
-在任意能打开命令行的电脑上跑，或者直接贴到浏览器地址栏看前两条。
-
-```bash
-# 1) 未登记的码：应该 302 到官网，而不是 404
-curl -i "https://go.ugooto-ai.com/l/abc123"
-
-# 2) 登记一个码（把 TOKEN 换成第 4 步那串）
-curl -X POST "https://go.ugooto-ai.com/link" \
-  -H "content-type: application/json" \
-  -H "x-ugaeo-token: TOKEN" \
-  -d '{"code":"abc123","url":"https://www.ugooto.cn/","platform":"juejin","contentId":"demo"}'
-# 期望：{"ok":true,"code":"abc123"}
-
-# 3) 再点一次短链：Location 里应该带 utm_source=juejin&utm_campaign=abc123
-curl -i "https://go.ugooto-ai.com/l/abc123"
-
-# 4) 看统计
-curl "https://go.ugooto-ai.com/stats/abc123"
-# 期望：clicks 至少为 1
-```
-
-四条都对，说明服务活了。第 1 条要是返回 404 / 1101 / 522，看下面「排错」。
-
----
-
-## Windows 命令行验收（curl 报错就看这里）
-
-上面那段是 bash 写法。在 Windows PowerShell 5.1 里直接跑会报错，原因有两个：
-
-1. `curl` 是 `Invoke-WebRequest` 的**别名**，它不认 `-X` / `-H` / `-d`；
-2. `\` 换行是 bash 语法，PowerShell 用反引号，最省事是整条写一行。
-
-改用 `curl.exe`（Win10 1803 以后自带）即可：
+## 验收（Windows 下用 `curl.exe`）
 
 ```bat
+:: 1) 未登记的码：302 到官网，不是 404
 curl.exe -i "https://go.ugooto-ai.com/l/abc123"
 
-curl.exe -X POST "https://go.ugooto-ai.com/link" -H "content-type: application/json" -H "x-ugaeo-token: TOKEN" -d "{\"code\":\"abc123\",\"url\":\"https://www.ugooto.cn/\",\"platform\":\"juejin\"}"
+:: 2) 登记
+curl.exe -X POST "https://go.ugooto-ai.com/link" -H "content-type: application/json" -H "x-ugaeo-token: TOKEN" -d "{\"code\":\"t00001\",\"url\":\"https://www.ugooto.cn/\",\"platform\":\"juejin\"}"
 
-curl.exe -i "https://go.ugooto-ai.com/l/abc123"
+:: 3) 非白名单落地页：必须返回 400（安全底线）
+curl.exe -X POST "https://go.ugooto-ai.com/link" -H "content-type: application/json" -H "x-ugaeo-token: TOKEN" -d "{\"code\":\"evil01\",\"url\":\"https://evil.com/x\"}"
 
-curl.exe "https://go.ugooto-ai.com/stats/abc123"
+:: 4) 跳转：Location 带 utm_source=juejin&utm_campaign=t00001
+curl.exe -i "https://go.ugooto-ai.com/l/t00001"
+
+:: 5) 统计：v2 起必须带令牌
+curl.exe "https://go.ugooto-ai.com/stats/t00001" -H "x-ugaeo-token: TOKEN"
 ```
 
-> 上面第 2 条用双引号包 JSON，所以里面的引号要写成 `\"`；如果改用单引号包裹
-> （PowerShell 里单引号是字面量），就不需要转义。
+> 为什么用 `curl.exe`：Windows PowerShell 5.1 把 `curl` 当成 `Invoke-WebRequest` 的别名，
+> 不认 `-X / -H / -d`，反斜杠续行也不认。`curl.exe` 才是真 curl。
+
+## 清理测试数据
+
+```bat
+curl.exe -X POST "https://go.ugooto-ai.com/purge" -H "content-type: application/json" -H "x-ugaeo-token: TOKEN" -d "{\"code\":\"chk001\"}"
+```
+
+会同时删掉映射、点击计数与全部事件计数；之后 `/l/chk001` 会跳官网。
 
 ## 排错
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 访问 `go.ugooto-ai.com` 报 522 / 1016 | 自定义域没绑定或 DNS 没代理（灰云） | 回到第 5 步，确认是橙色云朵 |
-| 报 `LINKS is not defined` | KV 变量名不是 `LINKS` | 第 3 步重绑，名字必须全大写 |
-| `/link` 返回 401 | `UG_TOKEN` 没设或请求头不一致 | 第 4 步检查，注意不要带空格 |
-| 短链跳官网而不是目标页 | 码没登记成功，或 code 大小写不一致 | 先跑第 2 条，确认返回 `ok:true` |
-| 点击数不涨 | KV 写入触发免费额度限制 | 日常几百次没问题；量大再告诉我换 D1 |
+| 访问 `go.ugooto-ai.com` 报 522 / 1016 | 自定义域没绑或 DNS 灰云 | 第 6 步，确认橙色云朵 |
+| 报 `LINKS is not defined` | KV 绑定变量名不对 | 必须全大写 `LINKS` |
+| `/link` 返回 401 | 令牌不一致 | 检查 `UG_TOKENS`，注意首尾空格 |
+| `/link` 返回 400「只允许跳转到…」 | 落地页不在白名单 | 用官网域名；要加新域名改 `ALLOWED_TARGET_HOSTS` |
+| `/link` 返回 429 | 触发每分钟配额 | 等一分钟；正常发布到不了这个量 |
+| `/stats` 返回 401 | v2 起统计要令牌 | 请求头带 `x-ugaeo-token` |
+| 点击数不涨 | KV 写入额度（免费版 1000/天） | 量大告诉我换 D1 |
 
-## 做完把这两样告诉我
+## 相关文档
 
-1. 短链站点地址（默认 `https://go.ugooto-ai.com`）
-2. `UG_TOKEN` 的值
-
-我这边会接上三件事：
-
-- 设置里加「归因短链站点 + 令牌」，默认填好 `https://go.ugooto-ai.com`
-- 发布成功后，自动把每个平台的 `code → 文章链接` 登记到 `/link`
-- 效果页的内容表加「复制归因链接」，正文末尾的 CTA 直接用它
-
-## 可选：不想弄 Worker 的降级方案
-
-不做也能用，只是数据少一层：扩展会退化成「普通 UTM 链接」
-（`https://www.ugooto.cn/?utm_source=juejin&utm_campaign=xxx`）。
-点击与转化只能靠官网自己的统计（GA / 百度统计），扩展这边看不到点击，
-询盘只能人工在效果页登记。
+- `docs/落地页埋点-部署.md` — 官网（阿里云）加一行脚本
+- `docs/归因服务-安全与多用户.md` — 令牌泄露、多人使用怎么办

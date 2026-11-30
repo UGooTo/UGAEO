@@ -904,6 +904,7 @@ function AttributionDialog({
     <Modal title="归因短链设置" onClose={onClose}>
       <p className="mb-3 text-[11px] leading-relaxed text-muted-foreground">
         部署好 Cloudflare Worker 后填这里。填了才能统计点击；不填就走普通 UTM 链接，功能仍可用。
+        令牌只存在本机浏览器，不会随扩展分发；给他人使用时每人单独发一个，便于单独吊销。
       </p>
 
       <label className="mb-2 block text-[11px]">
@@ -933,7 +934,7 @@ function AttributionDialog({
       </label>
 
       <label className="mb-2 block text-[11px]">
-        <span className="text-muted-foreground">文章末尾 CTA 落地页</span>
+        <span className="text-muted-foreground">文章末尾 CTA 落地页（只能是官网域名）</span>
         <input
           className="uga-input mt-1 font-mono text-xs"
           value={form.landingUrl}

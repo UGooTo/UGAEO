@@ -17,6 +17,8 @@ export interface RegisterResult {
   failed: number
   /** 配置不全（没令牌）时直接跳过，不算失败 */
   skipped: boolean
+  /** 第一条失败原因，便于在控制台提示（如落地页不在白名单） */
+  error?: string
 }
 
 async function postJson(url: string, body: unknown, headers: Record<string, string> = {}) {
@@ -62,7 +64,10 @@ export async function pingAttribution(
       { 'x-ugaeo-token': config.token },
     )
     if (res.status === 401) return { ok: false, error: '令牌不正确' }
-    if (!res.ok) return { ok: false, error: `服务返回 ${res.status}` }
+    if (!res.ok) {
+      const detail = (res.data as { error?: string } | null)?.error
+      return { ok: false, error: detail || `服务返回 ${res.status}` }
+    }
     return { ok: true }
   } catch (error) {
     return { ok: false, error: (error as Error).message || '连不上短链服务' }
@@ -81,6 +86,7 @@ export async function registerContentLinks(
 
   let registered = 0
   let failed = 0
+  let firstError: string | undefined
 
   for (const record of records) {
     for (const target of record.targets) {
@@ -96,15 +102,22 @@ export async function registerContentLinks(
           },
           { 'x-ugaeo-token': config.token },
         )
-        if (res.ok) registered += 1
-        else failed += 1
+        if (res.ok) {
+          registered += 1
+        } else {
+          failed += 1
+          // 400 多半是落地页不在白名单，把服务端那句话原样带回去
+          const detail = (res.data as { error?: string } | null)?.error
+          firstError = firstError || detail || `服务返回 ${res.status}`
+        }
       } catch (error) {
         failed += 1
+        firstError = firstError || (error as Error).message
         logger.warn(`link register failed ${code}: ${(error as Error).message}`)
       }
     }
   }
 
   logger.info(`attribution links: ${registered} ok, ${failed} failed`)
-  return { registered, failed, skipped: false }
+  return { registered, failed, skipped: false, error: firstError }
 }
