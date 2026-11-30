@@ -36,6 +36,7 @@ import { useConsoleStore } from '../lib/store'
 import { useInsightsStore } from '../lib/insights-store'
 import { renderMarkdownLite } from '../lib/markdown-lite'
 import {
+  DEFAULT_ATTRIBUTION_SETTINGS,
   getAttributionSettings,
   isAttributionReady,
   saveAttributionSettings,
@@ -71,11 +72,13 @@ export function InsightsPage() {
   const [manual, setManual] = useState<{ contentId: string; platform: string } | null>(null)
   const [inquiryOpen, setInquiryOpen] = useState(false)
   const [attrOpen, setAttrOpen] = useState(false)
-  const [attr, setAttr] = useState<AttributionSettings | null>(null)
+  const [attr, setAttr] = useState<AttributionSettings>(DEFAULT_ATTRIBUTION_SETTINGS)
 
   useEffect(() => {
     refresh().catch(() => {})
-    getAttributionSettings().then(setAttr).catch(() => {})
+    getAttributionSettings()
+      .then(setAttr)
+      .catch(() => {})
   }, [refresh])
 
   const nameOf = useMemo(() => {
@@ -113,7 +116,22 @@ export function InsightsPage() {
     setNote({ type: 'ok', text: '已复制 JSON 到剪贴板' })
   }
 
-  const attrReady = attr ? isAttributionReady(attr) : false
+  const attrReady = isAttributionReady(attr)
+
+  /** 点「归因设置」：先重读一次最新配置再开窗，避免用到首屏默认值把已存令牌覆盖掉 */
+  const openAttribution = async () => {
+    try {
+      // 读取正常是毫秒级；万一 storage 卡住，600ms 后也要开窗，绝不能让按钮看起来没反应
+      const next = await Promise.race([
+        getAttributionSettings(),
+        new Promise<AttributionSettings>(resolve => setTimeout(() => resolve(attr), 600)),
+      ])
+      setAttr(next)
+    } catch {
+      /* 读不到就用当前值，弹窗仍然要能打开 */
+    }
+    setAttrOpen(true)
+  }
 
   /** 点平台标签复制该「内容 × 平台」的归因链接 */
   const handleCopyLink = async (contentId: string, platform: string) => {
@@ -130,23 +148,50 @@ export function InsightsPage() {
     })
   }
 
+  /**
+   * 三个弹窗必须挂在两个分支的公共位置。
+   * 早期这里是「空数据」分支提前 return，只渲染了 Header，
+   * 导致还没有效果数据时点「归因设置」毫无反应（状态变了但没有弹窗组件）。
+   */
+  const dialogs = (
+    <>
+      {manual && (
+        <ManualMetricsDialog
+          target={manual}
+          name={nameOf(manual.platform)}
+          onClose={() => setManual(null)}
+        />
+      )}
+      {inquiryOpen && <InquiryDialog records={perf} nameOf={nameOf} onClose={() => setInquiryOpen(false)} />}
+      {attrOpen && (
+        <AttributionDialog initial={attr} onClose={() => setAttrOpen(false)} onSaved={next => setAttr(next)} />
+      )}
+    </>
+  )
+
   if (ready && !perf.length) {
     return (
       <div className="space-y-5">
         <Header
-        onSync={handleSync}
-        onExport={handleExport}
-        syncing={syncing}
-        attrReady={attrReady}
-        onAttribution={() => setAttrOpen(true)}
-      />
+          onSync={handleSync}
+          onExport={handleExport}
+          syncing={syncing}
+          attrReady={attrReady}
+          onAttribution={openAttribution}
+        />
         <div className="rounded-xl border bg-card p-10 text-center">
           <BarChart3 className="mx-auto h-8 w-8 text-muted-foreground/60" />
           <p className="mt-3 text-sm font-medium">还没有效果数据</p>
           <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
             发布一次文章后，各平台的链接会自动入账；阅读数可以自动取（CSDN / 掘金 / 知乎）或手填。
           </p>
+          <p className="mx-auto mt-1 max-w-md text-[11px] leading-relaxed text-muted-foreground">
+            短链服务可以先配好：右上角「归因设置」填令牌，之后发布的每篇文章都会自动登记。
+          </p>
           <div className="mt-4 flex justify-center gap-2">
+            <button className="uga-btn-secondary px-3 py-1.5 text-xs" onClick={openAttribution}>
+              配置归因短链
+            </button>
             <button className="uga-btn-secondary px-3 py-1.5 text-xs" onClick={() => seedDemo()}>
               载入示例数据看看
             </button>
@@ -155,6 +200,7 @@ export function InsightsPage() {
             </a>
           </div>
         </div>
+        {dialogs}
       </div>
     )
   }
@@ -166,7 +212,7 @@ export function InsightsPage() {
         onExport={handleExport}
         syncing={syncing}
         attrReady={attrReady}
-        onAttribution={() => setAttrOpen(true)}
+        onAttribution={openAttribution}
       />
 
       {note && (
@@ -322,21 +368,7 @@ export function InsightsPage() {
       )}
       {tab === 'review' && <ReviewPanel kpi={kpi} platformRows={platformRows} contents={contents} channels={channels} />}
 
-      {manual && (
-        <ManualMetricsDialog
-          target={manual}
-          name={nameOf(manual.platform)}
-          onClose={() => setManual(null)}
-        />
-      )}
-      {inquiryOpen && <InquiryDialog records={perf} nameOf={nameOf} onClose={() => setInquiryOpen(false)} />}
-      {attrOpen && attr && (
-        <AttributionDialog
-          initial={attr}
-          onClose={() => setAttrOpen(false)}
-          onSaved={next => setAttr(next)}
-        />
-      )}
+      {dialogs}
     </div>
   )
 }
