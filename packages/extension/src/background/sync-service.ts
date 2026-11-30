@@ -14,6 +14,7 @@ import { DEFAULT_PREPROCESS_CONFIG, markdownToHtml } from '@ugaeo/core'
 import * as wordpressAdapter from '../adapters/cms/wordpress'
 import * as metaweblogAdapter from '../adapters/cms/metaweblog'
 import { recordPublish as recordPublishResult } from '../lib/insights/storage'
+import { registerContentLinks } from '../lib/insights/register'
 import { createLogger } from '../lib/logger'
 
 const logger = createLogger('SyncService')
@@ -567,11 +568,15 @@ export async function performSync(
     await updateHistoryItem(syncId, finalStatus, allResults, allPlatformMetas)
     // 效果档案：只认成功且拿到链接的平台，草稿标 urlKind 但不计入效果
     try {
-      await recordPublishResult({
+      const record = await recordPublishResult({
         syncId,
         title: normalizedArticle.title || '未命名内容',
         results: allResults,
       })
+      // 顺手把短链登记到归因服务；失败只影响点击统计，不影响发布结果
+      if (record) {
+        await registerContentLinks([record]).catch(() => {})
+      }
     } catch (error) {
       logger.warn('效果档案写入失败:', (error as Error).message)
     }

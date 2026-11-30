@@ -29,3 +29,11 @@ export const VERSION_CHECK_URL = `${API_ORIGIN}/version.json`
 export const REPO_URL = 'https://github.com/UGooTo/UGAEO'
 export const RELEASES_URL = `${REPO_URL}/releases/latest`
 export const ISSUES_URL = `${REPO_URL}/issues`
+
+/**
+ * 归因短链服务（Cloudflare Worker）
+ *
+ * 与 API 网关同域但不走网关：`/l/:code` 由 Worker 直接处理，302 到文章里的目标页。
+ * 没部署或没配令牌时，扩展会退化成带 UTM 的普通链接，不影响发正文。
+ */
+export const TRACK_ORIGIN = 'https://go.ugooto-ai.com'

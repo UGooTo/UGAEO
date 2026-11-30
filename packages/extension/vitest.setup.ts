@@ -110,6 +110,8 @@ vi.mock('@ugaeo/core', async () => {
     // AI 默认配置（设置页与发布设置都要用）
     DEFAULT_AI_BASE_URL: actual.DEFAULT_AI_BASE_URL,
     DEFAULT_AI_MODEL: actual.DEFAULT_AI_MODEL,
+    // 归因短链站点
+    TRACK_ORIGIN: actual.TRACK_ORIGIN,
     // AI 发布计划用的纯函数（标签数量、摘要长度、平台调性）
     tagCountFor: actual.tagCountFor,
     summaryMaxFor: actual.summaryMaxFor,

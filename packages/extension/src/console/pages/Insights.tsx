@@ -5,6 +5,8 @@ import {
   Crosshair,
   Download,
   Gauge,
+  KeyRound,
+  Link2,
   MessageSquare,
   Plus,
   RefreshCw,
@@ -14,7 +16,9 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import {
+  buildAttributionLink,
   buildReviewPrompt,
+  buildTrackingCode,
   byPlatform,
   channelBreakdown,
   contentStats,
@@ -31,6 +35,13 @@ import { BarList, FunnelBars, Sparkline, TrendChart } from '../components/charts
 import { useConsoleStore } from '../lib/store'
 import { useInsightsStore } from '../lib/insights-store'
 import { renderMarkdownLite } from '../lib/markdown-lite'
+import {
+  getAttributionSettings,
+  isAttributionReady,
+  saveAttributionSettings,
+  type AttributionSettings,
+} from '../../lib/attribution-settings'
+import { pingAttribution } from '../../lib/insights/register'
 
 type Tab = 'content' | 'inquiry' | 'review'
 
@@ -59,9 +70,12 @@ export function InsightsPage() {
   const [note, setNote] = useState<{ type: 'ok' | 'error'; text: string } | null>(null)
   const [manual, setManual] = useState<{ contentId: string; platform: string } | null>(null)
   const [inquiryOpen, setInquiryOpen] = useState(false)
+  const [attrOpen, setAttrOpen] = useState(false)
+  const [attr, setAttr] = useState<AttributionSettings | null>(null)
 
   useEffect(() => {
     refresh().catch(() => {})
+    getAttributionSettings().then(setAttr).catch(() => {})
   }, [refresh])
 
   const nameOf = useMemo(() => {
@@ -99,10 +113,33 @@ export function InsightsPage() {
     setNote({ type: 'ok', text: '已复制 JSON 到剪贴板' })
   }
 
+  const attrReady = attr ? isAttributionReady(attr) : false
+
+  /** 点平台标签复制该「内容 × 平台」的归因链接 */
+  const handleCopyLink = async (contentId: string, platform: string) => {
+    const code = buildTrackingCode(contentId, platform)
+    const landing = attr?.landingUrl || 'https://www.ugooto.cn/'
+    const link =
+      attrReady && attr
+        ? `${attr.origin.replace(/\/+$/, '')}/l/${code}`
+        : buildAttributionLink({ targetUrl: landing, code, platform, contentId }).url
+    await navigator.clipboard.writeText(link).catch(() => {})
+    setNote({
+      type: 'ok',
+      text: attrReady ? `已复制短链 · ${link}` : '短链服务未配置，已复制带 UTM 的普通链接',
+    })
+  }
+
   if (ready && !perf.length) {
     return (
       <div className="space-y-5">
-        <Header onSync={handleSync} onExport={handleExport} syncing={syncing} />
+        <Header
+        onSync={handleSync}
+        onExport={handleExport}
+        syncing={syncing}
+        attrReady={attrReady}
+        onAttribution={() => setAttrOpen(true)}
+      />
         <div className="rounded-xl border bg-card p-10 text-center">
           <BarChart3 className="mx-auto h-8 w-8 text-muted-foreground/60" />
           <p className="mt-3 text-sm font-medium">还没有效果数据</p>
@@ -124,7 +161,13 @@ export function InsightsPage() {
 
   return (
     <div className="space-y-5">
-      <Header onSync={handleSync} onExport={handleExport} syncing={syncing} />
+      <Header
+        onSync={handleSync}
+        onExport={handleExport}
+        syncing={syncing}
+        attrReady={attrReady}
+        onAttribution={() => setAttrOpen(true)}
+      />
 
       {note && (
         <div
@@ -265,6 +308,7 @@ export function InsightsPage() {
           stats={contents}
           nameOf={nameOf}
           onManual={(contentId, platform) => setManual({ contentId, platform })}
+          onCopyLink={handleCopyLink}
         />
       )}
       {tab === 'inquiry' && (
@@ -286,6 +330,13 @@ export function InsightsPage() {
         />
       )}
       {inquiryOpen && <InquiryDialog records={perf} nameOf={nameOf} onClose={() => setInquiryOpen(false)} />}
+      {attrOpen && attr && (
+        <AttributionDialog
+          initial={attr}
+          onClose={() => setAttrOpen(false)}
+          onSaved={next => setAttr(next)}
+        />
+      )}
     </div>
   )
 }
@@ -294,10 +345,14 @@ function Header({
   onSync,
   onExport,
   syncing,
+  attrReady,
+  onAttribution,
 }: {
   onSync: () => void
   onExport: () => void
   syncing: boolean
+  attrReady: boolean
+  onAttribution: () => void
 }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-2">
@@ -305,7 +360,18 @@ function Header({
         <h1 className="text-lg font-semibold">效果追踪</h1>
         <p className="text-xs text-muted-foreground">分发之后发生了什么：阅读、互动、询盘，以及下一轮该改什么</p>
       </div>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2">
+        <button
+          className="uga-btn-secondary px-2.5 py-1.5 text-xs"
+          onClick={onAttribution}
+          title={attrReady ? '短链服务已配置' : '配置短链服务后才能统计点击'}
+        >
+          <Link2 className="h-3.5 w-3.5" />
+          归因设置
+          <span
+            className={`ml-0.5 h-1.5 w-1.5 rounded-full ${attrReady ? 'bg-emerald-500' : 'bg-amber-400'}`}
+          />
+        </button>
         <button className="uga-btn-secondary px-2.5 py-1.5 text-xs" onClick={onExport}>
           <Download className="h-3.5 w-3.5" />
           导出
@@ -351,11 +417,13 @@ function ContentTable({
   stats,
   nameOf,
   onManual,
+  onCopyLink,
 }: {
   records: ContentRecord[]
   stats: ReturnType<typeof contentStats>
   nameOf: (id: string) => string
   onManual: (contentId: string, platform: string) => void
+  onCopyLink: (contentId: string, platform: string) => void
 }) {
   const byId = new Map(records.map(r => [r.contentId, r]))
   return (
@@ -391,17 +459,23 @@ function ContentTable({
                 <td className="px-3 py-2">
                   <div className="flex flex-wrap gap-1">
                     {targets.slice(0, 3).map(t => (
-                      <span
+                      <button
                         key={t.platform}
-                        className={`rounded px-1.5 py-0.5 text-[10px] ${
+                        onClick={() => onCopyLink(row.contentId, t.platform)}
+                        className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] transition-colors hover:opacity-80 ${
                           t.urlKind === 'published'
                             ? 'bg-emerald-50 text-emerald-700'
                             : 'bg-muted text-muted-foreground'
                         }`}
-                        title={t.urlKind === 'published' ? '已发布' : '草稿 / 编辑器地址'}
+                        title={
+                          t.urlKind === 'published'
+                            ? `点击复制 ${nameOf(t.platform)} 的归因短链`
+                            : `${nameOf(t.platform)} 是草稿 / 编辑器地址，点击仍可复制归因短链`
+                        }
                       >
+                        <Link2 className="h-2.5 w-2.5 opacity-60" />
                         {nameOf(t.platform)}
-                      </span>
+                      </button>
                     ))}
                     {targets.length > 3 && (
                       <span className="text-[10px] text-muted-foreground">+{targets.length - 3}</span>
@@ -785,6 +859,109 @@ function InquiryDialog({
       <div className="mt-3 flex gap-2">
         <button className="uga-btn-secondary flex-1 py-1.5 text-xs" onClick={onClose}>
           取消
+        </button>
+        <button className="uga-btn-primary flex-1 py-1.5 text-xs" onClick={submit}>
+          保存
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+function AttributionDialog({
+  initial,
+  onClose,
+  onSaved,
+}: {
+  initial: AttributionSettings
+  onClose: () => void
+  onSaved: (next: AttributionSettings) => void
+}) {
+  const [form, setForm] = useState<AttributionSettings>(initial)
+  const [testing, setTesting] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const patch = (next: Partial<AttributionSettings>) => {
+    setForm(prev => ({ ...prev, ...next }))
+    setResult(null)
+  }
+
+  const test = async () => {
+    setTesting(true)
+    setResult(null)
+    const res = await pingAttribution(form)
+    setResult({ ok: res.ok, text: res.ok ? '连接正常，令牌有效' : res.error || '连接失败' })
+    setTesting(false)
+  }
+
+  const submit = async () => {
+    await saveAttributionSettings(form)
+    onSaved({ ...form, origin: form.origin.replace(/\/+$/, '') })
+    onClose()
+  }
+
+  return (
+    <Modal title="归因短链设置" onClose={onClose}>
+      <p className="mb-3 text-[11px] leading-relaxed text-muted-foreground">
+        部署好 Cloudflare Worker 后填这里。填了才能统计点击；不填就走普通 UTM 链接，功能仍可用。
+      </p>
+
+      <label className="mb-2 block text-[11px]">
+        <span className="text-muted-foreground">短链站点</span>
+        <input
+          className="uga-input mt-1 font-mono text-xs"
+          value={form.origin}
+          onChange={e => patch({ origin: e.target.value })}
+          placeholder="https://go.ugooto-ai.com"
+          spellCheck={false}
+        />
+      </label>
+
+      <label className="mb-2 block text-[11px]">
+        <span className="flex items-center gap-1 text-muted-foreground">
+          <KeyRound className="h-3 w-3" />
+          登记令牌（UG_TOKEN）
+        </span>
+        <input
+          className="uga-input mt-1 font-mono text-xs"
+          type="password"
+          value={form.token}
+          onChange={e => patch({ token: e.target.value })}
+          placeholder="Worker 里设置的 UG_TOKEN"
+          spellCheck={false}
+        />
+      </label>
+
+      <label className="mb-2 block text-[11px]">
+        <span className="text-muted-foreground">文章末尾 CTA 落地页</span>
+        <input
+          className="uga-input mt-1 font-mono text-xs"
+          value={form.landingUrl}
+          onChange={e => patch({ landingUrl: e.target.value })}
+          placeholder="https://www.ugooto.cn/"
+          spellCheck={false}
+        />
+      </label>
+
+      <label className="mb-2 flex items-center gap-2 text-[11px]">
+        <input
+          type="checkbox"
+          checked={form.enabled}
+          onChange={e => patch({ enabled: e.target.checked })}
+          className="h-3.5 w-3.5 accent-emerald-600"
+        />
+        <span>发布后自动登记短链</span>
+      </label>
+
+      {result && (
+        <p className={`mb-2 rounded px-2 py-1.5 text-[11px] ${result.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}`}>
+          {result.text}
+        </p>
+      )}
+
+      <div className="mt-3 flex gap-2">
+        <button className="uga-btn-secondary flex-1 py-1.5 text-xs" onClick={test} disabled={testing}>
+          {testing ? '测试中…' : '测试连接'}
         </button>
         <button className="uga-btn-primary flex-1 py-1.5 text-xs" onClick={submit}>
           保存
