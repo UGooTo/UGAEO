@@ -6,6 +6,8 @@ import {
 import { cn } from '@/lib/utils'
 import { pickDefaultModel, type ModelCatalog } from '@ugaeo/core'
 import { PlatformIcon } from '../../components/platform-icon'
+import { ApiBaseUrlField } from '../../components/api-base-url-field'
+import { Switch3D } from '../../components/switch-3d'
 import { trackFeatureDiscovery } from '../../lib/analytics'
 import {
   getPublishSettings,
@@ -626,33 +628,18 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
                   <p className="text-sm font-medium">启用 AI 能力</p>
                   <p className="text-xs text-muted-foreground">标题、摘要、标签与平台适配</p>
                 </div>
-                <button
-                  onClick={() => updateAi({ enabled: !ai?.enabled }, true)}
-                  className={cn(
-                    'relative w-11 h-6 rounded-full transition-colors flex-shrink-0',
-                    ai?.enabled ? 'bg-primary' : 'bg-muted-foreground/30',
-                  )}
-                >
-                  <span className={cn(
-                    'absolute top-1 w-4 h-4 rounded-full bg-white transition-transform',
-                    ai?.enabled ? 'translate-x-6' : 'translate-x-1'
-                  )} />
-                </button>
+                <Switch3D
+                  checked={!!ai?.enabled}
+                  onChange={next => updateAi({ enabled: next }, true)}
+                  label="启用 AI 能力"
+                />
               </div>
 
-              <div className="space-y-2">
-                <label className="text-xs font-medium text-muted-foreground">API 地址（OpenAI 兼容）</label>
-                <input
-                  type="text"
-                  value={ai?.baseUrl ?? ''}
-                  onChange={(e) => updateAi({ baseUrl: e.target.value })}
-                  placeholder="https://api.ugooto-ai.com/v1"
-                  className="w-full bg-muted/50 p-2 rounded border border-border text-xs font-mono focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-                <p className="text-[10px] text-muted-foreground">
-                  默认已填好你的中转站，留空则使用 https://api.ugooto-ai.com/v1
-                </p>
-              </div>
+              <ApiBaseUrlField
+                value={ai?.baseUrl ?? ''}
+                onChange={next => updateAi({ baseUrl: next })}
+                inputClassName="w-full rounded border border-border bg-muted/50 p-2 font-mono text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+              />
 
               <div className="space-y-2">
                 <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">

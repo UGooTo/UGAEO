@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { isLocalToolPlatform } from '@ugaeo/core'
+import { Switch3D } from '../../components/switch-3d'
 import { getAISettings, saveAISettings, type AISettings } from '../../lib/ai-settings'
 import { AISettingsDialog } from './AISettingsDialog'
 import { useConsoleStore } from '../lib/store'
@@ -137,21 +138,12 @@ function AIStatusCard() {
             <Sparkles className={`h-3.5 w-3.5 ${ready ? 'text-violet-500' : 'text-muted-foreground'}`} />
             AI 能力
           </span>
-          <button
-            onClick={toggle}
-            role="switch"
-            aria-checked={enabled}
-            aria-label="启用 AI 能力"
-            className={`relative h-5 w-9 flex-shrink-0 rounded-full transition-colors ${
-              enabled ? 'bg-primary' : 'bg-muted-foreground/30'
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
-                enabled ? 'translate-x-4' : 'translate-x-0.5'
-              }`}
-            />
-          </button>
+          <Switch3D
+            checked={enabled}
+            onChange={toggle}
+            label="启用 AI 能力"
+            size="sm"
+          />
         </div>
 
         {ready ? (

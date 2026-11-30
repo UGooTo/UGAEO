@@ -2,15 +2,19 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
   Eye,
   EyeOff,
   Image as ImageIcon,
   KeyRound,
   Loader2,
   RefreshCw,
+  Server,
   Type,
 } from 'lucide-react'
 import { pickDefaultModel, type ModelCatalog } from '@ugaeo/core'
+import { ApiBaseUrlField } from '../../components/api-base-url-field'
+import { Switch3D } from '../../components/switch-3d'
 import {
   DEFAULT_AI_SETTINGS,
   getAISettings,
@@ -145,35 +149,39 @@ export function AIModelSettings({ focus }: Props) {
           <p className="text-sm font-medium">启用 AI 能力</p>
           <p className="text-xs leading-relaxed text-muted-foreground">标题、摘要、成稿、对话与配图</p>
         </div>
-        <button
-          onClick={() => update({ enabled: !settings.enabled })}
-          className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${
-            settings.enabled ? 'bg-primary' : 'bg-muted-foreground/30'
-          }`}
-          aria-label="启用 AI 能力"
-        >
-          <span
-            className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
-              settings.enabled ? 'translate-x-6' : 'translate-x-1'
-            }`}
-          />
-        </button>
+        <Switch3D
+          checked={settings.enabled}
+          onChange={next => update({ enabled: next })}
+          label="启用 AI 能力"
+        />
       </div>
 
-      <div>
-        <label className="mb-1 block text-xs font-medium text-muted-foreground">
-          API 地址（OpenAI 兼容）
-        </label>
-        <input
-          className="uga-input font-mono text-xs"
-          value={settings.baseUrl}
-          onChange={e => update({ baseUrl: e.target.value })}
-          placeholder="https://api.ugooto-ai.com/v1"
-        />
-        <p className="mt-1 text-[11px] text-muted-foreground">
-          留空则使用默认中转站 https://api.ugooto-ai.com/v1
-        </p>
-      </div>
+      {/* 官方站点引导：先把 Key 拿到手，再谈下面的地址与模型 */}
+      <a
+        href="https://api.ugooto-ai.com/console/token"
+        target="_blank"
+        rel="noreferrer"
+        className="group flex items-start gap-2.5 rounded-lg border border-primary/25 bg-primary/[0.04] p-3 transition-colors hover:border-primary/50 hover:bg-primary/[0.08]"
+      >
+        <Server className="mt-0.5 h-4 w-4 flex-shrink-0 text-primary" />
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1 text-xs font-medium">
+            官方 API 站点（最适配本插件）
+            <ExternalLink className="h-3 w-3 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+          </p>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+            先注册账号，再在控制台创建 Key，复制后填到下方「API Key」。默认中转站就是它，模型库也最全。
+          </p>
+          <p className="mt-0.5 truncate font-mono text-[10.5px] text-primary">
+            api.ugooto-ai.com/console/token
+          </p>
+        </div>
+      </a>
+
+      <ApiBaseUrlField
+        value={settings.baseUrl}
+        onChange={next => update({ baseUrl: next })}
+      />
 
       <div>
         <label className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground">
