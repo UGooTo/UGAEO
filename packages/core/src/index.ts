@@ -19,5 +19,8 @@ export * from './endpoints'
 // 效果追踪 / 询盘归因
 export * from './insights'
 
+// 账号台账视图口径（分类 / 能力档位 / 活跃度 / 筛选）
+export * from './accounts'
+
 // Version
 export const VERSION = '2.11.0'

@@ -1,5 +1,12 @@
 import type { Platform, SyncResult } from '../lib/types'
-import { CONTENT_KIND_LABEL, getPlatformProfile, resolvePublishLayer } from '@ugaeo/core'
+import {
+  CAPABILITY_TIER_HINT,
+  CAPABILITY_TIER_LABEL,
+  CONTENT_KIND_LABEL,
+  getPlatformProfile,
+  resolveCapabilityTier,
+  resolvePublishLayer,
+} from '@ugaeo/core'
 
 // 图标组件放在 src/components 下，控制台和弹窗共用同一套「平台自带图标 / 字母头像」逻辑
 export { PlatformIcon } from '../../components/platform-icon'
@@ -79,6 +86,61 @@ export function ContentKindTag({ platformId }: { platformId: string }) {
       ? 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300'
       : 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300'
   return <span className={`uga-chip ${cls}`}>{CONTENT_KIND_LABEL[kind]}</span>
+}
+
+/**
+ * 能力档位徽标（L1 直发 / L2 AI / L3 人工）
+ *
+ * 账号页的核心「能力」表达：形态决定它出现在哪一格目录，能力只在这里当徽标，
+ * 不再拿能力当分组 —— 同一个平台既能直发又是图文，两个维度不该抢位置。
+ */
+export function CapabilityTierBadge({ platform }: { platform: Pick<Platform, 'id' | 'capabilities' | 'noEditor'> }) {
+  const tier = resolveCapabilityTier(platform)
+  const cls =
+    tier === 'L1'
+      ? 'border border-primary/35 bg-primary/5 text-primary'
+      : tier === 'L2'
+        ? 'border border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300'
+        : 'border border-border bg-muted text-muted-foreground'
+  return (
+    <span className={`uga-chip ${cls}`} title={CAPABILITY_TIER_HINT[tier]}>
+      {CAPABILITY_TIER_LABEL[tier]}
+    </span>
+  )
+}
+
+/**
+ * 登录状态：圆点 + 文字
+ *
+ * 比胶囊更省横向空间，一行能放下状态和用户名；五种状态用颜色区分，
+ * 「待检测」和「异常」都必须各自可见，不能都塌成「未登录」。
+ */
+export function AccountStatus({
+  platform,
+  compact,
+}: {
+  platform: Pick<Platform, 'isAuthenticated' | 'authMode' | 'needsProbe' | 'error' | 'username'>
+  compact?: boolean
+}) {
+  const { isAuthenticated, authMode, needsProbe, error, username } = platform
+
+  const state = needsProbe && !isAuthenticated
+    ? { dot: 'bg-amber-500', text: '待检测', tone: 'text-amber-700 dark:text-amber-400' }
+    : isAuthenticated && authMode === 'public'
+      ? { dot: 'bg-sky-500', text: '无需登录', tone: 'text-sky-700 dark:text-sky-400' }
+      : isAuthenticated && error
+        ? { dot: 'bg-red-500', text: '异常', tone: 'text-red-600 dark:text-red-400' }
+        : isAuthenticated
+          ? { dot: 'bg-emerald-500', text: '正常', tone: 'text-emerald-700 dark:text-emerald-400' }
+          : { dot: 'bg-slate-400', text: '未登录', tone: 'text-muted-foreground' }
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-[11px] ${state.tone}`} title={error || undefined}>
+      <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${state.dot}`} />
+      <span className="whitespace-nowrap">{state.text}</span>
+      {!compact && username && <span className="truncate text-muted-foreground/70">· {username}</span>}
+    </span>
+  )
 }
 
 export function ResultPill({ result }: { result: SyncResult }) {

@@ -139,6 +139,21 @@ vi.mock('@ugaeo/core', async () => {
     buildReviewPrompt: actual.buildReviewPrompt,
     parseNextActions: actual.parseNextActions,
     interactionOf: actual.interactionOf,
+    // 账号台账视图口径（分类 / 能力档位 / 活跃度 / 筛选）
+    resolveAccountCategory: actual.resolveAccountCategory,
+    resolveCapabilityTier: actual.resolveCapabilityTier,
+    buildAccountActivity: actual.buildAccountActivity,
+    buildAccountLog: actual.buildAccountLog,
+    isAccountPending: actual.isAccountPending,
+    filterAccounts: actual.filterAccounts,
+    sortAccounts: actual.sortAccounts,
+    sortAccounts: actual.sortAccounts,
+    buildCategoryCounts: actual.buildCategoryCounts,
+    buildTierCounts: actual.buildTierCounts,
+    ACCOUNT_CATEGORY_LABEL: actual.ACCOUNT_CATEGORY_LABEL,
+    CAPABILITY_TIER_LABEL: actual.CAPABILITY_TIER_LABEL,
+    CAPABILITY_TIER_HINT: actual.CAPABILITY_TIER_HINT,
+    getPlatformRule: actual.getPlatformRule,
   }
 })
 
