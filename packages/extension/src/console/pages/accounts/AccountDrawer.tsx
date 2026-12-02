@@ -135,7 +135,11 @@ export function AccountDrawer({
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-2">
                 <InfoCell label="内容形态" value={ACCOUNT_CATEGORY_LABEL[category]} />
-                <InfoCell label="接入能力" value={CAPABILITY_TIER_LABEL[tier]} hint={CAPABILITY_TIER_HINT[tier]} />
+                <InfoCell
+                  label="接入能力"
+                  value={CAPABILITY_TIER_LABEL[tier]}
+                  hint={CAPABILITY_TIER_HINT[tier]}
+                />
                 <InfoCell label="今日已发" value={String(activity.today)} />
                 <InfoCell label="近 7 天" value={`${activity.week} 次成功`} />
               </div>
@@ -182,7 +186,30 @@ export function AccountDrawer({
             </div>
           )}
 
-          {tab === 'auth' && (
+          {tab === 'auth' && platform.adapted === false && (
+            <div className="space-y-4">
+              <div className="flex items-start gap-2 rounded-lg bg-muted/40 p-3 text-[11px] leading-relaxed text-muted-foreground">
+                <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+                <div>
+                  <p>这个平台还没有适配器，登录态无法检测，也不参与自动发布。</p>
+                  <p className="mt-1">当前只做资产登记：记下你有这个号，发布与效果数据需要手动维护。</p>
+                </div>
+              </div>
+              {platform.homepage && (
+                <a
+                  href={platform.homepage}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="uga-btn-primary w-full text-xs"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  打开平台后台
+                </a>
+              )}
+            </div>
+          )}
+
+          {tab === 'auth' && platform.adapted !== false && (
             <div className="space-y-4">
               <div className="rounded-lg border p-3">
                 <div className="flex items-center justify-between">

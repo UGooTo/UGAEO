@@ -16,6 +16,7 @@ import {
   buildTierCounts,
   filterAccounts,
   isAccountPending,
+  listRegistryPlatforms,
   sortAccounts,
   resolveAccountCategory,
   type AccountActivity,
@@ -67,10 +68,35 @@ export function AccountsPage() {
   const [testResult, setTestResult] = useState<Record<string, { success: boolean; message?: string }>>({})
 
   // 本地工具（Markdown 压缩包）没有账号概念，不进台账
-  const accounts = useMemo(
+  const adaptedPlatforms = useMemo(
     () => platforms.filter(p => p.sourceType !== 'cms' && resolveAccountCategory(p) !== 'tool'),
     [platforms],
   )
+
+  /**
+   * 未适配平台（视频类为主）以「仅登记」身份进台账
+   *
+   * 它们没有适配器，登录态也测不了，所以 isAuthenticated 恒为 false、
+   * 不进「待处理」、不参与发布。放进来的目的是让账号资产与规划口径一致：
+   * 台账一眼能看出「这个平台我有号，但工具还发不了」。
+   */
+  const registryRows = useMemo<Platform[]>(
+    () =>
+      listRegistryPlatforms().map(entry => ({
+        id: entry.id,
+        name: entry.name,
+        icon: '',
+        homepage: entry.siteUrl || '',
+        isAuthenticated: false,
+        sourceType: 'dsl' as const,
+        adapted: false,
+        siteUrl: entry.siteUrl,
+        capabilities: [],
+      })),
+    [],
+  )
+
+  const accounts = useMemo(() => [...adaptedPlatforms, ...registryRows], [adaptedPlatforms, registryRows])
 
   const activityOf = useMemo(() => {
     const map = new Map<string, AccountActivity>()
@@ -81,8 +107,9 @@ export function AccountsPage() {
   const counts = useMemo(() => buildCategoryCounts(accounts, activityOf), [accounts, activityOf])
   const tierCounts = useMemo(() => buildTierCounts(accounts), [accounts])
 
-  const authedCount = accounts.filter(p => p.isAuthenticated).length
-  const publicCount = accounts.filter(p => p.authMode === 'public').length
+  const authedCount = adaptedPlatforms.filter(p => p.isAuthenticated).length
+  const publicCount = adaptedPlatforms.filter(p => p.authMode === 'public').length
+  const registryCount = registryRows.length
 
   const list = useMemo(() => {
     const filtered = filterAccounts(
@@ -157,8 +184,11 @@ export function AccountsPage() {
             <div className="flex items-baseline gap-1.5 text-sm">
               <span className="font-medium">{authedCount}</span>
               <span className="text-muted-foreground">
-                / {accounts.length} 个平台可用
+                / {adaptedPlatforms.length} 个平台可用
                 {publicCount > 0 && <span className="text-muted-foreground/70">（含 {publicCount} 个无需登录）</span>}
+                {registryCount > 0 && (
+                  <span className="text-muted-foreground/70"> · {registryCount} 个仅登记</span>
+                )}
               </span>
             </div>
             <span className="text-[11px] text-muted-foreground">
@@ -185,6 +215,7 @@ export function AccountsPage() {
                 <option value="L1">L1 直发 · {tierCounts.L1}</option>
                 <option value="L2">L2 AI · {tierCounts.L2}</option>
                 <option value="L3">L3 人工 · {tierCounts.L3}</option>
+                <option value="L4">L4 仅登记 · {tierCounts.L4}</option>
               </select>
 
               <select

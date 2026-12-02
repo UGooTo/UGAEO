@@ -101,6 +101,19 @@ vi.mock('@ugaeo/core', async () => {
     // 规则表与适配（纯函数）
     PLATFORM_RULES: actual.PLATFORM_RULES,
     getPlatformRule: actual.getPlatformRule,
+    // 平台目录与账号位（S1 台账口径）
+    PLATFORM_CATALOG: actual.PLATFORM_CATALOG,
+    CATALOG_PLATFORM_COUNT: actual.CATALOG_PLATFORM_COUNT,
+    getCatalogEntry: actual.getCatalogEntry,
+    listRegistryPlatforms: actual.listRegistryPlatforms,
+    isAdaptedPlatform: actual.isAdaptedPlatform,
+    catalogConsistencyIssues: actual.catalogConsistencyIssues,
+    ACCOUNT_ROLE_LABEL: actual.ACCOUNT_ROLE_LABEL,
+    GEO_GRADE_LABEL: actual.GEO_GRADE_LABEL,
+    buildSlotCode: actual.buildSlotCode,
+    parseSlotCode: actual.parseSlotCode,
+    defaultDailyQuota: actual.defaultDailyQuota,
+    sortSlots: actual.sortSlots,
     platformPreconditions: actual.platformPreconditions,
     adaptTitle: actual.adaptTitle,
     countChars: actual.countChars,
@@ -154,6 +167,19 @@ vi.mock('@ugaeo/core', async () => {
     CAPABILITY_TIER_LABEL: actual.CAPABILITY_TIER_LABEL,
     CAPABILITY_TIER_HINT: actual.CAPABILITY_TIER_HINT,
     getPlatformRule: actual.getPlatformRule,
+    // 平台目录与账号位（S1 台账口径）
+    PLATFORM_CATALOG: actual.PLATFORM_CATALOG,
+    CATALOG_PLATFORM_COUNT: actual.CATALOG_PLATFORM_COUNT,
+    getCatalogEntry: actual.getCatalogEntry,
+    listRegistryPlatforms: actual.listRegistryPlatforms,
+    isAdaptedPlatform: actual.isAdaptedPlatform,
+    catalogConsistencyIssues: actual.catalogConsistencyIssues,
+    ACCOUNT_ROLE_LABEL: actual.ACCOUNT_ROLE_LABEL,
+    GEO_GRADE_LABEL: actual.GEO_GRADE_LABEL,
+    buildSlotCode: actual.buildSlotCode,
+    parseSlotCode: actual.parseSlotCode,
+    defaultDailyQuota: actual.defaultDailyQuota,
+    sortSlots: actual.sortSlots,
   }
 })
 

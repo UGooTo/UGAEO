@@ -38,6 +38,15 @@ export interface Platform {
    * 也不假装已登录。
    */
   needsProbe?: boolean
+  /**
+   * 有没有适配器
+   *
+   * 目录里登记但尚未适配的平台（视频类为主）以 `false` 进入台账：
+   * 能看见、能管、能记账，但不参与自动发布。不传 = 已适配。
+   */
+  adapted?: boolean
+  /** 平台官网 / 创作者后台，未适配平台「去注册」用 */
+  siteUrl?: string
 }
 
 export interface CmsAccount {

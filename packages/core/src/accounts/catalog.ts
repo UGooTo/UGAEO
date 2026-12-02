@@ -1,0 +1,168 @@
+/**
+ * 平台目录（平台主体台账）
+ *
+ * 和 `PLATFORM_PROFILES` 的分工：
+ * - `PLATFORM_PROFILES` 只登记**已接入适配器**的平台，是三层的唯一真源，CI 会校验它与
+ *   `BUILT_IN_ADAPTERS` 一一对应 —— 所以**不能**往里塞未适配平台，否则测试直接红。
+ * - 这张目录登记**所有要管理的平台主体**（含未适配的），用于账号台账、统计基数与产品规划。
+ *
+ * 已适配的条目不要在这里重复写能力层：能力由 `resolvePublishLayer` 从适配器声明推导，
+ * 这里只补「形态 / GEO 档 / 账号角色」这类运营口径。两边若打架，以适配器为准。
+ */
+
+import { PLATFORM_PROFILES } from '../adapters/platform-profiles'
+
+/** 内容形态（轴B）。比 profile 的 kind 多两档：视频、表单 */
+export type PlatformContentType = 'graphic' | 'news' | 'video' | 'form'
+
+/** 账号角色（一个平台可能有多个身份，不要合并成一个） */
+export type AccountRole =
+  | 'creative'
+  | 'business'
+  | 'dm'
+  | 'media'
+  | 'official'
+  | 'enterprise'
+  | 'wiki'
+  | 'qa'
+  | 'channel'
+  | 'page'
+  | 'personal'
+  | 'team'
+
+export const ACCOUNT_ROLE_LABEL: Record<AccountRole, string> = {
+  creative: '创作号',
+  business: '企业号',
+  dm: '私信号',
+  media: '媒体号',
+  official: '机构订阅号',
+  enterprise: '企业号',
+  wiki: '词条号',
+  qa: '问答号',
+  channel: '频道',
+  page: '公共主页',
+  personal: '个人号',
+  team: '团队',
+}
+
+/** AI 引擎可引用性（轴C）：决定投放权重，不参与技术分层 */
+export type GeoGrade = 'A' | 'B' | 'C' | 'D'
+
+export const GEO_GRADE_LABEL: Record<GeoGrade, string> = {
+  A: 'A 答案直采',
+  B: 'B 权威域权',
+  C: 'C 社区长尾',
+  D: 'D 封闭或衰退',
+}
+
+export interface PlatformCatalogEntry {
+  id: string
+  name: string
+  /** 轴B 内容形态 */
+  contentType: PlatformContentType
+  /** 轴C AI 可引用性 */
+  geo: GeoGrade
+  /** 该平台存在的账号身份，一个平台可能有多个 */
+  roles: AccountRole[]
+  /** 有没有适配器。false 的只做资产登记，不参与发布 */
+  adapted: boolean
+  /** 运营口径说明，来自台账「处理建议」 */
+  note?: string
+  /** 平台官网 / 创作者后台入口，未适配平台「去注册」用。拿不准的宁可不填 */
+  siteUrl?: string
+}
+
+/**
+ * 平台目录
+ *
+ * 规模口径（2026-12-03 与用户确认）：55 个主体里排除
+ * 蜂网、汽车三兄弟（懂车帝 / 汽车之家 / 易车）、海外四家（YouTube / TikTok / Facebook / Instagram），
+ * 收敛为 47 个：31 个已适配 + 16 个仅登记。
+ */
+export const PLATFORM_CATALOG: Record<string, PlatformCatalogEntry> = {
+  // ── A 档：AI 答案直采层 ──
+  zhihu: { id: 'zhihu', name: '知乎', contentType: 'graphic', geo: 'A', roles: ['creative'], adapted: true, note: 'AEO 主战场，问题-答案结构，首段直接给结论' },
+  xiaohongshu: { id: 'xiaohongshu', name: '小红书', contentType: 'graphic', geo: 'A', roles: ['creative', 'business', 'dm'], adapted: true, note: '三种身份 = 同一主体的三个账号位，工具当前只接「写长文」' },
+  baijiahao: { id: 'baijiahao', name: '百家号', contentType: 'news', geo: 'A', roles: ['media'], adapted: true, note: '百度系原生语料，E-E-A-T 背书强，需署名与资质' },
+  csdn: { id: 'csdn', name: 'CSDN', contentType: 'graphic', geo: 'A', roles: ['creative'], adapted: true, note: '官方接口直发，标签贴技术词族' },
+  weixin: { id: 'weixin', name: '微信公众号', contentType: 'graphic', geo: 'A', roles: ['official'], adapted: true, note: '矩阵母稿源：先出公众号，再派生各平台' },
+  smzdm: { id: 'smzdm', name: '什么值得买', contentType: 'graphic', geo: 'A', roles: ['creative'], adapted: true, note: '适合品类词 + 对比词的 AEO 饱和' },
+  juejin: { id: 'juejin', name: '掘金', contentType: 'graphic', geo: 'A', roles: ['creative'], adapted: true, note: '与 CSDN 错开发布时间，避免判为同文' },
+  kuaidong: { id: 'kuaidong', name: '快懂百科', contentType: 'form', geo: 'A', roles: ['wiki'], adapted: true, note: '纯人工：无编辑器，只开入口页；建成后是资产型条目' },
+  baiduzhidao: { id: 'baiduzhidao', name: '百度知道', contentType: 'form', geo: 'A', roles: ['qa'], adapted: true, note: '纯人工：问答形态，只开提问页' },
+  douyin: { id: 'douyin', name: '抖音', contentType: 'video', geo: 'A', roles: ['personal', 'enterprise'], adapted: false, note: 'P0 候选：豆包 + 抖音搜索双入口；页面驱动需处理签名参数', siteUrl: 'https://creator.douyin.com/' },
+  'wechat-channels': { id: 'wechat-channels', name: '微信视频号', contentType: 'video', geo: 'A', roles: ['enterprise'], adapted: false, note: '视频号 ≠ 公众号，是两个独立平台，登录态互不复用', siteUrl: 'https://channels.weixin.qq.com/' },
+
+  // ── B 档：权威与垂类域权层 ──
+  toutiao: { id: 'toutiao', name: '头条号', contentType: 'news', geo: 'B', roles: ['personal', 'media'], adapted: true, note: '页面驱动发布，打开编辑器会自动关引导层' },
+  netease: { id: 'netease', name: '网易号', contentType: 'news', geo: 'B', roles: ['media'], adapted: true, note: '老牌媒体域权，资讯类答案聚合位' },
+  'tencent-om': { id: 'tencent-om', name: '企鹅号', contentType: 'news', geo: 'B', roles: ['media'], adapted: true, note: '腾讯系，与公众号联动分发' },
+  sohu: { id: 'sohu', name: '搜狐号', contentType: 'news', geo: 'B', roles: ['media'], adapted: true, note: '搜索域权稳定，长尾收录好' },
+  jiemian: { id: 'jiemian', name: '界面新闻', contentType: 'news', geo: 'B', roles: ['media'], adapted: true, note: '审核严格，需资质账号' },
+  eastmoney: { id: 'eastmoney', name: '东方财富', contentType: 'news', geo: 'B', roles: ['media'], adapted: true, note: '登录态判定特殊：缺 ct/ut 直接判未登录' },
+  xueqiu: { id: 'xueqiu', name: '雪球', contentType: 'news', geo: 'B', roles: ['personal', 'media'], adapted: true, note: '与「雪球号」同一平台，用角色区分账号位' },
+  ithome: { id: 'ithome', name: 'IT之家', contentType: 'form', geo: 'B', roles: ['media'], adapted: true, note: '纯人工：官方只有 App 投稿 / 金山文档导入' },
+  cnblogs: { id: 'cnblogs', name: '博客园', contentType: 'graphic', geo: 'B', roles: ['creative'], adapted: true, note: 'MetaWeblog 官方接口，稳定性最好的接口之一' },
+  dewu: { id: 'dewu', name: '得物', contentType: 'graphic', geo: 'B', roles: ['enterprise'], adapted: false, note: '封闭社区，投稿门槛高，先做人工试点', siteUrl: 'https://www.dewu.com/' },
+
+  // ── C 档：社区长尾层 ──
+  bilibili: { id: 'bilibili', name: '哔哩哔哩', contentType: 'graphic', geo: 'C', roles: ['creative'], adapted: true, note: '当前只接专栏图文；视频投稿是另一个入口，需另开账号位' },
+  weibo: { id: 'weibo', name: '微博', contentType: 'news', geo: 'C', roles: ['personal', 'official'], adapted: true, note: '新浪微博 = 微博；标签上限 3' },
+  jianshu: { id: 'jianshu', name: '简书', contentType: 'graphic', geo: 'C', roles: ['creative'], adapted: true, note: '低改造成本，纳入矩阵保底量' },
+  douban: { id: 'douban', name: '豆瓣', contentType: 'graphic', geo: 'C', roles: ['personal'], adapted: true, note: '有编辑器无直发接口，账号风控敏感' },
+  segmentfault: { id: 'segmentfault', name: '思否', contentType: 'graphic', geo: 'C', roles: ['creative'], adapted: true, note: '与 CSDN / 掘金共用技术词族' },
+  infoq: { id: 'infoq', name: 'InfoQ 中文站', contentType: 'form', geo: 'C', roles: ['media'], adapted: true, note: '纯人工，走约稿' },
+  woshipm: { id: 'woshipm', name: '人人都是产品经理', contentType: 'graphic', geo: 'C', roles: ['creative'], adapted: true, note: '产品 / 运营垂类词族覆盖' },
+  '51cto': { id: '51cto', name: '51CTO', contentType: 'graphic', geo: 'C', roles: ['creative'], adapted: true, note: '运维 / 网络词族' },
+  oschina: { id: 'oschina', name: '开源中国', contentType: 'graphic', geo: 'C', roles: ['creative'], adapted: true, note: '与 CSDN 重叠度高，控制频次' },
+  kuaishou: { id: 'kuaishou', name: '快手', contentType: 'video', geo: 'C', roles: ['enterprise'], adapted: false, note: '下沉市场消费意图，AI 引用一般', siteUrl: 'https://cp.kuaishou.com/' },
+  acfun: { id: 'acfun', name: 'AcFun', contentType: 'video', geo: 'C', roles: ['personal'], adapted: false, note: '垂类社区，收录有限，保留账号资产即可', siteUrl: 'https://www.acfun.cn/' },
+  'tencent-video': { id: 'tencent-video', name: '腾讯视频', contentType: 'video', geo: 'C', roles: ['enterprise'], adapted: false, note: '长视频平台，非文本语料，做品牌内容分发', siteUrl: 'https://v.qq.com/' },
+  iqiyi: { id: 'iqiyi', name: '爱奇艺', contentType: 'video', geo: 'C', roles: ['enterprise'], adapted: false, note: '长视频平台，不做 GEO 投放', siteUrl: 'https://www.iqiyi.com/' },
+
+  // ── D 档：封闭或衰退层（只留资产，不投内容预算） ──
+  imooc: { id: 'imooc', name: '慕课手记', contentType: 'graphic', geo: 'D', roles: ['creative'], adapted: true, note: '顺手同步即可，不单独生产' },
+  yuque: { id: 'yuque', name: '语雀', contentType: 'graphic', geo: 'D', roles: ['personal', 'team'], adapted: true, note: '更适合当内部内容中台而非公开分发' },
+  bafang: { id: 'bafang', name: '八方资源网', contentType: 'form', geo: 'D', roles: ['enterprise'], adapted: true, note: 'B2B 表单，做企业词曝光' },
+  huangye88: { id: 'huangye88', name: '黄页88', contentType: 'form', geo: 'D', roles: ['enterprise'], adapted: true, note: '四级分类表单，无文章编辑器' },
+  pipixia: { id: 'pipixia', name: '皮皮虾', contentType: 'graphic', geo: 'D', roles: ['personal'], adapted: false, note: '娱乐社区，无语料价值，仅保留注册' },
+  yidian: { id: 'yidian', name: '一点号', contentType: 'news', geo: 'D', roles: ['media'], adapted: false, note: '收录与流量下滑，不投入', siteUrl: 'https://mp.yidianzixun.com/' },
+  dayu: { id: 'dayu', name: '大鱼号', contentType: 'news', geo: 'D', roles: ['media'], adapted: false, note: '阿里内容平台，权重低', siteUrl: 'https://mp.dayu.com/' },
+  kuaichuan: { id: 'kuaichuan', name: '快传号', contentType: 'news', geo: 'D', roles: ['media'], adapted: false, note: '360 系，收录弱', siteUrl: 'https://kuaichuan.360kuai.com/' },
+  'sohu-tv': { id: 'sohu-tv', name: '搜狐视频', contentType: 'video', geo: 'D', roles: ['enterprise'], adapted: false, note: '流量衰退', siteUrl: 'https://tv.sohu.com/' },
+  'tencent-weishi': { id: 'tencent-weishi', name: '腾讯微视', contentType: 'video', geo: 'D', roles: ['enterprise'], adapted: false, note: '产品已边缘化', siteUrl: 'https://weishi.qq.com/' },
+  meipai: { id: 'meipai', name: '美拍', contentType: 'video', geo: 'D', roles: ['personal'], adapted: false, note: '已衰退', siteUrl: 'https://www.meipai.com/' },
+  'duoduo-video': { id: 'duoduo-video', name: '多多视频', contentType: 'video', geo: 'D', roles: ['enterprise'], adapted: false, note: '电商站内闭环，AI 抓不到', siteUrl: 'https://mobile.yangkeduo.com/' },
+  'taobao-guanghe': { id: 'taobao-guanghe', name: '淘宝光合', contentType: 'video', geo: 'D', roles: ['enterprise'], adapted: false, note: '淘内闭环内容，非公开索引，做转化不做 GEO', siteUrl: 'https://guanghe.taobao.com/' },
+}
+
+export const CATALOG_PLATFORM_COUNT = Object.keys(PLATFORM_CATALOG).length
+
+export function getCatalogEntry(platformId: string): PlatformCatalogEntry | undefined {
+  return PLATFORM_CATALOG[platformId]
+}
+
+/** 仅登记平台（没有适配器，只做资产台账） */
+export function listRegistryPlatforms(): PlatformCatalogEntry[] {
+  return Object.values(PLATFORM_CATALOG).filter(p => !p.adapted)
+}
+
+/** 该平台有没有适配器。目录里没登记的一律按「未适配」处理 */
+export function isAdaptedPlatform(platformId: string): boolean {
+  return PLATFORM_CATALOG[platformId]?.adapted === true
+}
+
+/**
+ * 口径自检：已适配条目必须与 PLATFORM_PROFILES 对得上
+ *
+ * 两边都是手写的，最怕的是「适配器删了但目录忘了改」。这个函数给测试与自检页用。
+ */
+export function catalogConsistencyIssues(): string[] {
+  const issues: string[] = []
+  for (const entry of Object.values(PLATFORM_CATALOG)) {
+    if (!entry.adapted) continue
+    if (!PLATFORM_PROFILES[entry.id]) issues.push(`${entry.id} 标为已适配，但 PLATFORM_PROFILES 里没有`)
+    if (entry.contentType === 'video') issues.push(`${entry.id} 标为已适配却声明成视频形态`)
+  }
+  return issues
+}

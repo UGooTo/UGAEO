@@ -11,16 +11,18 @@
  * - **状态**（已登录 / 待检测 / 失败）只做筛选与提示，不改分类
  */
 import { getPlatformProfile, isLocalToolPlatform, resolvePublishLayer } from '../adapters/platform-profiles'
+import { getCatalogEntry } from './catalog'
 
-/** 目录分类：图文 / 资讯 / 词条与问答 / 本地工具 */
-export type AccountCategory = 'graphic' | 'news' | 'manual' | 'tool'
+/** 目录分类：图文 / 资讯 / 视频 / 词条与问答 / 本地工具 */
+export type AccountCategory = 'graphic' | 'news' | 'video' | 'manual' | 'tool'
 
-/** 接入能力档位：L1 官方直发 / L2 AI 自动 / L3 人工填写 */
-export type CapabilityTier = 'L1' | 'L2' | 'L3'
+/** 接入能力档位：L1 官方直发 / L2 AI 自动 / L3 人工填写 / L4 仅登记 */
+export type CapabilityTier = 'L1' | 'L2' | 'L3' | 'L4'
 
 export const ACCOUNT_CATEGORY_LABEL: Record<AccountCategory, string> = {
   graphic: '图文账号',
   news: '资讯账号',
+  video: '视频账号',
   manual: '词条与问答',
   tool: '本地工具',
 }
@@ -29,6 +31,7 @@ export const CAPABILITY_TIER_LABEL: Record<CapabilityTier, string> = {
   L1: 'L1 直发',
   L2: 'L2 AI',
   L3: 'L3 人工',
+  L4: 'L4 仅登记',
 }
 
 /** 徽标下面那行解释，只在详情里出现，列表里不占地方 */
@@ -36,6 +39,7 @@ export const CAPABILITY_TIER_HINT: Record<CapabilityTier, string> = {
   L1: '有直发接口，填完内容脚本可直接点下发布',
   L2: '有编辑器但无直发接口，AI 改好标题摘要后填表并点发布，点不到退回草稿',
   L3: '没有统一文章编辑器，只能打开入口页人工填写',
+  L4: '还没有适配器：只登记账号与主页，做资产台账与数据归因，不参与自动发布',
 }
 
 export interface AccountMeta {
@@ -43,17 +47,32 @@ export interface AccountMeta {
   name?: string
   capabilities?: string[]
   noEditor?: boolean
+  /** 有没有适配器。目录里登记的未适配平台传 false，用来区分 L4 仅登记 */
+  adapted?: boolean
 }
 
-/** 形态分类：词条优先，其次看 profile 的 kind，本地工具单独一类 */
+/**
+ * 形态分类：工具 → 词条 → 目录登记 → profile 兜底
+ *
+ * 目录是唯一真源：未适配平台不在 PLATFORM_PROFILES 里，只看 profile 会全部
+ * 落到默认值 graphic（一点号、快传号会被算成图文账号）。目录里没登记的
+ * 才回退到 profile，保证以后漏登记也不会崩。
+ */
 export function resolveAccountCategory(meta: AccountMeta): AccountCategory {
   if (isLocalToolPlatform(meta.id)) return 'tool'
   if (meta.noEditor) return 'manual'
+  const entry = getCatalogEntry(meta.id)
+  if (entry) {
+    if (entry.contentType === 'video') return 'video'
+    if (entry.contentType === 'form') return 'manual'
+    return entry.contentType
+  }
   return getPlatformProfile(meta.id).kind
 }
 
-/** 能力档位：直接映射发布层级，避免两套判断各说各话 */
+/** 能力档位：没适配器的一律 L4，其余映射发布层级，避免两套判断各说各话 */
 export function resolveCapabilityTier(meta: AccountMeta): CapabilityTier {
+  if (meta.adapted === false) return 'L4'
   const layer = resolvePublishLayer(meta)
   if (layer === 'direct') return 'L1'
   if (layer === 'ai') return 'L2'
@@ -274,6 +293,7 @@ export interface CategoryCounts {
   all: number
   graphic: number
   news: number
+  video: number
   manual: number
   tool: number
   pending: number
@@ -284,7 +304,7 @@ export function buildCategoryCounts(
   activityOf: (id: string) => AccountActivity,
   now: number = Date.now()
 ): CategoryCounts {
-  const counts: CategoryCounts = { all: 0, graphic: 0, news: 0, manual: 0, tool: 0, pending: 0 }
+  const counts: CategoryCounts = { all: 0, graphic: 0, news: 0, video: 0, manual: 0, tool: 0, pending: 0 }
   for (const p of accounts) {
     counts.all += 1
     counts[resolveAccountCategory(p)] += 1
@@ -294,7 +314,7 @@ export function buildCategoryCounts(
 }
 
 export function buildTierCounts(accounts: AccountMeta[]): Record<'all' | CapabilityTier, number> {
-  const counts = { all: accounts.length, L1: 0, L2: 0, L3: 0 } as Record<'all' | CapabilityTier, number>
+  const counts = { all: accounts.length, L1: 0, L2: 0, L3: 0, L4: 0 } as Record<'all' | CapabilityTier, number>
   for (const p of accounts) counts[resolveCapabilityTier(p)] += 1
   return counts
 }

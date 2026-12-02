@@ -45,7 +45,7 @@ export function AccountList({
           <th className="w-[130px] py-2 text-left font-medium">登录状态</th>
           <th className="hidden w-[68px] py-2 pr-4 text-right font-medium lg:table-cell">近 7 天</th>
           <th className="hidden w-[132px] py-2 text-left font-medium lg:table-cell">最近动作</th>
-          <th className="w-[86px] py-2 pr-3 text-right font-medium">操作</th>
+          <th className="w-[96px] py-2 pr-3 text-right font-medium">操作</th>
         </tr>
       </thead>
       <tbody>
@@ -56,14 +56,18 @@ export function AccountList({
             <tr
               key={platform.id}
               onClick={() => onSelect(platform)}
-              className="group cursor-pointer border-b border-border/50 transition-colors last:border-0 hover:bg-muted/40"
+              className={`group cursor-pointer border-b border-border/50 transition-colors last:border-0 hover:bg-muted/40 ${
+                platform.adapted === false ? 'opacity-80' : ''
+              }`}
             >
               <td className="py-2.5 pl-3">
                 <div className="flex items-center gap-2.5">
                   <PlatformIcon platformId={platform.id} icon={platform.icon} name={platform.name} size={22} />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate font-medium">{platform.name}</span>
+                      <span className={`truncate font-medium ${platform.adapted === false ? 'text-muted-foreground' : ''}`}>
+                    {platform.name}
+                  </span>
                       {pending && (
                         <AlertTriangle className="h-3 w-3 flex-shrink-0 text-amber-500" aria-label="待处理" />
                       )}
@@ -111,31 +115,50 @@ export function AccountList({
 
               <td className="py-2.5 pr-3">
                 <div className="flex items-center justify-end gap-0.5">
-                  <button
-                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-                    title="重新检测登录态"
-                    onClick={e => {
-                      e.stopPropagation()
-                      onRecheck(platform)
-                    }}
-                    disabled={checkingId === platform.id}
-                  >
-                    {checkingId === platform.id ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  {platform.adapted === false ? (
+                    platform.homepage ? (
+                      <a
+                        href={platform.homepage}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="打开平台后台（去注册 / 去登录）"
+                        onClick={e => e.stopPropagation()}
+                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
                     ) : (
-                      <RefreshCw className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                  <button
-                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    title={platform.authMode === 'public' ? '打开入口页' : '打开平台主页'}
-                    onClick={e => {
-                      e.stopPropagation()
-                      onOpen(platform)
-                    }}
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </button>
+                      <span className="px-1 text-[10.5px] text-muted-foreground/60">仅登记</span>
+                    )
+                  ) : (
+                    <>
+                      <button
+                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                        title="重新检测登录态"
+                        onClick={e => {
+                          e.stopPropagation()
+                          onRecheck(platform)
+                        }}
+                        disabled={checkingId === platform.id}
+                      >
+                        {checkingId === platform.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                      <button
+                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        title={platform.authMode === 'public' ? '打开入口页' : '打开平台主页'}
+                        onClick={e => {
+                          e.stopPropagation()
+                          onOpen(platform)
+                        }}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </td>
             </tr>

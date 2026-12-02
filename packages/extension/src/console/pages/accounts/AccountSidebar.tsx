@@ -1,13 +1,14 @@
-import { FileText, HelpCircle, Inbox, Newspaper, Package, Plus } from 'lucide-react'
+import { FileText, HelpCircle, Inbox, Newspaper, Package, Plus, Video } from 'lucide-react'
 import { ACCOUNT_CATEGORY_LABEL, type AccountCategory, type CategoryCounts } from '@ugaeo/core'
 
 export type SidebarKey = 'all' | 'pending' | AccountCategory
 
-const ORDER: AccountCategory[] = ['graphic', 'news', 'manual', 'tool']
+const ORDER: AccountCategory[] = ['graphic', 'news', 'video', 'manual', 'tool']
 
 const ICON: Record<AccountCategory, typeof FileText> = {
   graphic: FileText,
   news: Newspaper,
+  video: Video,
   manual: HelpCircle,
   tool: Package,
 }

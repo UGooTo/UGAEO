@@ -94,14 +94,20 @@ export function ContentKindTag({ platformId }: { platformId: string }) {
  * 账号页的核心「能力」表达：形态决定它出现在哪一格目录，能力只在这里当徽标，
  * 不再拿能力当分组 —— 同一个平台既能直发又是图文，两个维度不该抢位置。
  */
-export function CapabilityTierBadge({ platform }: { platform: Pick<Platform, 'id' | 'capabilities' | 'noEditor'> }) {
+export function CapabilityTierBadge({
+  platform,
+}: {
+  platform: Pick<Platform, 'id' | 'capabilities' | 'noEditor' | 'adapted'>
+}) {
   const tier = resolveCapabilityTier(platform)
   const cls =
     tier === 'L1'
       ? 'border border-primary/35 bg-primary/5 text-primary'
       : tier === 'L2'
         ? 'border border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300'
-        : 'border border-border bg-muted text-muted-foreground'
+        : tier === 'L3'
+          ? 'border border-border bg-muted text-muted-foreground'
+          : 'border border-dashed border-border text-muted-foreground/70'
   return (
     <span className={`uga-chip ${cls}`} title={CAPABILITY_TIER_HINT[tier]}>
       {CAPABILITY_TIER_LABEL[tier]}
@@ -119,12 +125,14 @@ export function AccountStatus({
   platform,
   compact,
 }: {
-  platform: Pick<Platform, 'isAuthenticated' | 'authMode' | 'needsProbe' | 'error' | 'username'>
+  platform: Pick<Platform, 'isAuthenticated' | 'authMode' | 'needsProbe' | 'error' | 'username' | 'adapted'>
   compact?: boolean
 }) {
-  const { isAuthenticated, authMode, needsProbe, error, username } = platform
+  const { isAuthenticated, authMode, needsProbe, error, username, adapted } = platform
 
-  const state = needsProbe && !isAuthenticated
+  const state = adapted === false
+    ? { dot: 'bg-slate-300', text: '仅登记', tone: 'text-muted-foreground/70' }
+    : needsProbe && !isAuthenticated
     ? { dot: 'bg-amber-500', text: '待检测', tone: 'text-amber-700 dark:text-amber-400' }
     : isAuthenticated && authMode === 'public'
       ? { dot: 'bg-sky-500', text: '无需登录', tone: 'text-sky-700 dark:text-sky-400' }

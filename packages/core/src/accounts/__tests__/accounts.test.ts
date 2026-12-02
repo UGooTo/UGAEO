@@ -49,7 +49,7 @@ describe('能力档位', () => {
       { id: 'c', noEditor: true },
       { id: 'd', capabilities: ['draft'] },
     ])
-    expect(counts).toEqual({ all: 4, L1: 1, L2: 2, L3: 1 })
+    expect(counts).toEqual({ all: 4, L1: 1, L2: 2, L3: 1, L4: 0 })
   })
 })
 
