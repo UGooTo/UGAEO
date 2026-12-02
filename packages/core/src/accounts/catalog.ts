@@ -66,6 +66,13 @@ export interface PlatformCatalogEntry {
   roles: AccountRole[]
   /** 有没有适配器。false 的只做资产登记，不参与发布 */
   adapted: boolean
+  /**
+   * 平台本身支持视频投稿，但当前工具只接了图文
+   *
+   * 只用来把「视频发布」栏目里的平台凑齐，不影响发布链路：
+   * 小红书、哔哩哔哩的图文适配器照旧工作，视频入口没有实现。
+   */
+  videoCapable?: boolean
   /** 运营口径说明，来自台账「处理建议」 */
   note?: string
   /** 平台官网 / 创作者后台入口，未适配平台「去注册」用。拿不准的宁可不填 */
@@ -82,7 +89,7 @@ export interface PlatformCatalogEntry {
 export const PLATFORM_CATALOG: Record<string, PlatformCatalogEntry> = {
   // ── A 档：AI 答案直采层 ──
   zhihu: { id: 'zhihu', name: '知乎', contentType: 'graphic', geo: 'A', roles: ['creative'], adapted: true, note: 'AEO 主战场，问题-答案结构，首段直接给结论' },
-  xiaohongshu: { id: 'xiaohongshu', name: '小红书', contentType: 'graphic', geo: 'A', roles: ['creative', 'business', 'dm'], adapted: true, note: '三种身份 = 同一主体的三个账号位，工具当前只接「写长文」' },
+  xiaohongshu: { id: 'xiaohongshu', name: '小红书', contentType: 'graphic', geo: 'A', roles: ['creative', 'business', 'dm'], adapted: true, videoCapable: true, siteUrl: 'https://creator.xiaohongshu.com/', note: '三种身份 = 同一主体的三个账号位，工具当前只接「写长文」' },
   baijiahao: { id: 'baijiahao', name: '百家号', contentType: 'news', geo: 'A', roles: ['media'], adapted: true, note: '百度系原生语料，E-E-A-T 背书强，需署名与资质' },
   csdn: { id: 'csdn', name: 'CSDN', contentType: 'graphic', geo: 'A', roles: ['creative'], adapted: true, note: '官方接口直发，标签贴技术词族' },
   weixin: { id: 'weixin', name: '微信公众号', contentType: 'graphic', geo: 'A', roles: ['official'], adapted: true, note: '矩阵母稿源：先出公众号，再派生各平台' },
@@ -106,7 +113,7 @@ export const PLATFORM_CATALOG: Record<string, PlatformCatalogEntry> = {
   dewu: { id: 'dewu', name: '得物', contentType: 'graphic', geo: 'B', roles: ['enterprise'], adapted: false, note: '封闭社区，投稿门槛高，先做人工试点', siteUrl: 'https://www.dewu.com/' },
 
   // ── C 档：社区长尾层 ──
-  bilibili: { id: 'bilibili', name: '哔哩哔哩', contentType: 'graphic', geo: 'C', roles: ['creative'], adapted: true, note: '当前只接专栏图文；视频投稿是另一个入口，需另开账号位' },
+  bilibili: { id: 'bilibili', name: '哔哩哔哩', contentType: 'graphic', geo: 'C', roles: ['creative'], adapted: true, videoCapable: true, siteUrl: 'https://member.bilibili.com/', note: '当前只接专栏图文；视频投稿是另一个入口，需另开账号位' },
   weibo: { id: 'weibo', name: '微博', contentType: 'news', geo: 'C', roles: ['personal', 'official'], adapted: true, note: '新浪微博 = 微博；标签上限 3' },
   jianshu: { id: 'jianshu', name: '简书', contentType: 'graphic', geo: 'C', roles: ['creative'], adapted: true, note: '低改造成本，纳入矩阵保底量' },
   douban: { id: 'douban', name: '豆瓣', contentType: 'graphic', geo: 'C', roles: ['personal'], adapted: true, note: '有编辑器无直发接口，账号风控敏感' },
@@ -146,6 +153,25 @@ export function getCatalogEntry(platformId: string): PlatformCatalogEntry | unde
 export function listRegistryPlatforms(): PlatformCatalogEntry[] {
   return Object.values(PLATFORM_CATALOG).filter(p => !p.adapted)
 }
+
+/**
+ * 视频发布清单（13 个）
+ *
+ * 两类合起来才是完整的视频盘子：
+ * - 目录形态就是视频的 11 个，全部未适配；
+ * - 形态是图文、但平台本身能发视频的 2 个（小红书 / 哔哩哔哩），图文已接、视频没接。
+ *
+ * 已适配的排前面：它们至少能进「账号台账」，用户能看出「这个号我有、图文能发、视频不能」。
+ */
+export function listVideoPlatforms(): PlatformCatalogEntry[] {
+  const all = Object.values(PLATFORM_CATALOG)
+  return [
+    ...all.filter(p => p.adapted && p.videoCapable),
+    ...all.filter(p => p.contentType === 'video'),
+  ]
+}
+
+export const VIDEO_PLATFORM_COUNT = listVideoPlatforms().length
 
 /** 该平台有没有适配器。目录里没登记的一律按「未适配」处理 */
 export function isAdaptedPlatform(platformId: string): boolean {

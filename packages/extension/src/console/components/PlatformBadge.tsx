@@ -55,21 +55,41 @@ export function AuthPill({
   )
 }
 
-export function PublishCapability({ platform }: { platform: Platform }) {
+/**
+ * 发布能力徽标
+ *
+ * `compact` 是给同步页的平台卡片用的：那一格只有 200 出头宽，
+ * 放「AI 自动发布」会把平台名挤成「微信…」。短标签 + title 全称，两样都不丢。
+ */
+export function PublishCapability({ platform, compact }: { platform: Platform; compact?: boolean }) {
   const layer = resolvePublishLayer(platform)
+  const short = compact ? 'px-1.5 text-[10px]' : ''
   if (layer === 'direct') {
-    return <span className="uga-chip border border-primary/30 text-primary">可直发</span>
+    return (
+      <span
+        className={`uga-chip flex-shrink-0 border border-primary/30 text-primary ${short}`}
+        title="可直发"
+      >
+        {compact ? '直发' : '可直发'}
+      </span>
+    )
   }
   if (layer === 'ai') {
     return (
-      <span className="uga-chip border border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300">
-        AI 自动发布
+      <span
+        className={`uga-chip flex-shrink-0 border border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300 ${short}`}
+        title="AI 自动发布"
+      >
+        {compact ? 'AI' : 'AI 自动发布'}
       </span>
     )
   }
   return (
-    <span className="uga-chip bg-muted text-muted-foreground" title="没有统一文章编辑器，只能人工填写">
-      词条平台
+    <span
+      className={`uga-chip flex-shrink-0 bg-muted text-muted-foreground ${short}`}
+      title="没有统一文章编辑器，只能人工填写"
+    >
+      {compact ? '词条' : '词条平台'}
     </span>
   )
 }

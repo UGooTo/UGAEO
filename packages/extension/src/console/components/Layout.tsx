@@ -28,12 +28,12 @@ const NAV = [
   { to: '/', label: '概览', icon: LayoutDashboard, desc: '账号与同步总览' },
   { to: '/ai-chat', label: 'AI 对话', icon: MessageSquare, desc: '选题、写稿、生图，边聊边创作' },
   { to: '/compose', label: 'AI 创作', icon: PenLine, desc: '待同步文章、编辑器与 AI 模型配置' },
-  { to: '/sync', label: '同步', icon: Send, desc: '选择平台并发布文章' },
-  { to: '/accounts', label: '账号', icon: Users, desc: '多平台登录状态查验' },
-  { to: '/history', label: '记录', icon: History, desc: '每次同步的明细' },
-  { to: '/insights', label: '效果', icon: TrendingUp, desc: '阅读、互动与询盘归因' },
+  { to: '/sync', label: '同步·发布', icon: Send, desc: '选择平台并发布文章' },
+  { to: '/accounts', label: '平台账号', icon: Users, desc: '多平台登录状态查验' },
+  { to: '/history', label: '任务记录', icon: History, desc: '每次同步的明细' },
+  { to: '/insights', label: '效果闭环', icon: TrendingUp, desc: '阅读、互动与询盘归因' },
   { to: '/failures', label: '失败处理', icon: AlertTriangle, desc: '失败原因与返回编辑' },
-  { to: '/diagnostics', label: '自检', icon: ScanSearch, desc: '逐平台验证通不通、有没有坑' },
+  { to: '/diagnostics', label: '全系自检', icon: ScanSearch, desc: '逐平台验证通不通、有没有坑' },
 ]
 
 function TopBar() {
@@ -221,9 +221,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
               to={item.to}
               end={item.to === '/'}
               className={({ isActive }) =>
-                `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${
+                `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
                   isActive
-                    ? 'bg-background font-medium shadow-sm ring-1 ring-border'
+                    ? 'bg-background shadow-sm ring-1 ring-border'
                     : 'text-muted-foreground hover:bg-background/70 hover:text-foreground'
                 }`
               }

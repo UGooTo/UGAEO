@@ -1,3 +1,4 @@
+import { listRegistryPlatforms } from '@ugaeo/core'
 import { cn } from '@/lib/utils'
 import { ArticleCard } from './ArticleCard'
 import { PlatformList } from './PlatformList'
@@ -48,6 +49,12 @@ export function SyncDialog({
 }: SyncDialogProps) {
   const selectedSet = new Set(selectedPlatforms)
   const authenticatedPlatforms = platforms.filter(p => p.isAuthenticated)
+  // 台账四类口径：无需登录（公开投稿页）不该算进「已登录」，无适配的平台在目录里单独统计
+  const publicPlatforms = platforms.filter(p => p.authMode === 'public')
+  const loggedInCount = authenticatedPlatforms.filter(p => p.authMode !== 'public').length
+  const loggedOutCount = platforms.filter(p => !p.isAuthenticated && p.authMode !== 'public').length
+  const registryCount = listRegistryPlatforms().length
+  const totalCount = platforms.length + registryCount
   const failedCount = results.filter(r => !r.success).length
 
   const isIdle = status === 'idle' || status === 'loading'
@@ -130,9 +137,22 @@ export function SyncDialog({
           </div>
         )}
 
-        {!article && authenticatedPlatforms.length > 0 && (
-          <div className="text-xs text-muted-foreground text-center py-1">
-            已登录 {authenticatedPlatforms.length} 个平台
+        {!article && totalCount > 0 && (
+          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 py-1 text-[11px] text-muted-foreground">
+            <span>
+              已登录 <span className="font-medium text-foreground">{loggedInCount}</span>
+            </span>
+            <span className="text-border">·</span>
+            <span>未登录 {loggedOutCount}</span>
+            {publicPlatforms.length > 0 && (
+              <>
+                <span className="text-border">·</span>
+                <span>无需登录 {publicPlatforms.length}</span>
+              </>
+            )}
+            <span className="text-border">·</span>
+            <span>无适配 {registryCount}</span>
+            <span className="text-muted-foreground/60">（共 {totalCount} 个平台主体）</span>
           </div>
         )}
       </div>

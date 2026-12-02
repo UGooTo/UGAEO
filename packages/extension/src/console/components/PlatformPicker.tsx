@@ -1,5 +1,5 @@
-import { LogIn, Check, Lock } from 'lucide-react'
-import { isLocalToolPlatform } from '@ugaeo/core'
+import { ExternalLink, LogIn, Check, Lock, Video } from 'lucide-react'
+import { isLocalToolPlatform, listRegistryPlatforms, listVideoPlatforms } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { AuthPill, PlatformIcon, PublishCapability } from './PlatformBadge'
 import {
@@ -44,6 +44,25 @@ export function PlatformPicker() {
           canAutoPublish(platform)
       )
     : []
+
+  /**
+   * 目录里登记了、但还没有适配器的平台
+   *
+   * 视频的放「视频发布」栏目，其余（一点号 / 大鱼号 / 快传号 / 得物 / 皮皮虾）挂在
+   * 目标平台下面的「待接入」条里 —— 让规划口径在发布页也看得见，但不给勾选，
+   * 免得勾了之后同步直接失败。
+   */
+  const registryPlatforms = listRegistryPlatforms()
+  const registryNonVideo = registryPlatforms.filter(p => p.contentType !== 'video')
+  const videoPlatforms = listVideoPlatforms()
+
+  const openBackend = (url?: string) => {
+    if (!url) {
+      setNotice({ kind: 'info', text: '这个平台还没有登记后台地址，请到平台官网搜索创作者中心' })
+      return
+    }
+    chrome.tabs.create({ url }).catch(() => {})
+  }
   if (!platforms.length) {
     return (
       <div className="uga-card p-6 text-sm text-muted-foreground">
@@ -101,12 +120,13 @@ export function PlatformPicker() {
                 <button
                   key={platform.id}
                   onClick={() => togglePlatform(platform.id)}
-                  className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                  title={platform.name}
+                  className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
                     checked ? 'border-primary/60 bg-primary/5' : 'bg-card hover:bg-muted/50'
                   }`}
                 >
                   <span
-                    className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border ${
+                    className={`mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border ${
                       checked ? 'border-primary bg-primary text-primary-foreground' : 'border-border'
                     }`}
                   >
@@ -114,36 +134,91 @@ export function PlatformPicker() {
                   </span>
                   <PlatformIcon platformId={platform.id} icon={platform.icon} name={platform.name} />
                   <span className="min-w-0 flex-1">
+                    {/* 名称独占一行：字号抬到 15 后，和徽标挤一行会把「微信公众号」截成「微信…」 */}
                     <span className="block truncate text-sm">{platform.name}</span>
-                    {/* 三列布局下这一行窄，只放最短的状态词；完整说明挂在 title 上 */}
-                    <span
-                      className="block truncate text-[11px] text-muted-foreground"
-                      title={
-                        platform.sourceType === 'cms'
-                          ? platform.homepage
-                          : platform.isAuthenticated
-                            ? '已登录'
-                            : platform.needsProbe
-                              ? '登录态存在服务端 Session，发布时会开页确认'
-                              : '未登录，同步前请先在浏览器登录该平台'
-                      }
-                    >
-                      {platform.username ||
-                        (platform.sourceType === 'cms'
-                          ? platform.homepage
-                          : platform.isAuthenticated
-                            ? '已登录'
-                            : platform.needsProbe
-                              ? '待检测'
-                              : '未登录')}
+                    <span className="mt-0.5 flex items-center gap-1.5">
+                      <span
+                        className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground"
+                        title={
+                          platform.sourceType === 'cms'
+                            ? platform.homepage
+                            : platform.isAuthenticated
+                              ? '已登录'
+                              : platform.needsProbe
+                                ? '登录态存在服务端 Session，发布时会开页确认'
+                                : '未登录，同步前请先在浏览器登录该平台'
+                        }
+                      >
+                        {platform.username ||
+                          (platform.sourceType === 'cms'
+                            ? platform.homepage
+                            : platform.isAuthenticated
+                              ? '已登录'
+                              : platform.needsProbe
+                                ? '待检测'
+                                : '未登录')}
+                      </span>
+                      <PublishCapability platform={platform} compact />
                     </span>
                   </span>
-                  <PublishCapability platform={platform} />
                 </button>
               )
             })}
           </div>
         )}
+
+        {registryNonVideo.length > 0 && (
+          <div className="mt-2.5 rounded-lg border border-dashed bg-muted/20 px-3 py-2">
+            <p className="mb-1.5 text-[11px] text-muted-foreground">
+              待接入 · 仅登记 {registryNonVideo.length} 个
+              <span className="ml-1 text-muted-foreground/70">还没有适配器，只能去平台后台手动发</span>
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {registryNonVideo.map(entry => (
+                <button
+                  key={entry.id}
+                  onClick={() => openBackend(entry.siteUrl)}
+                  title={entry.note || '打开平台后台'}
+                  className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                >
+                  {entry.name}
+                  <ExternalLink className="h-2.5 w-2.5 opacity-60" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 视频发布：与目标平台会有重叠（小红书 / 哔哩哔哩），这里单列，避免误以为能一键发视频 */}
+      <section>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h3 className="flex items-center gap-1.5 text-sm font-medium">
+            <Video className="h-4 w-4 text-muted-foreground" />
+            视频发布
+            <span className="text-xs font-normal text-muted-foreground">{videoPlatforms.length} 个</span>
+          </h3>
+          <span className="text-[11px] text-muted-foreground">当前版本只做登记与跳转，不代上传</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
+          {videoPlatforms.map(entry => (
+            <button
+              key={entry.id}
+              onClick={() => openBackend(entry.siteUrl)}
+              title={entry.note || '打开平台后台'}
+              className="flex items-center gap-2.5 rounded-lg border border-dashed bg-muted/20 px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-muted/40"
+            >
+              <PlatformIcon platformId={entry.id} icon="" name={entry.name} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm text-muted-foreground">{entry.name}</span>
+                <span className="block truncate text-[11px] text-muted-foreground/70">
+                  {entry.adapted ? '图文已接 · 视频未接' : '无适配 · 仅登记'}
+                </span>
+              </span>
+              <ExternalLink className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground/60" />
+            </button>
+          ))}
+        </div>
       </section>
 
       {isPublishMode && locked.length > 0 && (
@@ -156,7 +231,8 @@ export function PlatformPicker() {
             {locked.map(platform => (
               <div
                 key={platform.id}
-                className="flex cursor-help items-center gap-2.5 rounded-lg border border-dashed bg-muted/30 px-3 py-2.5"
+                className="flex cursor-help items-start gap-2.5 rounded-lg border border-dashed bg-muted/30 px-3 py-2.5"
+                title={platform.name}
                 onClick={() =>
                   setNotice({
                     kind: 'info',
@@ -164,13 +240,17 @@ export function PlatformPicker() {
                   })
                 }
               >
-                <Lock className="h-4 w-4 flex-shrink-0 text-muted-foreground/60" />
+                <Lock className="mt-0.5 h-4 w-4 flex-shrink-0 text-muted-foreground/60" />
                 <PlatformIcon platformId={platform.id} icon={platform.icon} name={platform.name} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm text-muted-foreground">{platform.name}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground/70">没有文章编辑器</span>
+                  <span className="mt-0.5 flex items-center gap-1.5">
+                    <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground/70">
+                      没有文章编辑器
+                    </span>
+                    <PublishCapability platform={platform} compact />
+                  </span>
                 </span>
-                <PublishCapability platform={platform} />
               </div>
             ))}
           </div>
@@ -187,17 +267,25 @@ export function PlatformPicker() {
             {unauthed.map(platform => (
               <div
                 key={platform.id}
-                className="flex items-center gap-2.5 rounded-lg border border-dashed px-3 py-2.5"
+                className="flex items-start gap-2.5 rounded-lg border border-dashed px-3 py-2.5"
+                title={platform.name}
               >
                 <PlatformIcon platformId={platform.id} icon={platform.icon} name={platform.name} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm text-muted-foreground">{platform.name}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground/70">未检测到登录态</span>
+                  <span className="mt-0.5 flex items-center gap-1.5">
+                    <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground/70">
+                      未检测到登录态
+                    </span>
+                    <button
+                      className="uga-btn-ghost flex-shrink-0 px-2 py-1 text-xs"
+                      onClick={() => openPlatform(platform)}
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      去登录
+                    </button>
+                  </span>
                 </span>
-                <button className="uga-btn-ghost px-2 py-1 text-xs" onClick={() => openPlatform(platform)}>
-                  <LogIn className="h-3.5 w-3.5" />
-                  去登录
-                </button>
               </div>
             ))}
           </div>

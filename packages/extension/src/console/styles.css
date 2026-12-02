@@ -110,3 +110,38 @@
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/*
+ * 控制台字号整体 +1px
+ *
+ * 控制台正文挤在 10.5 / 11 / 12 号，1080p 下偏小。这里统一抬一号（11→12、12→13），
+ * 只改字号、不动行高：行高跟着 utilities 走，抬字后版式基本不位移，表格不会突然变高。
+ *
+ * 只作用于 `#root`（控制台自己的入口），扩展弹窗走 popup/styles，不受影响。
+ * 用 `#root` 前缀是为了压过 Tailwind utilities 的 `.text-\[11px\]`（同权重类名会互相覆盖）。
+ * 想回退：删掉这一段即可，其他代码零改动。
+ */
+#root .text-\[9\.5px\] { font-size: 10.5px; }
+#root .text-\[10px\] { font-size: 11px; }
+#root .text-\[10\.5px\] { font-size: 11.5px; }
+#root .text-\[11px\] { font-size: 12px; }
+#root .text-\[11\.5px\] { font-size: 12.5px; }
+#root .text-\[12px\] { font-size: 13px; }
+#root .text-\[12\.5px\] { font-size: 13.5px; }
+#root .text-\[13px\] { font-size: 14px; }
+#root .text-\[13\.5px\] { font-size: 14.5px; }
+#root .text-\[15px\] { font-size: 16px; }
+
+#root .text-xs { font-size: 13px; }
+#root .text-sm { font-size: 15px; }
+#root .text-base { font-size: 17px; }
+#root .text-lg { font-size: 19px; }
+#root .text-xl { font-size: 21px; }
+
+/* 这几个类用 @apply 内联了字号，上面的 utilities 覆盖不到，单独抬一号 */
+#root .uga-chip { font-size: 12px; }
+#root .uga-btn,
+#root .uga-btn-primary,
+#root .uga-btn-secondary,
+#root .uga-btn-ghost,
+#root .uga-input { font-size: 15px; }

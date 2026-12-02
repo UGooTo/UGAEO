@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   CATALOG_PLATFORM_COUNT,
   PLATFORM_CATALOG,
+  VIDEO_PLATFORM_COUNT,
   catalogConsistencyIssues,
   getCatalogEntry,
   isAdaptedPlatform,
   listRegistryPlatforms,
+  listVideoPlatforms,
 } from '../catalog'
 import { buildSlotCode, defaultDailyQuota, parseSlotCode, sortSlots, type AccountSlot } from '../slot'
 import { resolveAccountCategory, resolveCapabilityTier } from '../view'
@@ -63,6 +65,26 @@ describe('平台目录口径', () => {
     expect(isAdaptedPlatform('zhihu')).toBe(true)
     expect(isAdaptedPlatform('douyin')).toBe(false)
     expect(isAdaptedPlatform('unknown-platform')).toBe(false)
+  })
+})
+
+describe('视频发布清单', () => {
+  it('13 个：11 个视频形态 + 小红书 / 哔哩哔哩两个图文带视频', () => {
+    const list = listVideoPlatforms()
+    expect(VIDEO_PLATFORM_COUNT).toBe(13)
+    expect(list).toHaveLength(13)
+    const ids = list.map(p => p.id)
+    expect(ids).toContain('douyin')
+    expect(ids).toContain('xiaohongshu')
+    expect(ids).toContain('bilibili')
+    // 小红书 / 哔哩哔哩是已适配的，排最前面
+    expect(ids.slice(0, 2)).toEqual(['xiaohongshu', 'bilibili'])
+  })
+
+  it('视频清单里没有任何「能发视频」的假承诺：未适配的都没 adapter', () => {
+    for (const p of listVideoPlatforms()) {
+      if (p.contentType === 'video') expect(p.adapted).toBe(false)
+    }
   })
 })
 
