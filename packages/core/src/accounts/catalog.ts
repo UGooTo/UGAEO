@@ -84,7 +84,10 @@ export interface PlatformCatalogEntry {
  *
  * 规模口径（2026-12-03 与用户确认）：55 个主体里排除
  * 蜂网、汽车三兄弟（懂车帝 / 汽车之家 / 易车）、海外四家（YouTube / TikTok / Facebook / Instagram），
- * 收敛为 47 个：31 个已适配 + 16 个仅登记。
+ * 收敛为 47 个。
+ *
+ * 2026-12-04 起：一点号 / 大鱼号 / 快传号 / 得物补上页面驱动适配器，
+ * 变成 35 个已适配 + 12 个仅登记（仅登记的全部是视频类，含改归视频的皮皮虾）。
  */
 export const PLATFORM_CATALOG: Record<string, PlatformCatalogEntry> = {
   // ── A 档：AI 答案直采层 ──
@@ -110,7 +113,7 @@ export const PLATFORM_CATALOG: Record<string, PlatformCatalogEntry> = {
   xueqiu: { id: 'xueqiu', name: '雪球', contentType: 'news', geo: 'B', roles: ['personal', 'media'], adapted: true, note: '与「雪球号」同一平台，用角色区分账号位' },
   ithome: { id: 'ithome', name: 'IT之家', contentType: 'form', geo: 'B', roles: ['media'], adapted: true, note: '纯人工：官方只有 App 投稿 / 金山文档导入' },
   cnblogs: { id: 'cnblogs', name: '博客园', contentType: 'graphic', geo: 'B', roles: ['creative'], adapted: true, note: 'MetaWeblog 官方接口，稳定性最好的接口之一' },
-  dewu: { id: 'dewu', name: '得物', contentType: 'graphic', geo: 'B', roles: ['enterprise'], adapted: false, note: '封闭社区，投稿门槛高，先做人工试点', siteUrl: 'https://www.dewu.com/' },
+  dewu: { id: 'dewu', name: '得物', contentType: 'graphic', geo: 'B', roles: ['enterprise'], adapted: true, note: '创作者中心发布，审核严、有资质门槛，填不进就退回草稿', siteUrl: 'https://creator.dewu.com/' },
 
   // ── C 档：社区长尾层 ──
   bilibili: { id: 'bilibili', name: '哔哩哔哩', contentType: 'graphic', geo: 'C', roles: ['creative'], adapted: true, videoCapable: true, siteUrl: 'https://member.bilibili.com/', note: '当前只接专栏图文；视频投稿是另一个入口，需另开账号位' },
@@ -132,10 +135,10 @@ export const PLATFORM_CATALOG: Record<string, PlatformCatalogEntry> = {
   yuque: { id: 'yuque', name: '语雀', contentType: 'graphic', geo: 'D', roles: ['personal', 'team'], adapted: true, note: '更适合当内部内容中台而非公开分发' },
   bafang: { id: 'bafang', name: '八方资源网', contentType: 'form', geo: 'D', roles: ['enterprise'], adapted: true, note: 'B2B 表单，做企业词曝光' },
   huangye88: { id: 'huangye88', name: '黄页88', contentType: 'form', geo: 'D', roles: ['enterprise'], adapted: true, note: '四级分类表单，无文章编辑器' },
-  pipixia: { id: 'pipixia', name: '皮皮虾', contentType: 'graphic', geo: 'D', roles: ['personal'], adapted: false, note: '娱乐社区，无语料价值，仅保留注册' },
-  yidian: { id: 'yidian', name: '一点号', contentType: 'news', geo: 'D', roles: ['media'], adapted: false, note: '收录与流量下滑，不投入', siteUrl: 'https://mp.yidianzixun.com/' },
-  dayu: { id: 'dayu', name: '大鱼号', contentType: 'news', geo: 'D', roles: ['media'], adapted: false, note: '阿里内容平台，权重低', siteUrl: 'https://mp.dayu.com/' },
-  kuaichuan: { id: 'kuaichuan', name: '快传号', contentType: 'news', geo: 'D', roles: ['media'], adapted: false, note: '360 系，收录弱', siteUrl: 'https://kuaichuan.360kuai.com/' },
+  pipixia: { id: 'pipixia', name: '皮皮虾', contentType: 'video', geo: 'D', roles: ['personal'], adapted: false, note: 'App 内创作，没有可用网页后台，只做账号登记与跳转' },
+  yidian: { id: 'yidian', name: '一点号', contentType: 'news', geo: 'D', roles: ['media'], adapted: true, note: '收录与流量下滑，靠页面驱动发布，编辑器结构不稳时退回草稿', siteUrl: 'https://mp.yidianzixun.com/' },
+  dayu: { id: 'dayu', name: '大鱼号', contentType: 'news', geo: 'D', roles: ['media'], adapted: true, note: '阿里内容平台，权重低，页面驱动发布', siteUrl: 'https://mp.dayu.com/' },
+  kuaichuan: { id: 'kuaichuan', name: '快传号', contentType: 'news', geo: 'D', roles: ['media'], adapted: true, note: '360 系，收录弱，页面驱动发布', siteUrl: 'https://kuaichuan.360kuai.com/' },
   'sohu-tv': { id: 'sohu-tv', name: '搜狐视频', contentType: 'video', geo: 'D', roles: ['enterprise'], adapted: false, note: '流量衰退', siteUrl: 'https://tv.sohu.com/' },
   'tencent-weishi': { id: 'tencent-weishi', name: '腾讯微视', contentType: 'video', geo: 'D', roles: ['enterprise'], adapted: false, note: '产品已边缘化', siteUrl: 'https://weishi.qq.com/' },
   meipai: { id: 'meipai', name: '美拍', contentType: 'video', geo: 'D', roles: ['personal'], adapted: false, note: '已衰退', siteUrl: 'https://www.meipai.com/' },

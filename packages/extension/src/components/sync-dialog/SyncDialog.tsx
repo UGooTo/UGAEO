@@ -53,6 +53,7 @@ export function SyncDialog({
   const publicPlatforms = platforms.filter(p => p.authMode === 'public')
   const loggedInCount = authenticatedPlatforms.filter(p => p.authMode !== 'public').length
   const loggedOutCount = platforms.filter(p => !p.isAuthenticated && p.authMode !== 'public').length
+  // 目录里的仅登记项现在全是视频类（一点号等四家已补适配器）
   const registryCount = listRegistryPlatforms().length
   const totalCount = platforms.length + registryCount
   const failedCount = results.filter(r => !r.success).length
@@ -151,7 +152,7 @@ export function SyncDialog({
               </>
             )}
             <span className="text-border">·</span>
-            <span>无适配 {registryCount}</span>
+            <span>视频 {registryCount}</span>
             <span className="text-muted-foreground/60">（共 {totalCount} 个平台主体）</span>
           </div>
         )}

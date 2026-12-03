@@ -86,6 +86,12 @@ export const PLATFORM_PROFILES: Record<string, PlatformProfile> = {
   ithome: { kind: 'news', order: 40, note: '投稿制，无自助发布后台，只能填入投稿表单' },
   infoq: { kind: 'news', order: 41, note: '投稿制，编辑审核后发布' },
   kuaidong: { kind: 'graphic', order: 42, note: '词条编辑流程，提交后等审核' },
+
+  // ── 2026-12 补充接入：四家只做网页后台平台 ──
+  yidian: { kind: 'news', order: 60, note: '收录与流量下滑，靠页面驱动发布，编辑器结构不稳定时退回草稿' },
+  dayu: { kind: 'news', order: 61, note: '阿里 / UC 系，权重一般，页面驱动发布' },
+  kuaichuan: { kind: 'news', order: 62, note: '360 系，收录弱，页面驱动发布' },
+  dewu: { kind: 'graphic', order: 63, note: '创作者中心发布，审核严、有资质门槛，填不进就退回草稿' },
 }
 
 /** 未知平台走这个默认档案，保证界面永远有标签可显示 */

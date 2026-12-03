@@ -1,5 +1,6 @@
-import { ExternalLink, LogIn, Check, Lock, Video } from 'lucide-react'
-import { isLocalToolPlatform, listRegistryPlatforms, listVideoPlatforms } from '@ugaeo/core'
+import { useState } from 'react'
+import { ArrowUpRight, Check, ChevronDown, LogIn, Lock, Video } from 'lucide-react'
+import { isLocalToolPlatform, listVideoPlatforms } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { AuthPill, PlatformIcon, PublishCapability } from './PlatformBadge'
 import {
@@ -46,15 +47,14 @@ export function PlatformPicker() {
     : []
 
   /**
-   * 目录里登记了、但还没有适配器的平台
+   * 视频发布清单（页面最下面一栏）
    *
-   * 视频的放「视频发布」栏目，其余（一点号 / 大鱼号 / 快传号 / 得物 / 皮皮虾）挂在
-   * 目标平台下面的「待接入」条里 —— 让规划口径在发布页也看得见，但不给勾选，
-   * 免得勾了之后同步直接失败。
+   * 这些平台没有适配器，只做资产登记与跳转；小红书 / 哔哩哔哩是「图文已接、视频未接」。
    */
-  const registryPlatforms = listRegistryPlatforms()
-  const registryNonVideo = registryPlatforms.filter(p => p.contentType !== 'video')
   const videoPlatforms = listVideoPlatforms()
+
+  /** 「全选」下拉：按能力分类批量勾选，比一个个点快得多 */
+  const [bulkOpen, setBulkOpen] = useState(false)
 
   const openBackend = (url?: string) => {
     if (!url) {
@@ -75,6 +75,28 @@ export function PlatformPicker() {
     setSelected(selectable.map(platform => platform.id))
   }
 
+  /** 全选下拉的三个口径：可直发 / AI 自动发布 / 全部（存草稿） */
+  const bulkOptions = [
+    {
+      key: 'direct',
+      label: '可直发',
+      count: selectable.filter(isPublishable).length,
+      run: () => setSelected(selectable.filter(isPublishable).map(p => p.id)),
+    },
+    {
+      key: 'ai',
+      label: 'AI 自动发布',
+      count: selectable.filter(isAIPublishable).length,
+      run: () => setSelected(selectable.filter(isAIPublishable).map(p => p.id)),
+    },
+    {
+      key: 'draft',
+      label: '全部（存草稿）',
+      count: selectable.length,
+      run: selectAllSelectable,
+    },
+  ]
+
   return (
     <div className="space-y-4">
       <section>
@@ -88,10 +110,45 @@ export function PlatformPicker() {
               </span>
             )}
           </h3>
-          <div className="flex gap-1">
-            <button className="uga-btn-ghost px-2 py-1 text-xs" onClick={selectAllSelectable}>
-              全选
-            </button>
+          <div className="flex items-center gap-1">
+            {/* 全选做成下拉：按能力分层批量勾，比逐个点快得多 */}
+            <div className="relative">
+              <button
+                className="uga-btn-ghost px-2 py-1 text-xs"
+                onClick={() => setBulkOpen(open => !open)}
+                aria-haspopup="menu"
+                aria-expanded={bulkOpen}
+              >
+                全选
+                <ChevronDown className={`h-3 w-3 transition-transform ${bulkOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {bulkOpen && (
+                <>
+                  {/* 点空白处收起 */}
+                  <div className="fixed inset-0 z-10" onClick={() => setBulkOpen(false)} />
+                  <div
+                    role="menu"
+                    className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-lg border bg-card p-1 shadow-lg"
+                  >
+                    {bulkOptions.map(option => (
+                      <button
+                        key={option.key}
+                        role="menuitem"
+                        disabled={option.count === 0}
+                        onClick={() => {
+                          option.run()
+                          setBulkOpen(false)
+                        }}
+                        className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted disabled:opacity-40"
+                      >
+                        <span>{option.label}</span>
+                        <span className="tabular-nums text-muted-foreground">{option.count}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
             <button
               className="uga-btn-ghost px-2 py-1 text-xs"
               onClick={() => useConsoleStore.getState().deselectAll()}
@@ -167,58 +224,6 @@ export function PlatformPicker() {
           </div>
         )}
 
-        {registryNonVideo.length > 0 && (
-          <div className="mt-2.5 rounded-lg border border-dashed bg-muted/20 px-3 py-2">
-            <p className="mb-1.5 text-[11px] text-muted-foreground">
-              待接入 · 仅登记 {registryNonVideo.length} 个
-              <span className="ml-1 text-muted-foreground/70">还没有适配器，只能去平台后台手动发</span>
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {registryNonVideo.map(entry => (
-                <button
-                  key={entry.id}
-                  onClick={() => openBackend(entry.siteUrl)}
-                  title={entry.note || '打开平台后台'}
-                  className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
-                >
-                  {entry.name}
-                  <ExternalLink className="h-2.5 w-2.5 opacity-60" />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* 视频发布：与目标平台会有重叠（小红书 / 哔哩哔哩），这里单列，避免误以为能一键发视频 */}
-      <section>
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h3 className="flex items-center gap-1.5 text-sm font-medium">
-            <Video className="h-4 w-4 text-muted-foreground" />
-            视频发布
-            <span className="text-xs font-normal text-muted-foreground">{videoPlatforms.length} 个</span>
-          </h3>
-          <span className="text-[11px] text-muted-foreground">当前版本只做登记与跳转，不代上传</span>
-        </div>
-        <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
-          {videoPlatforms.map(entry => (
-            <button
-              key={entry.id}
-              onClick={() => openBackend(entry.siteUrl)}
-              title={entry.note || '打开平台后台'}
-              className="flex items-center gap-2.5 rounded-lg border border-dashed bg-muted/20 px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-muted/40"
-            >
-              <PlatformIcon platformId={entry.id} icon="" name={entry.name} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm text-muted-foreground">{entry.name}</span>
-                <span className="block truncate text-[11px] text-muted-foreground/70">
-                  {entry.adapted ? '图文已接 · 视频未接' : '无适配 · 仅登记'}
-                </span>
-              </span>
-              <ExternalLink className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground/60" />
-            </button>
-          ))}
-        </div>
       </section>
 
       {isPublishMode && locked.length > 0 && (
@@ -291,6 +296,43 @@ export function PlatformPicker() {
           </div>
         </section>
       )}
+
+      {/* 视频发布放整页最后：它只做登记与跳转，不该挡在正常发文流程前面 */}
+      <section>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h3 className="flex items-center gap-1.5 text-sm font-medium">
+            <Video className="h-4 w-4 text-muted-foreground" />
+            视频发布
+            <span className="text-xs font-normal text-muted-foreground">{videoPlatforms.length} 个</span>
+          </h3>
+          <span className="text-[11px] text-muted-foreground">当前版本只做登记与跳转，不代上传</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
+          {videoPlatforms.map(entry => (
+            <button
+              key={entry.id}
+              onClick={() => openBackend(entry.siteUrl)}
+              title={entry.note || '打开平台后台'}
+              className="group flex items-center gap-2.5 rounded-lg border border-dashed bg-muted/20 px-3 py-2.5 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/40 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/20"
+            >
+              <PlatformIcon platformId={entry.id} icon="" name={entry.name} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm text-muted-foreground">{entry.name}</span>
+                <span className="block truncate text-[11px] text-muted-foreground/70">
+                  {entry.adapted ? '图文已接 · 视频未接' : '无适配 · 仅登记'}
+                </span>
+              </span>
+              {/* 浅绿跳转按钮：图标代替文字，比灰色小箭头更容易看见 */}
+              <span
+                aria-hidden
+                className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 text-emerald-600 transition-colors group-hover:border-emerald-300 group-hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-400"
+              >
+                <ArrowUpRight className="h-4 w-4" />
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
     </div>
   )
 }

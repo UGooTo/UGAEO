@@ -29,6 +29,7 @@ import { NeteaseAdapter, TencentOmAdapter, JiemianAdapter } from './news-portals
 import { JianshuAdapter, SmzdmAdapter, BaiduZhidaoAdapter } from './content-communities'
 import { BafangAdapter, Huangye88Adapter } from './b2b-directory'
 import { IthomeAdapter, InfoqAdapter, KuaidongAdapter } from './submission-draft'
+import { YidianAdapter, DayuAdapter, KuaichuanAdapter, DewuAdapter } from './extra-portals'
 
 export {
   DoubanAdapter,
@@ -63,6 +64,10 @@ export {
   IthomeAdapter,
   InfoqAdapter,
   KuaidongAdapter,
+  YidianAdapter,
+  DayuAdapter,
+  KuaichuanAdapter,
+  DewuAdapter,
 }
 
 /** 适配器构造器（无参 new 出 meta 与默认配置） */
@@ -107,4 +112,8 @@ export const BUILT_IN_ADAPTERS: AdapterConstructor[] = [
   IthomeAdapter,
   InfoqAdapter,
   KuaidongAdapter,
+  YidianAdapter,
+  DayuAdapter,
+  KuaichuanAdapter,
+  DewuAdapter,
 ]

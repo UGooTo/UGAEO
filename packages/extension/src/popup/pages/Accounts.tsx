@@ -1,11 +1,11 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Globe, Loader2, Plus, Trash2, Check, ChevronRight } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { useCMSStore, type CMSType } from '../stores/cms'
 import { trackPageView, trackPlatformExpansion } from '../../lib/analytics'
 import { PlatformIcon } from '../../components/platform-icon'
-import { isLocalToolPlatform, listRegistryPlatforms, type PlatformCatalogEntry } from '@ugaeo/core'
+import { isLocalToolPlatform } from '@ugaeo/core'
 
 export interface PlatformStatus {
   id: string
@@ -73,36 +73,12 @@ function PlatformRow({ platform, isLast }: { platform: PlatformStatus; isLast: b
 }
 
 /**
- * 无适配平台行
+ * 三类分区：已登录 / 未登录 / 无需登录
  *
- * 这些平台没有适配器：登录态测不了、也不能发。放进列表是为了让「我有这个号」
- * 这件事在台账里成立，点一下直接去平台后台。
- */
-function RegistryRow({ entry, isLast }: { entry: { id: string; name: string; siteUrl?: string }; isLast: boolean }) {
-  return (
-    <>
-      <div
-        className="flex items-center gap-2.5 px-4 py-2.5 transition-colors cursor-pointer hover:bg-muted/50"
-        onClick={() => entry.siteUrl && chrome.tabs.create({ url: entry.siteUrl })}
-      >
-        <PlatformIcon platformId={entry.id} icon="" name={entry.name} size={20} />
-        <span className="text-sm flex-1 truncate text-muted-foreground">{entry.name}</span>
-        <span className="flex-shrink-0 rounded border border-dashed px-1.5 py-0.5 text-[10px] text-muted-foreground/80">
-          无适配
-        </span>
-        {entry.siteUrl && <ChevronRight className="h-3 w-3 flex-shrink-0 text-muted-foreground/60" />}
-      </div>
-      {!isLast && <div className="mx-4 border-b border-border/40" />}
-    </>
-  )
-}
-
-/**
- * 四类分区：已登录 / 未登录 / 无需登录 / 无适配
- *
- * 口径来自平台台账：
- * - 无需登录 = 公开投稿页（authMode: 'public'），本来就没有登录态，不能塞进「未登录」催人登录；
- * - 无适配 = 目录里登记了、但还没有适配器，只做资产登记，不参与发布。
+ * 口径来自平台台账：无需登录 = 公开投稿页（authMode: 'public'），
+ * 本来就没有登录态，不能塞进「未登录」里催人登录。
+ * 视频类与未适配平台不在这里出现 —— 弹窗只做「我现在能发哪些」的快速核对，
+ * 完整的 47 个主体在控制台「账号」页看。
  *
  * 抽成纯组件是为了能被静态渲染核对排版（弹窗页面本身的 useEffect 在 SSR 下不跑）。
  */
@@ -114,13 +90,7 @@ export function groupPlatforms(platforms: PlatformStatus[]) {
   }
 }
 
-export function PlatformGroups({
-  platforms,
-  registry,
-}: {
-  platforms: PlatformStatus[]
-  registry: PlatformCatalogEntry[]
-}) {
+export function PlatformGroups({ platforms }: { platforms: PlatformStatus[] }) {
   const { authed, unauthed, publicPlats } = groupPlatforms(platforms)
 
   return (
@@ -148,17 +118,6 @@ export function PlatformGroups({
         </div>
       )}
 
-      {registry.length > 0 && (
-        <div className="pt-3 pb-1">
-          <h3 className="text-xs font-medium text-muted-foreground px-4 mb-1">
-            无适配 · {registry.length}
-            <span className="ml-1 text-[10.5px] font-normal text-muted-foreground/70">仅登记，不参与发布</span>
-          </h3>
-          {registry.map((p, i) => (
-            <RegistryRow key={p.id} entry={p} isLast={i === registry.length - 1} />
-          ))}
-        </div>
-      )}
     </>
   )
 }
@@ -250,12 +209,10 @@ export function AccountsPage() {
     setLoading(false)
   }
 
-  // 四类口径：已登录 / 未登录 / 无需登录 / 无适配
+  // 三类口径：已登录 / 未登录 / 无需登录
   // 「无需登录」是公开投稿页（如八方资源网），本来就没有登录态，不能算进「未登录」里去催人登录
   const { authed } = groupPlatforms(platforms)
-  // 无适配：目录里登记了、但还没有适配器（视频类为主）
-  const registry = useMemo(() => listRegistryPlatforms(), [])
-  const totalCount = platforms.length + registry.length
+  const totalCount = platforms.length
 
   // ── CMS config form ──
   if (step === 'add-cms-config' && selectedCMS) {
@@ -360,11 +317,11 @@ export function AccountsPage() {
           </div>
         )}
 
-        {/* 四类平台分区 */}
-        <PlatformGroups platforms={platforms} registry={registry} />
+        {/* 三类平台分区：已登录 / 未登录 / 无需登录 */}
+        <PlatformGroups platforms={platforms} />
 
         {/* Divider */}
-        {(platforms.length > 0 || registry.length > 0) && <div className="mx-4 my-1 border-t" />}
+        {platforms.length > 0 && <div className="mx-4 my-1 border-t" />}
 
         {/* CMS accounts */}
         <div className="px-4 pt-2 pb-4">

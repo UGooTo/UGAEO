@@ -13,11 +13,17 @@ import { buildSlotCode, defaultDailyQuota, parseSlotCode, sortSlots, type Accoun
 import { resolveAccountCategory, resolveCapabilityTier } from '../view'
 
 describe('平台目录口径', () => {
-  it('47 个平台主体：31 已适配 + 16 仅登记', () => {
+  it('47 个平台主体：35 已适配 + 12 仅登记', () => {
     expect(CATALOG_PLATFORM_COUNT).toBe(47)
     const adapted = Object.values(PLATFORM_CATALOG).filter(p => p.adapted)
-    expect(adapted).toHaveLength(31)
-    expect(listRegistryPlatforms()).toHaveLength(16)
+    expect(adapted).toHaveLength(35)
+    expect(listRegistryPlatforms()).toHaveLength(12)
+  })
+
+  it('仅登记的平台全部是视频形态（一点号等四家已补上适配器）', () => {
+    for (const entry of listRegistryPlatforms()) {
+      expect(entry.contentType, `${entry.id} 不是视频，却还挂在仅登记里`).toBe('video')
+    }
   })
 
   it('按用户决定排除蜂网、汽车三兄弟与海外四家', () => {
@@ -69,10 +75,10 @@ describe('平台目录口径', () => {
 })
 
 describe('视频发布清单', () => {
-  it('13 个：11 个视频形态 + 小红书 / 哔哩哔哩两个图文带视频', () => {
+  it('14 个：12 个视频形态 + 小红书 / 哔哩哔哩两个图文带视频', () => {
     const list = listVideoPlatforms()
-    expect(VIDEO_PLATFORM_COUNT).toBe(13)
-    expect(list).toHaveLength(13)
+    expect(VIDEO_PLATFORM_COUNT).toBe(14)
+    expect(list).toHaveLength(14)
     const ids = list.map(p => p.id)
     expect(ids).toContain('douyin')
     expect(ids).toContain('xiaohongshu')
