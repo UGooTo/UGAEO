@@ -77,10 +77,20 @@ describe('同步页栏目顺序', () => {
     expect(picker).toContain('ArrowUpRight')
   })
 
-  it('全选改成按能力分层下拉', () => {
-    expect(picker).toContain("label: '可直发'")
-    expect(picker).toContain("label: 'AI 自动发布'")
-    expect(picker).toContain("label: '全部（存草稿）'")
+  it('批量勾选下拉：默认项在最前，然后是接口直发与 AI 自动发布', () => {
+    const order = ["label: '全部（存草稿）'", "label: '接口可直发'", "label: 'AI 自动发布'"].map(k =>
+      picker.indexOf(k),
+    )
+    expect(order.every(i => i > 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(picker).toContain('isDefault: true')
+  })
+
+  it('形态筛选是三个按钮，不再是下拉', () => {
+    expect(picker).toContain("{ key: 'all' as const, label: '综合' }")
+    expect(picker).toContain("{ key: 'graphic' as const, label: '图文' }")
+    expect(picker).toContain("{ key: 'news' as const, label: '资讯' }")
+    expect(picker).not.toContain('<option value="all">全部平台</option>')
   })
 
   it('「待接入」条已并入目标平台，不再单独出现', () => {

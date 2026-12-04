@@ -92,62 +92,59 @@ export function PlatformPicker() {
   const visibleSelectable = selectable.filter(matchKind)
   const visibleLocked = locked.filter(matchKind)
 
-  /** 全选下拉的三个口径：可直发 / AI 自动发布 / 全部（存草稿） */
+  /**
+   * 批量勾选（下拉）的三个口径
+   *
+   * 顺序按「覆盖面从大到小」排：全部（存草稿）是默认项，最通用；
+   * 再往下才是接口直发与 AI 自动发布这两个更窄的集合。
+   */
   const bulkOptions = [
     {
+      key: 'draft',
+      label: '全部（存草稿）',
+      count: visibleSelectable.length,
+      isDefault: true,
+      run: () => setSelected(visibleSelectable.map(p => p.id)),
+    },
+    {
       key: 'direct',
-      label: '可直发',
+      label: '接口可直发',
       count: visibleSelectable.filter(isPublishable).length,
+      isDefault: false,
       run: () => setSelected(visibleSelectable.filter(isPublishable).map(p => p.id)),
     },
     {
       key: 'ai',
       label: 'AI 自动发布',
       count: visibleSelectable.filter(isAIPublishable).length,
+      isDefault: false,
       run: () => setSelected(visibleSelectable.filter(isAIPublishable).map(p => p.id)),
     },
-    {
-      key: 'draft',
-      label: '全部（存草稿）',
-      count: visibleSelectable.length,
-      run: () => setSelected(visibleSelectable.map(p => p.id)),
-    },
+  ]
+
+  /** 形态筛选按钮：综合 / 图文 / 资讯 */
+  const kindOptions = [
+    { key: 'all' as const, label: '综合' },
+    { key: 'graphic' as const, label: '图文' },
+    { key: 'news' as const, label: '资讯' },
   ]
 
   return (
     <div className="space-y-4">
       <section>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <select
-              className="rounded-md border bg-background px-1.5 py-1 text-xs"
-              value={kindFilter}
-              onChange={e => setKindFilter(e.target.value as 'all' | 'graphic' | 'news')}
-              title="按内容形态筛选平台"
-            >
-              <option value="all">全部平台</option>
-              <option value="graphic">图文（图+文）平台</option>
-              <option value="news">资讯（文章）平台</option>
-            </select>
-            <h3 className="text-sm font-medium">
-              <span className="text-xs font-normal text-muted-foreground">{visibleSelectable.length} 个</span>
-              {isPublishMode && (
-                <span className="ml-2 text-[11px] font-normal text-muted-foreground">
-                  可直发 {directCount} · AI 自动发布 {aiCount}
-                </span>
-              )}
-            </h3>
-          </div>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 批量勾选：下拉菜单（带箭头 = 可展开，与右侧形态按钮区分） */}
             {/* 全选做成下拉：按能力分层批量勾，比逐个点快得多 */}
             <div className="relative">
               <button
-                className="uga-btn-ghost px-2 py-1 text-xs"
+                className="flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs font-medium shadow-sm transition-colors hover:bg-muted"
                 onClick={() => setBulkOpen(open => !open)}
                 aria-haspopup="menu"
                 aria-expanded={bulkOpen}
+                title="按能力批量勾选平台"
               >
-                全选
+                批量勾选
                 <ChevronDown className={`h-3 w-3 transition-transform ${bulkOpen ? 'rotate-180' : ''}`} />
               </button>
               {bulkOpen && (
@@ -156,7 +153,7 @@ export function PlatformPicker() {
                   <div className="fixed inset-0 z-10" onClick={() => setBulkOpen(false)} />
                   <div
                     role="menu"
-                    className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-lg border bg-card p-1 shadow-lg"
+                    className="absolute left-0 z-20 mt-1 w-56 overflow-hidden rounded-lg border bg-card p-1 shadow-lg"
                   >
                     {bulkOptions.map(option => (
                       <button
@@ -169,7 +166,14 @@ export function PlatformPicker() {
                         }}
                         className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted disabled:opacity-40"
                       >
-                        <span>{option.label}</span>
+                        <span className="flex items-center gap-1.5">
+                          {option.label}
+                          {option.isDefault && (
+                            <span className="rounded bg-emerald-50 px-1 py-0.5 text-[9.5px] font-normal text-emerald-700">
+                              默认
+                            </span>
+                          )}
+                        </span>
                         <span className="tabular-nums text-muted-foreground">{option.count}</span>
                       </button>
                     ))}
@@ -183,6 +187,38 @@ export function PlatformPicker() {
             >
               清空
             </button>
+
+            {/* 分隔：左边是「批量操作（下拉）」，右边是「形态筛选（按钮）」 */}
+            <span className="h-4 w-px bg-border" aria-hidden />
+
+            <div className="flex items-center gap-1" role="group" aria-label="内容形态筛选">
+              {kindOptions.map(option => {
+                const active = kindFilter === option.key
+                return (
+                  <button
+                    key={option.key}
+                    onClick={() => setKindFilter(option.key)}
+                    aria-pressed={active}
+                    className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                      active
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700 shadow-[inset_0_1px_0_#fff]'
+                        : 'border-border bg-background text-muted-foreground hover:bg-muted'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            <h3 className="flex items-center gap-2 text-sm font-medium">
+              <span className="text-xs font-normal text-muted-foreground">{visibleSelectable.length} 个</span>
+              {isPublishMode && (
+                <span className="text-[11px] font-normal text-muted-foreground">
+                  可直发 {directCount} · AI 自动发布 {aiCount}
+                </span>
+              )}
+            </h3>
           </div>
         </div>
 
