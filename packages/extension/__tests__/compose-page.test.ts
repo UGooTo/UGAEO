@@ -104,14 +104,23 @@ describe('AI 创作页', () => {
     expect(html).toContain('自媒体')
   })
 
-  it('编辑器主体在页面里：正文、目标平台、发布方式', () => {
+  it('编辑器主体在页面里：只有正文与保存，不选平台', () => {
     setState(null)
     const html = renderPage()
 
     expect(html).toContain('正文')
-    expect(html).toContain('目标平台')
-    expect(html).toContain('发布方式')
+    expect(html).toContain('保存')
+    // 创作页只做内容：选平台与发布方式在「发布」页（2026-12-05 用户要求）
+    expect(html).not.toContain('目标平台')
+    expect(html).not.toContain('发布方式')
     // 内嵌时用页面自身滚动，不该再有 70vh 的内部滚动区
     expect(html).not.toContain('max-h-[70vh]')
+  })
+
+  it('顶部两个模式按钮：创作文章 / 创作图文', () => {
+    setState(null)
+    const html = renderPage()
+    expect(html).toContain('创作文章')
+    expect(html).toContain('创作图文')
   })
 })

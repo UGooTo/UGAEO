@@ -22,5 +22,8 @@ export * from './insights'
 // 账号台账视图口径（分类 / 能力档位 / 活跃度 / 筛选）
 export * from './accounts'
 
+// 创作：带图文章流水线 / 图文（图片+文案）模型与体检
+export * from './compose'
+
 // Version
 export const VERSION = '2.11.0'

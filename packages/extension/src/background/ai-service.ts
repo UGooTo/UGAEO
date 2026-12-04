@@ -12,6 +12,7 @@ import {
   normalizeBaseUrl,
   splitModelCatalog,
   type AIConfig,
+  type ArticleTone,
   type ChatMessage,
   type DraftLength,
   type ModelCatalog,
@@ -75,6 +76,27 @@ export type AITask =
     title?: string
     length?: DraftLength
   } & AITaskBase)
+  | ({
+      /**
+       * 带插图的整篇文章（创作页「文章」模式的流水线）
+       *
+       * 只出文字与配图提示词；图片由页面逐张调用 type:'image' 生成，
+       * 这样生图慢/失败都不会拖住整篇文字。
+       */
+      type: 'illustrated'
+      topic: string
+      audience?: string
+      tone?: ArticleTone
+      sections?: number
+    } & AITaskBase)
+  | ({
+      /** 图文（图片 + 文案）策划：标题 / 文案 / 话题 / 每页要点与画面描述 */
+      type: 'imagetext'
+      topic: string
+      pages?: number
+      style: string
+      audience?: string
+    } & AITaskBase)
   | ({
       /** AI 配图：走生图模型 + /images/generations */
       type: 'image'
@@ -392,6 +414,28 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
           length: task.length,
         })
         return { ok: true, data: draft }
+      }
+      case 'illustrated': {
+        if (!processor.generateIllustrated) {
+          return { ok: false, error: '当前 AI 实现不支持带图文章生成' }
+        }
+        const result = await processor.generateIllustrated({
+          topic: task.topic,
+          audience: task.audience,
+          tone: task.tone,
+          sections: task.sections,
+        })
+        return { ok: true, data: result }
+      }
+      case 'imagetext': {
+        if (!processor.generateImageText) {
+          return { ok: false, error: '当前 AI 实现不支持图文策划' }
+        }
+        const result = await processor.generateImageText(
+          { topic: task.topic, pages: task.pages, audience: task.audience },
+          task.style,
+        )
+        return { ok: true, data: result }
       }
       default:
         return { ok: false, error: '未知的 AI 任务类型' }

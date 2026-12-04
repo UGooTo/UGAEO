@@ -18,6 +18,18 @@ import {
 } from './publish-brief'
 import { draftPrompt, parseDraft, type DraftInput, type DraftResult } from './draft'
 import {
+  articlePipelinePrompt,
+  parseArticlePipeline,
+  type ArticlePipelineInput,
+  type ArticlePipelineResult,
+} from './illustrated'
+import {
+  imageTextPrompt,
+  parseImageText,
+  type ImageTextInput,
+  type ImageTextResult,
+} from '../compose/imagetext'
+import {
   SYSTEM_EDITOR,
   REWRITE_MODES,
   adaptPrompt,
@@ -184,6 +196,50 @@ export class OpenAIProcessor implements AIProcessor {
     const result = parseDraft(raw, input.title || input.prompt)
     if (!result) {
       throw new Error('AI 没有返回可用的文稿，请重试或更换文本模型')
+    }
+    return result
+  }
+
+  /**
+   * 带插图的整篇文章
+   *
+   * 一次请求拿全文 + 配图提示词：扩展里每次请求 10~30s，分段生成会让用户等到放弃。
+   * 配图不在这里生，调用方逐张调用生图模型并插入正文，失败一张不影响全文。
+   */
+  async generateIllustrated(input: ArticlePipelineInput): Promise<ArticlePipelineResult> {
+    const raw = await this.client.chat(
+      [
+        { role: 'system', content: SYSTEM_EDITOR },
+        { role: 'user', content: articlePipelinePrompt(input) },
+      ],
+      { temperature: 0.8, maxTokens: 8192 }
+    )
+
+    const result = parseArticlePipeline(raw)
+    if (!result) {
+      throw new Error('AI 没有返回可用的文章，请重试或换一个文本模型')
+    }
+    return result
+  }
+
+  /**
+   * 图文（图片 + 文案）策划
+   *
+   * 与 generateDraft 的区别：产出的是「每页一句话」而不是长文，
+   * 篇幅上限压得很紧（每页 34 字），因为字要印在图片上。
+   */
+  async generateImageText(input: ImageTextInput, style: string): Promise<ImageTextResult> {
+    const raw = await this.client.chat(
+      [
+        { role: 'system', content: SYSTEM_EDITOR },
+        { role: 'user', content: imageTextPrompt({ ...input, style }) },
+      ],
+      { temperature: 0.85, maxTokens: 3000 }
+    )
+
+    const result = parseImageText(raw, style)
+    if (!result) {
+      throw new Error('AI 没有返回可用的图文方案，请重试或换一个主题')
     }
     return result
   }

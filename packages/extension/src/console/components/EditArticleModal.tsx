@@ -28,6 +28,13 @@ interface Props {
    */
   purpose?: 'save' | 'publish'
   /**
+   * 是否显示「目标平台 + 发布方式」
+   *
+   * 创作页只做内容，选平台在「发布」页 —— 那里有完整的登录态与发布方式。
+   * 显式开关而不是复用 purpose：save 模式在别处（同步页手动新建）仍然要选平台。
+   */
+  platformSelection?: boolean
+  /**
    * 内嵌到页面里而不是弹窗（AI 创作页用）
    *
    * 去掉遮罩与固定高度，让页面自己滚；关闭按钮也不显示 —— 内嵌时没有「关掉」
@@ -63,6 +70,7 @@ export function EditArticleModal({
   defaultMode = 'publish',
   heading,
   purpose = 'publish',
+  platformSelection = true,
   inline = false,
   resetKey,
   onSave,
@@ -264,7 +272,7 @@ export function EditArticleModal({
           <h2 className="text-base font-semibold">{titleText}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {isSaveMode
-              ? '内容可以先写一半，随时保存；发布方式与平台可以之后再选。'
+              ? '内容可以先写一半，随时保存；要发布时到「发布」页选平台。'
               : '修改后可直接重发到指定平台，失败的原文会保留在同步记录里。'}
           </p>
         </div>
@@ -357,6 +365,8 @@ export function EditArticleModal({
                 />
               </div>
 
+              {/* 创作页只做内容，不选平台：选平台在「发布」页 */}
+              {platformSelection && (
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
@@ -465,6 +475,7 @@ export function EditArticleModal({
                   </p>
                 </div>
               </div>
+              )}
 
               {results && (
                 <div className="rounded-lg border">
@@ -506,9 +517,11 @@ export function EditArticleModal({
 
       <footer className="flex items-center justify-between gap-3 border-t px-5 py-3">
         <span className="text-xs text-muted-foreground">
-          {isSaveMode
-            ? `已选 ${targets.length} 个平台 · 不必填全也能保存`
-            : `已选 ${targets.length} 个平台`}
+          {!platformSelection
+            ? '内容只存在本机浏览器，写好随时保存'
+            : isSaveMode
+              ? `已选 ${targets.length} 个平台 · 不必填全也能保存`
+              : `已选 ${targets.length} 个平台`}
         </span>
         <div className="flex gap-2">
           {!inline && (

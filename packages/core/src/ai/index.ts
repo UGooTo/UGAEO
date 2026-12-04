@@ -13,6 +13,7 @@ export * from './client'
 export * from './prompts'
 export * from './publish-brief'
 export * from './draft'
+export * from './illustrated'
 export * from './model-catalog'
 export { OpenAIProcessor, htmlToPlainText } from './processor'
 export type { AdaptOptions } from './processor'
@@ -71,6 +72,26 @@ export interface AIProcessor {
    * 可选能力 —— 没实现时调用方退回「只优化标题」。
    */
   generateDraft?(input: import('./draft').DraftInput): Promise<import('./draft').DraftResult>
+
+  /**
+   * 带插图的整篇文章（文章模式的流水线）
+   *
+   * 一次产出标题 / 摘要 / 标签 / 正文 / 配图提示词；配图由调用方逐张生成，
+   * 所以这里只负责文字部分。没实现时调用方退回 generateDraft。
+   */
+  generateIllustrated?(
+    input: import('./illustrated').ArticlePipelineInput
+  ): Promise<import('./illustrated').ArticlePipelineResult>
+
+  /**
+   * 图文（图片 + 文案）策划
+   *
+   * 产出标题 / 正文文案 / 话题 / 封面提示词 / 每页「结论 + 解释 + 画面描述」。
+   */
+  generateImageText?(
+    input: import('../compose/imagetext').ImageTextInput,
+    style: string
+  ): Promise<import('../compose/imagetext').ImageTextResult>
 
   /**
    * 正文加工（润色 / 扩写 / 精简）
