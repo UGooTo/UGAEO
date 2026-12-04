@@ -1,21 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import {
-  Feather,
-  FilePlus2,
-  FileText,
-  GalleryHorizontal,
-  Link2,
-  Loader2,
-  PenLine,
-  RefreshCw,
-  Send,
-} from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { GalleryHorizontal, PenLine } from 'lucide-react'
 import { useConsoleStore } from '../lib/store'
 import { EditArticleModal } from '../components/EditArticleModal'
 import { ArticlePipelinePanel, type IllustratedDraft } from '../components/ArticlePipelinePanel'
 import { ImageTextEditor } from '../components/ImageTextEditor'
-import { wordCount } from '../lib/format'
+import { saveAIArticle } from '../../lib/ai-article-store'
 import type { Article } from '../lib/types'
 
 type ComposeMode = 'article' | 'imagetext'
@@ -43,34 +33,29 @@ const MODES: Array<{
 /**
  * AI 创作
  *
- * 两条内容线共用一页，顶部两个模式按钮切换：
- * - 文章：待同步文章管理 + 带插图文章生成 + 常驻编辑器；
- * - 图文：图片 + 文案的卡片编辑器（独立草稿存储，不与文章互相覆盖）。
+ * 顶部两个模式按钮（整体绿色填充 = 选中，浅绿 = 未选中），切换两套编辑器：
+ * - 文章：AI 生成带插图文章 + 常驻编辑器，保存后直接跳到「发布」页；
+ * - 图文：卡片编辑器 + 实时体检，同样保存后去「发布」页。
  *
- * 为什么不拆成两个菜单：「创作」是一个心智动作，切菜单会让「我刚才那篇在哪」变成问题；
- * 两种模式的产出物本来就不同（Article vs ImageTextDraft），不存在互相污染。
+ * 「待同步文章」已移到发布页的「本次发布」里（三条来源之一），
+ * 这一页只做创作，不再兼职内容中转站。
  */
 export function ComposePage() {
-  const {
-    article,
-    selectedPlatforms,
-    publishMode,
-    setArticle,
-    extractFromActiveTab,
-    feishuCapture,
-    startFeishuCapture,
-    cancelFeishuCapture,
-  } = useConsoleStore()
+  const navigate = useNavigate()
+  const { article, selectedPlatforms, publishMode, setArticle } = useConsoleStore()
 
   const [mode, setMode] = useState<ComposeMode>('article')
+
+  /** 编辑器的内容来自哪条线：AI 文章保存回 AI 草稿，其余回「网页/原文」 */
+  const [editorSource, setEditorSource] = useState<'web' | 'ai'>('web')
 
   /** 递增即让编辑器重新读取 initialArticle；内嵌时没有 open 变化可用 */
   const [editorKey, setEditorKey] = useState(0)
   const [editorSeed, setEditorSeed] = useState<Article | null>(article)
-  const [extracting, setExtracting] = useState(false)
 
-  const loadIntoEditor = (seed: Article | null) => {
+  const loadIntoEditor = (seed: Article | null, source: 'web' | 'ai' = 'web') => {
     setEditorSeed(seed)
+    setEditorSource(source)
     setEditorKey(k => k + 1)
   }
 
@@ -78,9 +63,8 @@ export function ComposePage() {
    * 首次拿到文章时自动填进编辑器
    *
    * 刷新页面时 store 里的文章是 boot() 异步从 storage 取回来的：首帧 article 还是
-   * null，编辑器会停成空白，用户看到上面卡片有文章、下面却是空的。这里只在
-   * 「第一次从无到有」时补一次，之后一律等用户点「载入编辑器」——否则用户正在
-   * 写新稿时旧文章恢复过来会把内容盖掉。
+   * null，编辑器会停成空白。这里只在「第一次从无到有」时补一次，之后等用户点载入 ——
+   * 否则用户正在写新稿时旧文章恢复过来会把内容盖掉。
    */
   const autoLoadedRef = useRef(false)
   useEffect(() => {
@@ -89,20 +73,7 @@ export function ComposePage() {
     loadIntoEditor(article)
   }, [article])
 
-  const handleExtract = async () => {
-    setExtracting(true)
-    try {
-      const ok = await extractFromActiveTab()
-      if (ok) {
-        const latest = useConsoleStore.getState().article
-        if (latest) loadIntoEditor(latest)
-      }
-    } finally {
-      setExtracting(false)
-    }
-  }
-
-  /** AI 流水线的产出直接进编辑器，用户可以接着改，而不是「生成完就定稿」 */
+  /** AI 流水线的产出进编辑器，同时留一份在 AI 草稿（发布页第二条线） */
   const applyIllustrated = (draft: IllustratedDraft) => {
     const next: Article = {
       title: draft.title,
@@ -112,15 +83,24 @@ export function ComposePage() {
       tags: draft.tags,
       imageCount: (draft.markdown.match(/!\[[^\]]*\]\([^)]+\)/g) || []).length,
     }
-    setArticle(next)
-    loadIntoEditor(next)
+    void saveAIArticle(next)
+    loadIntoEditor(next, 'ai')
   }
 
-  const feishuWaiting = feishuCapture.status === 'waiting'
+  /**
+   * 保存后直接去发布页
+   *
+   * 用户点保存的心智是「这篇定了，去发」；留在创作页只会让人再找一次入口。
+   */
+  const handleSave = (next: Article) => {
+    setArticle(next)
+    if (editorSource === 'ai') void saveAIArticle(next)
+    navigate('/sync')
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1040px] space-y-5">
-      {/* 模式切换：两个按钮，不做成小页签 */}
+      {/* 模式切换：整块绿色填充 = 当前，浅绿 = 另一条 */}
       <div className="grid gap-3 sm:grid-cols-2">
         {MODES.map(item => {
           const active = mode === item.id
@@ -130,15 +110,17 @@ export function ComposePage() {
               key={item.id}
               onClick={() => setMode(item.id)}
               aria-pressed={active}
-              className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
+              className={`group flex items-start gap-3 rounded-xl border px-4 py-3 text-left transition-all duration-150 ${
                 active
-                  ? 'border-primary/50 bg-primary/5 shadow-sm'
-                  : 'bg-card hover:border-border hover:bg-muted/40'
+                  ? 'border-emerald-600/60 bg-gradient-to-b from-emerald-500 to-emerald-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-1px_0_rgba(0,0,0,0.12),0_6px_14px_-6px_rgba(5,150,105,0.75)] hover:from-emerald-500 hover:to-emerald-600'
+                  : 'border-emerald-200 bg-gradient-to-b from-white to-emerald-50 text-emerald-700 shadow-[inset_0_1px_0_#fff,0_1px_2px_rgba(16,185,129,0.12),0_2px_6px_-3px_rgba(16,185,129,0.35)] hover:-translate-y-px hover:border-emerald-300 hover:from-white hover:to-emerald-100/80 active:translate-y-0 active:shadow-[inset_0_1px_0_#fff,0_1px_1px_rgba(16,185,129,0.18)]'
               }`}
             >
               <span
-                className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${
-                  active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+                className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
+                  active
+                    ? 'bg-white/20 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]'
+                    : 'bg-white text-emerald-600 shadow-[0_1px_2px_rgba(16,185,129,0.18)] group-hover:text-emerald-700'
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -146,9 +128,17 @@ export function ComposePage() {
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 text-sm font-semibold">
                   {item.title}
-                  {active && <span className="text-[10px] font-normal text-primary">当前</span>}
+                  {active && (
+                    <span className="rounded bg-white/25 px-1 py-0.5 text-[10px] font-normal shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]">
+                      当前
+                    </span>
+                  )}
                 </span>
-                <span className="mt-0.5 block text-[11px] leading-relaxed text-muted-foreground">
+                <span
+                  className={`mt-0.5 block text-[11px] leading-relaxed ${
+                    active ? 'text-white/80' : 'text-emerald-700/70'
+                  }`}
+                >
                   {item.desc}
                 </span>
               </span>
@@ -159,117 +149,6 @@ export function ComposePage() {
 
       {mode === 'article' ? (
         <>
-          {/* 待同步文章 */}
-          <section className="uga-card p-5">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-medium">待同步文章</h2>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  写完存在这里，到「发布」页选平台发布
-                </p>
-              </div>
-              <div className="flex gap-1.5">
-                <button
-                  className="uga-btn-secondary px-2.5 py-1 text-xs"
-                  onClick={() => startFeishuCapture()}
-                  disabled={feishuWaiting}
-                  title="打开飞书云文档，在飞书里编好图文，回到这里就自动带过来"
-                >
-                  <Feather className="h-3.5 w-3.5" /> 从飞书文档提取
-                </button>
-                <button
-                  className="uga-btn-secondary px-2.5 py-1 text-xs"
-                  onClick={() => void handleExtract()}
-                  disabled={extracting}
-                >
-                  {extracting ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  )}
-                  从当前页面提取
-                </button>
-                <button className="uga-btn-secondary px-2.5 py-1 text-xs" onClick={() => loadIntoEditor(null)}>
-                  <FilePlus2 className="h-3.5 w-3.5" /> 新建空白
-                </button>
-              </div>
-            </div>
-
-            {feishuWaiting && (
-              <div className="mb-3 flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
-                <Loader2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 animate-spin text-primary" />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">正在等待飞书文档</p>
-                  <p className="mt-0.5 leading-relaxed text-muted-foreground">
-                    已打开飞书云文档。在飞书里打开任意文档，正文与图片会自动提取到这里（30 分钟内有效）。
-                  </p>
-                </div>
-                <button
-                  className="flex-shrink-0 text-muted-foreground hover:text-foreground"
-                  onClick={() => cancelFeishuCapture()}
-                >
-                  取消
-                </button>
-              </div>
-            )}
-
-            {article ? (
-              <div className="flex gap-4">
-                {article.cover ? (
-                  <img src={article.cover} alt="" className="h-20 w-32 flex-shrink-0 rounded-lg object-cover" />
-                ) : (
-                  <div className="flex h-20 w-32 flex-shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                    <FileText className="h-6 w-6" />
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <h3 className="line-clamp-2 text-sm font-medium">{article.title || '（未命名草稿）'}</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {wordCount(article)} 字
-                    {article.imageCount ? ` · ${article.imageCount} 张图` : ''}
-                    {article.tags?.length ? ` · ${article.tags.join(' / ')}` : ''}
-                    {article.platformContents ? ' · 含平台专属版本' : ''}
-                  </p>
-                  {article.source?.url && (
-                    <a
-                      href={article.source.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-xs text-primary hover:underline"
-                    >
-                      <Link2 className="h-3 w-3 flex-shrink-0" /> 原文
-                    </a>
-                  )}
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <button
-                      className="uga-btn-secondary px-2 py-1 text-xs"
-                      onClick={() => loadIntoEditor(article)}
-                    >
-                      <PenLine className="h-3.5 w-3.5" /> 载入编辑器
-                    </button>
-                    <button className="uga-btn-ghost px-2 py-1 text-xs" onClick={() => setArticle(null)}>
-                      清空
-                    </button>
-                    <Link
-                      to="/sync"
-                      className="ml-auto inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/10"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      去发布
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-lg border border-dashed px-4 py-8 text-center">
-                <p className="text-sm text-muted-foreground">还没有待同步文章</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  用下面的「AI 生成带插图文章」起草，或从当前页面 / 飞书文档提取
-                </p>
-              </div>
-            )}
-          </section>
-
           <ArticlePipelinePanel onApply={applyIllustrated} />
 
           <EditArticleModal
@@ -282,16 +161,15 @@ export function ComposePage() {
             purpose="save"
             platformSelection={false}
             heading="编辑器"
-            onSave={next => setArticle(next)}
+            onSave={handleSave}
             onClose={() => {}}
           />
 
           <section className="uga-card px-5 py-3">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-muted-foreground">
               <span>· 正文支持 Markdown，图片可直接粘贴（自动转成内联 dataURL）</span>
-              <span>· 按 Ctrl+S 保存</span>
+              <span>· 按 Ctrl+S 保存后自动跳到「发布」页</span>
               <span>· AI 生成会先存快照，点「撤销 AI 生成」可退回</span>
-              <span>· 保存后到「发布」页选平台发布</span>
             </div>
           </section>
         </>

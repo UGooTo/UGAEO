@@ -56,9 +56,27 @@ export function PublishSettings() {
     startSync,
     publishSelectedDrafts,
     setNotice,
+    setSelected,
   } = useConsoleStore()
 
   const busy = sync.running
+
+  /**
+   * 草稿模式的有效平台：去掉词条平台（没有草稿箱）与本地导出工具
+   *
+   * 用户可能在「立即发布」时勾过一批，切回草稿后那些词条平台就不该继续算数，
+   * 否则「已选 N 个」和实际能同步的对不上，按钮也会被幽灵选项点亮。
+   */
+  useEffect(() => {
+    if (publishMode !== 'draft') return
+    const valid = new Set(
+      platforms
+        .filter(platform => !isLocalToolPlatform(platform.id) && canAutoPublish(platform))
+        .map(platform => platform.id),
+    )
+    const next = selectedPlatforms.filter(id => valid.has(id))
+    if (next.length !== selectedPlatforms.length) setSelected(next)
+  }, [publishMode, platforms, selectedPlatforms, setSelected])
 
   // 立即发布要不要 AI，得先知道 AI 到底配好了没有：
   // 没配就老实说「只用规则标题」，不能让用户以为点了 AI 就会改写
@@ -145,7 +163,8 @@ export function PublishSettings() {
       {publishMode === 'draft' ? (
         <div className="space-y-3">
           <p className="text-[11px] leading-relaxed text-muted-foreground">
-            只写入各平台草稿箱，不会公开发布。同步完成后可勾选成功的草稿，再带到「立即发布」。
+            只写入各平台草稿箱，不会公开发布，<span className="text-foreground">也不需要接 AI</span>。
+            除词条 / 投稿平台（没有草稿箱）外全部可选，是兼容性最好的一档。
           </p>
 
           <div className="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2 text-xs">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -49,6 +50,7 @@ function newPage(index: number): ImageTextPage {
  * 这些肉眼看不出来，必须由规则实时算分并指出第几页。
  */
 export function ImageTextEditor() {
+  const navigate = useNavigate()
   const [draft, setDraft] = useState<ImageTextDraft>(emptyImageTextDraft())
   const [ready, setReady] = useState(false)
   const [topic, setTopic] = useState('')
@@ -186,9 +188,11 @@ export function ImageTextEditor() {
     setSavingPage(null)
   }
 
+  /** 保存后直接去发布页：图文在那边是「本次发布」的第三条来源 */
   const handleSave = async () => {
     await saveImageText(draft)
     setSavedAt(Date.now())
+    navigate('/sync')
   }
 
   const checks = checkImageText(draft)

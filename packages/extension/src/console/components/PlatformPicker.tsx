@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowUpRight, Check, ChevronDown, LogIn, Lock, Video } from 'lucide-react'
-import { isLocalToolPlatform, listVideoPlatforms } from '@ugaeo/core'
+import { getCatalogEntry, isLocalToolPlatform, listVideoPlatforms } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { AuthPill, PlatformIcon, PublishCapability } from './PlatformBadge'
 import {
@@ -75,41 +75,69 @@ export function PlatformPicker() {
     setSelected(selectable.map(platform => platform.id))
   }
 
+
+  /**
+   * 内容形态筛选：图文 / 资讯
+   *
+   * 同一个平台既能发图文也能发资讯，但用户的本次内容形态是确定的：
+   * 推广图文就别在资讯号上耗配额。形态以目录（catalog）为准，目录没登记的按全部处理。
+   */
+  const [kindFilter, setKindFilter] = useState<'all' | 'graphic' | 'news'>('all')
+  const matchKind = (platform: { id: string }) => {
+    if (kindFilter === 'all') return true
+    const entry = getCatalogEntry(platform.id)
+    if (!entry) return true
+    return entry.contentType === kindFilter
+  }
+  const visibleSelectable = selectable.filter(matchKind)
+  const visibleLocked = locked.filter(matchKind)
+
   /** 全选下拉的三个口径：可直发 / AI 自动发布 / 全部（存草稿） */
   const bulkOptions = [
     {
       key: 'direct',
       label: '可直发',
-      count: selectable.filter(isPublishable).length,
-      run: () => setSelected(selectable.filter(isPublishable).map(p => p.id)),
+      count: visibleSelectable.filter(isPublishable).length,
+      run: () => setSelected(visibleSelectable.filter(isPublishable).map(p => p.id)),
     },
     {
       key: 'ai',
       label: 'AI 自动发布',
-      count: selectable.filter(isAIPublishable).length,
-      run: () => setSelected(selectable.filter(isAIPublishable).map(p => p.id)),
+      count: visibleSelectable.filter(isAIPublishable).length,
+      run: () => setSelected(visibleSelectable.filter(isAIPublishable).map(p => p.id)),
     },
     {
       key: 'draft',
       label: '全部（存草稿）',
-      count: selectable.length,
-      run: selectAllSelectable,
+      count: visibleSelectable.length,
+      run: () => setSelected(visibleSelectable.map(p => p.id)),
     },
   ]
 
   return (
     <div className="space-y-4">
       <section>
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-sm font-medium">
-            {isPublishMode ? '可自动发布的平台' : '全部平台'}
-            <span className="ml-1.5 text-xs font-normal text-muted-foreground">{selectable.length} 个</span>
-            {isPublishMode && (
-              <span className="ml-2 text-[11px] font-normal text-muted-foreground">
-                可直发 {directCount} · AI 自动发布 {aiCount}
-              </span>
-            )}
-          </h3>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <select
+              className="rounded-md border bg-background px-1.5 py-1 text-xs"
+              value={kindFilter}
+              onChange={e => setKindFilter(e.target.value as 'all' | 'graphic' | 'news')}
+              title="按内容形态筛选平台"
+            >
+              <option value="all">全部平台</option>
+              <option value="graphic">图文（图+文）平台</option>
+              <option value="news">资讯（文章）平台</option>
+            </select>
+            <h3 className="text-sm font-medium">
+              <span className="text-xs font-normal text-muted-foreground">{visibleSelectable.length} 个</span>
+              {isPublishMode && (
+                <span className="ml-2 text-[11px] font-normal text-muted-foreground">
+                  可直发 {directCount} · AI 自动发布 {aiCount}
+                </span>
+              )}
+            </h3>
+          </div>
           <div className="flex items-center gap-1">
             {/* 全选做成下拉：按能力分层批量勾，比逐个点快得多 */}
             <div className="relative">
@@ -158,7 +186,7 @@ export function PlatformPicker() {
           </div>
         </div>
 
-        {selectable.length === 0 ? (
+        {visibleSelectable.length === 0 ? (
           <div className="uga-card p-5 text-sm text-muted-foreground">
             {isPublishMode ? (
               <>
@@ -171,7 +199,7 @@ export function PlatformPicker() {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
-            {selectable.map(platform => {
+            {visibleSelectable.map(platform => {
               const checked = selectedPlatforms.includes(platform.id)
               return (
                 <button
@@ -226,14 +254,14 @@ export function PlatformPicker() {
 
       </section>
 
-      {isPublishMode && locked.length > 0 && (
+      {isPublishMode && visibleLocked.length > 0 && (
         <section>
           <h3 className="mb-2 text-sm font-medium">
             词条平台 · 只能存草稿
-            <span className="ml-1.5 text-xs font-normal text-muted-foreground">{locked.length} 个</span>
+            <span className="ml-1.5 text-xs font-normal text-muted-foreground">{visibleLocked.length} 个</span>
           </h3>
           <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
-            {locked.map(platform => (
+            {visibleLocked.map(platform => (
               <div
                 key={platform.id}
                 className="flex cursor-help items-start gap-2.5 rounded-lg border border-dashed bg-muted/30 px-3 py-2.5"

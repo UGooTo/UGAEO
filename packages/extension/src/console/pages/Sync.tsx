@@ -1,9 +1,30 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { FileText, Link2, PenLine, Send } from 'lucide-react'
+import { Send } from 'lucide-react'
 import { useConsoleStore } from '../lib/store'
 import { PlatformPicker } from '../components/PlatformPicker'
 import { PublishSettings } from '../components/PublishSettings'
-import { formatRelative, wordCount } from '../lib/format'
+import { PublishSources } from '../components/PublishSources'
+import { formatRelative } from '../lib/format'
+
+/**
+ * 主区域滚动到一定距离后收起右栏的「上次同步 / 定选题」提示
+ *
+ * 那两块是「还没开始发」时的引导，一旦往下翻平台列表就不该再占位置 ——
+ * 更不该出现「滚上去压在吸顶的发布设置上面」这种错位。
+ */
+function useScrolledPast(distance = 120) {
+  const [past, setPast] = useState(false)
+  useEffect(() => {
+    const scroller = document.querySelector('main')
+    if (!scroller) return
+    const onScroll = () => setPast(scroller.scrollTop > distance)
+    onScroll()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => scroller.removeEventListener('scroll', onScroll)
+  }, [distance])
+  return past
+}
 
 /**
  * 同步
@@ -16,73 +37,13 @@ export function SyncPage() {
   const { article, publishMode, draftRefs, history } = useConsoleStore()
 
   const publishingDrafts = publishMode === 'publish' && draftRefs.length > 0
+  const scrolled = useScrolledPast()
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_360px] gap-6">
       <div className="space-y-6">
-        {/* 当前文章：只读摘要 + 去编辑 */}
-        <section className="uga-card p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-medium">本次发布</h2>
-            <Link
-              to="/compose"
-              className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
-            >
-              <PenLine className="h-3 w-3" />
-              去 AI 创作编辑
-            </Link>
-          </div>
-
-          {article ? (
-            <div className="flex items-center gap-4">
-              {article.cover ? (
-                <img
-                  src={article.cover}
-                  alt=""
-                  className="h-14 w-[5.5rem] flex-shrink-0 rounded-lg object-cover"
-                />
-              ) : (
-                <div className="flex h-14 w-[5.5rem] flex-shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                  <FileText className="h-5 w-5" />
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <h3 className="line-clamp-1 text-sm font-medium">{article.title || '（未命名草稿）'}</h3>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {wordCount(article)} 字
-                  {article.imageCount ? ` · ${article.imageCount} 张图` : ''}
-                  {article.tags?.length ? ` · ${article.tags.join(' / ')}` : ''}
-                </p>
-                {article.source?.url && (
-                  <a
-                    href={article.source.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate text-[11px] text-primary hover:underline"
-                  >
-                    <Link2 className="h-3 w-3 flex-shrink-0" /> 原文
-                  </a>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed px-4 py-6">
-              <div>
-                <p className="text-sm text-muted-foreground">还没有待同步文章</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  到「AI 创作」写一篇，或用 AI 对话生成后贴进去
-                </p>
-              </div>
-              <Link
-                to="/compose"
-                className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/10"
-              >
-                <PenLine className="h-3.5 w-3.5" />
-                去创作
-              </Link>
-            </div>
-          )}
-        </section>
+        {/* 三条来源：网页/飞书、AI 文章、AI 图文 */}
+        <PublishSources />
 
         {/* 平台 */}
         <section className="uga-card p-5">
@@ -110,7 +71,7 @@ export function SyncPage() {
       <div className="space-y-4">
         <PublishSettings />
 
-        <section className="uga-card p-5 text-xs text-muted-foreground">
+        <section className={`uga-card p-5 text-xs text-muted-foreground ${scrolled ? 'hidden' : ''}`}>
           <h2 className="mb-2 text-sm font-medium text-foreground">上次同步</h2>
           {history[0] ? (
             <div className="space-y-1">
@@ -125,7 +86,7 @@ export function SyncPage() {
           )}
         </section>
 
-        <section className="uga-card p-4">
+        <section className={`uga-card p-4 ${scrolled ? 'hidden' : ''}`}>
           <Link
             to="/ai-chat"
             className="flex items-center justify-between gap-2 text-xs text-muted-foreground hover:text-foreground"

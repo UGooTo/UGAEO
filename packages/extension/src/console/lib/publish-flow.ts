@@ -67,7 +67,9 @@ export function splitPlatformsByMode(
 ): { selectable: Platform[]; locked: Platform[] } {
   const usable = platforms.filter(platform => !isLocalToolPlatform(platform.id))
   if (mode === 'draft') {
-    return { selectable: usable, locked: [] }
+    // 草稿模式取「最大公约数」：只要有草稿箱就能收，不需要登录也不需要 AI。
+    // 词条/投稿平台没有草稿箱（noEditor），选了也只能人工填，所以不进这一层。
+    return { selectable: usable.filter(platform => !isManualOnly(platform)), locked: [] }
   }
   const usableNow = (platform: Platform) => isPlatformUsable(platform)
   return {

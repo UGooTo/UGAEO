@@ -108,13 +108,14 @@ describe('EditArticleModal 平台联动', () => {
     expect(html).not.toContain('微博')
   })
 
-  it('存为草稿：全部平台都在，含词条平台', () => {
+  it('存为草稿：有草稿箱的平台都在，词条平台不进这一层', () => {
     setState()
     const html = render({ defaultMode: 'draft', purpose: 'save' })
 
     expect(html).toContain('知乎')
     expect(html).toContain('豆瓣')
-    expect(html).toContain('IT之家')
+    // 词条平台没有草稿箱：草稿模式不再列出（2026-12-05 改为最大公约数集合）
+    expect(html).not.toContain('IT之家')
     expect(html).not.toContain('另有')
   })
 

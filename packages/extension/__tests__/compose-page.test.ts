@@ -60,15 +60,13 @@ function setState(article: Record<string, unknown> | null) {
 }
 
 describe('AI 创作页', () => {
-  it('空文章时给出三种入口与空白编辑器', () => {
+  it('不再有「待同步文章」中转站（已移到发布页三条来源）', () => {
     setState(null)
     const html = renderPage()
 
-    expect(html).toContain('待同步文章')
-    expect(html).toContain('从飞书文档提取')
-    expect(html).toContain('从当前页面提取')
-    expect(html).toContain('新建空白')
-    expect(html).toContain('还没有待同步文章')
+    // 2026-12-05：待同步文章移到发布页「本次发布」，创作页只做创作
+    expect(html).not.toContain('待同步文章')
+    expect(html).toContain('AI 生成带插图文章')
   })
 
   it('编辑器内嵌在页面里，不是弹窗', () => {
@@ -89,7 +87,7 @@ describe('AI 创作页', () => {
     expect(html).not.toContain('拉取模型库')
   })
 
-  it('有文章时显示摘要、载入编辑器与去发布', () => {
+  it('有文章时自动填进编辑器，不再显示文章摘要卡', () => {
     setState({
       title: '三十二个平台，一次发完',
       markdown: '# 正文\n\n内容',
@@ -98,10 +96,9 @@ describe('AI 创作页', () => {
     })
     const html = renderPage()
 
-    expect(html).toContain('三十二个平台，一次发完')
-    expect(html).toContain('载入编辑器')
-    expect(html).toContain('去发布')
-    expect(html).toContain('自媒体')
+    // 摘要卡已随「待同步文章」一起移走：不再有摘要/载入/去发布这套入口
+    expect(html).not.toContain('载入编辑器')
+    expect(html).not.toContain('去发布')
   })
 
   it('编辑器主体在页面里：只有正文与保存，不选平台', () => {

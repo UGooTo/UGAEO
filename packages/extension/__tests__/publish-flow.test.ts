@@ -51,14 +51,20 @@ describe('平台筛选', () => {
     expect(isPublishable(douban)).toBe(false)
   })
 
-  it('存为草稿模式：全部平台都能选（未登录的也在列表里，只做标记）', () => {
+  it('存为草稿模式：有草稿箱的平台都能选（未登录的也在，只做标记）', () => {
     const { selectable, locked } = splitPlatformsByMode([zhihu, douban, offline], 'draft')
     expect(selectable.map(p => p.id)).toEqual(['zhihu', 'douban', 'weibo'])
     expect(locked).toEqual([])
   })
 
-  it('存为草稿模式：全部平台一个不少，本地导出工具不算', () => {
-    // 草稿模式 = 全部内容平台（当前 31 个）；zip-download 是本地工具，不参与
+  it('存为草稿模式：没有草稿箱的词条平台不进这一层', () => {
+    const manual = platform({ id: 'manual', capabilities: ['article', 'draft'], noEditor: true })
+    const { selectable } = splitPlatformsByMode([zhihu, manual], 'draft')
+    expect(selectable.map(p => p.id)).toEqual(['zhihu'])
+  })
+
+  it('存为草稿模式：只去掉词条平台与本地工具，其余全在（最大公约数）', () => {
+    // 草稿模式 = 所有有草稿箱的平台；词条平台没有草稿箱，zip-download 是本地工具
     const many = [
       ...Array.from({ length: 11 }, (_, i) => platform({ id: `pub${i}`, capabilities: ['article', 'draft', 'publish'] })),
       ...Array.from({ length: 14 }, (_, i) => platform({ id: `ai${i}`, capabilities: ['article', 'draft'] })),
@@ -67,7 +73,7 @@ describe('平台筛选', () => {
     ]
 
     const draft = splitPlatformsByMode(many, 'draft')
-    expect(draft.selectable).toHaveLength(31)
+    expect(draft.selectable).toHaveLength(25)
 
     // 发布模式：可直发 + AI 自动发布都能选，只剩 6 个词条平台锁住
     const publish = splitPlatformsByMode(many, 'publish')
