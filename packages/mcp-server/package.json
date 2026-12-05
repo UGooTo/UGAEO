@@ -28,10 +28,10 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/wechatsync/Wechatsync"
+    "url": "git+https://github.com/UGooTo/UGAEO.git"
   },
-  "author": "fun",
-  "license": "MIT",
+  "author": "UG·AEO contributors",
+  "license": "GPL-3.0",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
     "express": "^4.21.0",

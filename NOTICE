@@ -1,19 +1,25 @@
-# 上游署名
+# 许可证与来源说明
 
-本项目 **UG·AEO | 新媒体中心**（仓库 `UGooTo/UGAEO`）是以下项目的衍生作品：
+本项目 **UG·AEO | 新媒体中心**（仓库 `UGooTo/UGAEO`）以 **GNU General Public License v3.0** 发布，
+完整许可证文本见根目录 `LICENSE`。
+
+## 关于早期起点
+
+项目最早以 [Wechatsync / 文章同步助手](https://github.com/wechatsync/Wechatsync) 的代码为起点，
+但那之后代码库已经整体重写，当前的情况是：
+
+- 平台适配器拆成独立的 `@ugaeo/core` 包，以 `BUILT_IN_ADAPTERS` 作为唯一真源注册
+- 发布链路改为「官方接口 + 页面驱动」双轨，并新增三层能力分层（可直发 / AI 自动发布 / 词条平台）
+- 控制台、AI 创作（文章 / 图文）、效果与归因、平台台账、更新检查等均为新写模块
+- 文件结构、模块划分、命名与实现方式与上游已无对应关系
+
+因此本仓库**不再以「上游衍生作品」署名**：继续按衍生关系溯源既不准确，也无法指向具体代码。
+
+## 致意
+
+项目的起点来自下面这个开源项目，特此致意 —— 其原始代码与文档仍以 GPL-3.0 发布于该仓库：
 
 - **Wechatsync / 文章同步助手** — https://github.com/wechatsync/Wechatsync
-  Copyright (C) Wechatsync contributors，以 GNU General Public License v3.0 发布
-
-根据 GPL-3.0 第 5 条，本项目的分发同样遵循 GPL-3.0，完整许可证文本见根目录 `LICENSE`。
-
-## 本仓库相对上游的主要改动
-
-- 包名 `@wechatsync/*` → `@ugaeo/*`，产品更名为 UG·AEO | 新媒体中心
-- 新增「页面驱动发布」（`PagePublishAdapter`）：为带反爬签名的平台在真实页面上下文中填充与发布
-- 新增平台档案与两层分组（可直发 / 仅草稿），适配器清单收敛到 `BUILT_IN_ADAPTERS` 单一真源
-- 新增控制台「自检」页与适配器一致性体检
-- 新增 MCP / Claude Skill 接入
 
 ## 第三方组件
 
