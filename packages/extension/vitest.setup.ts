@@ -130,6 +130,10 @@ vi.mock('@ugaeo/core', async () => {
     topIssue: actual.topIssue,
     IMAGE_TEXT_STYLES: actual.IMAGE_TEXT_STYLES,
     IMAGE_TEXT_LIMITS: actual.IMAGE_TEXT_LIMITS,
+    // 更新检查：版本号比较
+    compareVersions: actual.compareVersions,
+    normalizeVersion: actual.normalizeVersion,
+    isNewerVersion: actual.isNewerVersion,
     platformPreconditions: actual.platformPreconditions,
     adaptTitle: actual.adaptTitle,
     countChars: actual.countChars,
@@ -212,6 +216,10 @@ vi.mock('@ugaeo/core', async () => {
     topIssue: actual.topIssue,
     IMAGE_TEXT_STYLES: actual.IMAGE_TEXT_STYLES,
     IMAGE_TEXT_LIMITS: actual.IMAGE_TEXT_LIMITS,
+    // 更新检查：版本号比较
+    compareVersions: actual.compareVersions,
+    normalizeVersion: actual.normalizeVersion,
+    isNewerVersion: actual.isNewerVersion,
   }
 })
 

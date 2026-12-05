@@ -53,6 +53,13 @@ import {
   type ActiveSyncState,
 } from './sync-service'
 import { runAITask, listModels, listModelLibrary, testConnection, type AITask } from './ai-service'
+import {
+  autoCheckForUpdate,
+  checkForUpdate,
+  getUpdateSettings,
+  refreshUpdate,
+  saveUpdateSettings,
+} from './update-service'
 import { syncAllMetrics } from './metrics-service'
 import {
   addScheduledJob,
@@ -130,6 +137,9 @@ type MessageAction =
   | { type: 'DIAGNOSE_PLATFORMS' }
   | { type: 'DIAGNOSE_PAGE'; payload: { platformId: string; dryFill?: boolean; force?: boolean } }
   | { type: 'METRICS_SYNC' }
+  | { type: 'UPDATE_CHECK'; payload?: { force?: boolean } }
+  | { type: 'UPDATE_SETTINGS_GET' }
+  | { type: 'UPDATE_SETTINGS_SET'; payload: { autoCheck?: boolean } }
 
 /**
  * 消息处理
@@ -741,6 +751,20 @@ async function handleMessage(message: MessageAction, sender?: chrome.runtime.Mes
       return await runAITask(message.payload)
     }
 
+    case 'UPDATE_CHECK': {
+      const info = await checkForUpdate(message.payload?.force === true)
+      return { ok: true, data: info }
+    }
+
+    case 'UPDATE_SETTINGS_GET': {
+      return { ok: true, data: await getUpdateSettings() }
+    }
+
+    case 'UPDATE_SETTINGS_SET': {
+      await saveUpdateSettings(message.payload || {})
+      return { ok: true, data: await getUpdateSettings() }
+    }
+
     case 'METRICS_SYNC': {
       // 效果页「刷新数据」：只跑支持自动取数的平台，失败不影响其它平台
       return await syncAllMetrics()
@@ -1129,9 +1153,14 @@ chrome.alarms.create('daily_growth_metrics', { periodInMinutes: 24 * 60 })
 chrome.alarms.create('insights_metrics_daily', { periodInMinutes: 24 * 60 })
 // 设置远程配置定期拉取（每 6 小时）
 chrome.alarms.create('remote_config_fetch', { periodInMinutes: 6 * 60 })
+// 更新检查：48 小时一次（用户指定，避免频繁打扰；GitHub 限流 60/h/IP 更不是问题）
+chrome.alarms.create('ugaeo_update_check', { periodInMinutes: 48 * 60 })
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'daily_growth_metrics') {
     trackGrowthMetrics().catch(() => {})
+  }
+  if (alarm.name === 'ugaeo_update_check') {
+    autoCheckForUpdate().catch(() => {})
   }
   if (alarm.name === 'remote_config_fetch') {
     fetchRemoteConfig().catch(() => {})

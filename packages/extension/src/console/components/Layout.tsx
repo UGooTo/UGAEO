@@ -22,6 +22,7 @@ import { Switch3D } from '../../components/switch-3d'
 import { getAISettings, saveAISettings, type AISettings } from '../../lib/ai-settings'
 import { openOfficialTokenPage } from '../../lib/official-site'
 import { AISettingsDialog } from './AISettingsDialog'
+import { UpdateNotice } from './UpdateNotice'
 import { useConsoleStore } from '../lib/store'
 
 const NAV = [
@@ -49,6 +50,7 @@ function TopBar() {
         <p className="text-xs text-muted-foreground">{current.desc}</p>
       </div>
       <div className="flex items-center gap-2">
+        <UpdateNotice />
         <button
           className="uga-btn-secondary"
           onClick={() => refreshPlatforms(true)}

@@ -25,5 +25,8 @@ export * from './accounts'
 // 创作：带图文章流水线 / 图文（图片+文案）模型与体检
 export * from './compose'
 
+// 更新检查（版本号比较）
+export * from './update'
+
 // Version
 export const VERSION = '2.11.0'
