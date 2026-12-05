@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import {
   X, Plug, PlugZap, Plus, Trash2, ChevronRight, ArrowLeft, Eye, EyeOff,
   Sparkles, Rocket, KeyRound, RefreshCw, Loader2, CheckCircle2, AlertCircle, Timer,
+  Download, ArrowUpCircle, ExternalLink,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { pickDefaultModel, type ModelCatalog } from '@ugaeo/core'
@@ -9,6 +10,7 @@ import { PlatformIcon } from '../../components/platform-icon'
 import { ApiBaseUrlField } from '../../components/api-base-url-field'
 import { Switch3D } from '../../components/switch-3d'
 import { openOfficialTokenPage } from '../../lib/official-site'
+import type { UpdateInfo } from '../../background/update-service'
 import { trackFeatureDiscovery } from '../../lib/analytics'
 import {
   getPublishSettings,
@@ -68,6 +70,18 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
   const [cmsAccounts, setCmsAccounts] = useState<CMSAccount[]>([])
   const [loading, setLoading] = useState(false)
   const [floatingButtonEnabled, setFloatingButtonEnabled] = useState(false)
+  // 关于与更新
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [autoUpdate, setAutoUpdate] = useState(true)
+  const [updateError, setUpdateError] = useState('')
+  const currentVersion = (() => {
+    try {
+      return chrome.runtime.getManifest().version
+    } catch {
+      return '—'
+    }
+  })()
   const [deepCleanEnabled, setDeepCleanEnabled] = useState(false)
   const [serverUrlInput, setServerUrlInput] = useState('')
   const serverUrlTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -88,9 +102,37 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
   // 定时任务队列
   const [scheduledJobs, setScheduledJobs] = useState<Array<{ id: string; title: string; publishAt: number; platforms: string[] }>>([])
 
+  /** 检查更新：force=false 时优先吃 48 小时缓存 */
+  const checkUpdate = async (force: boolean) => {
+    setCheckingUpdate(true)
+    setUpdateError('')
+    try {
+      const response = await chrome.runtime.sendMessage({ type: 'UPDATE_CHECK', payload: { force } })
+      if (response?.ok) {
+        const info = response.data as UpdateInfo | null
+        setUpdateInfo(info)
+        if (info?.error) setUpdateError(info.error)
+      }
+    } catch {
+      setUpdateError('检查失败，稍后再试')
+    } finally {
+      setCheckingUpdate(false)
+    }
+  }
+
   // 获取状态
   useEffect(() => {
     if (!open) { setView('main'); return }
+
+    // 更新设置 + 检查一次（缓存 48 小时，不会每次都打 GitHub）
+    chrome.runtime
+      .sendMessage({ type: 'UPDATE_SETTINGS_GET' })
+      .then(res => {
+        const enabled = res?.data?.autoCheck !== false
+        setAutoUpdate(enabled)
+        if (enabled) void checkUpdate(false)
+      })
+      .catch(() => void checkUpdate(false))
 
     // MCP 状态
     chrome.runtime.sendMessage({ type: 'MCP_STATUS' }, (response) => {
@@ -1027,6 +1069,122 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
                   <span className="text-sm font-medium">查看全部历史</span>
                   <ChevronRight className="w-4 h-4 text-muted-foreground" />
                 </button>
+              </div>
+
+              {/* 关于与更新 */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-medium text-muted-foreground">关于与更新</h3>
+                  <button
+                    className="flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-50"
+                    onClick={() => void checkUpdate(true)}
+                    disabled={checkingUpdate}
+                  >
+                    {checkingUpdate ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3 h-3" />
+                    )}
+                    检查更新
+                  </button>
+                </div>
+
+                <div className="rounded-lg bg-muted/50 p-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium">UG·AEO v{currentVersion}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {updateInfo?.hasUpdate
+                          ? `发现新版本 v${updateInfo.latest}`
+                          : updateError
+                            ? updateError
+                            : updateInfo
+                              ? '已是最新版本'
+                              : '还没有检查过'}
+                      </p>
+                    </div>
+                    {updateInfo?.hasUpdate && (
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        有新版本
+                      </span>
+                    )}
+                  </div>
+
+                  {updateInfo?.hasUpdate && (
+                    <div className="mt-2 space-y-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {updateInfo.assets
+                          .filter(asset => asset.name.endsWith('.zip'))
+                          .map(asset => (
+                            <a
+                              key={asset.name}
+                              className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
+                              href={asset.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <Download className="w-3 h-3" /> 下载 zip
+                            </a>
+                          ))}
+                        {updateInfo.assets
+                          .filter(asset => asset.name.endsWith('.crx'))
+                          .map(asset => (
+                            <a
+                              key={asset.name}
+                              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] hover:bg-muted"
+                              href={asset.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <Download className="w-3 h-3" /> 下载 crx
+                            </a>
+                          ))}
+                        <a
+                          className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] hover:bg-muted"
+                          href={updateInfo.pageUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <ExternalLink className="w-3 h-3" /> Release
+                        </a>
+                      </div>
+                      <p className="text-[10.5px] leading-relaxed text-muted-foreground">
+                        解压覆盖后到 <span className="font-mono">chrome://extensions</span> 点「重新加载」；
+                        浏览器不允许扩展自己替换文件。
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                  <div className="pr-2">
+                    <p className="text-sm font-medium">自动检查更新</p>
+                    <p className="text-xs text-muted-foreground">每 48 小时问一次 GitHub Releases</p>
+                  </div>
+                  <button
+                    onClick={async () => {
+                      const next = !autoUpdate
+                      setAutoUpdate(next)
+                      await chrome.runtime.sendMessage({
+                        type: 'UPDATE_SETTINGS_SET',
+                        payload: { autoCheck: next },
+                      })
+                      if (next) void checkUpdate(true)
+                    }}
+                    className={cn(
+                      'relative h-6 w-11 flex-shrink-0 rounded-full transition-colors',
+                      autoUpdate ? 'bg-primary' : 'bg-muted-foreground/30',
+                    )}
+                    aria-pressed={autoUpdate}
+                  >
+                    <span
+                      className={cn(
+                        'absolute top-1 h-4 w-4 rounded-full bg-white transition-transform',
+                        autoUpdate ? 'translate-x-6' : 'translate-x-1',
+                      )}
+                    />
+                  </button>
+                </div>
               </div>
             </div>
           </>
