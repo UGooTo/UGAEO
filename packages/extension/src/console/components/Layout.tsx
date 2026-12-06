@@ -23,6 +23,7 @@ import { getAISettings, saveAISettings, type AISettings } from '../../lib/ai-set
 import { openOfficialTokenPage } from '../../lib/official-site'
 import { AISettingsDialog } from './AISettingsDialog'
 import { UpdateNotice } from './UpdateNotice'
+import { UserMenu } from './UserMenu'
 import { useConsoleStore } from '../lib/store'
 
 const NAV = [
@@ -68,6 +69,7 @@ function TopBar() {
           <Settings2 className="h-4 w-4" />
           扩展弹窗
         </button>
+        <UserMenu />
       </div>
     </header>
   )
