@@ -23,7 +23,7 @@ describe('AI Key 打码', () => {
 describe('OIDC 配置', () => {
   it('authority 与 client_id 指向 Casdoor', () => {
     expect(OIDC_AUTHORITY).toBe('https://auth.ugooto.cn')
-    expect(OIDC_CLIENT_ID).toBe('973eafae9996338f0519a')
+    expect(OIDC_CLIENT_ID).toBe('973ad1e999833685f59a')
   })
 
   it('redirect_uri 用扩展的 chromiumapp.org 回调（而不是官网地址）', () => {
@@ -45,7 +45,7 @@ describe('密钥不出现在客户端代码里', () => {
     const files = ['src/lib/oidc.ts', 'src/lib/credential-vault.ts', 'src/console/components/UserMenu.tsx']
     for (const file of files) {
       const content = read(file)
-      expect(content.includes('e4403baa2e4e67b78bd0caf37fbfe40f27c2'), `${file} 里出现了 Client Secret`).toBe(false)
+      expect(content.includes('e44038a92e467b879bdca0318bf2fe1b4098272c'), `${file} 里出现了 Client Secret`).toBe(false)
       // 注释里提到这个词是允许的（要解释为什么不用），但配置项绝不能出现
       expect(/client_secret\s*:/.test(content), `${file} 里给 client_secret 赋了值`).toBe(false)
     }

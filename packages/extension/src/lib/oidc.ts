@@ -18,7 +18,7 @@ import { User, type IdTokenClaims } from 'oidc-client-ts'
 
 export const OIDC_AUTHORITY = 'https://auth.ugooto.cn'
 /** Casdoor 应用的 Client ID（公开信息，不是密钥） */
-export const OIDC_CLIENT_ID = '973eafae9996338f0519a'
+export const OIDC_CLIENT_ID = '973ad1e999833685f59a'
 const SCOPE = 'openid profile email'
 
 const SESSION_KEY = 'ugaeoOidcSession'
@@ -217,7 +217,10 @@ export async function signIn(): Promise<AccountSession> {
   if (claims.iss && String(claims.iss).replace(/\/$/, '') !== OIDC_AUTHORITY.replace(/\/$/, '')) {
     throw new Error('id_token 的签发方不匹配')
   }
-  if (claims.aud && String(claims.aud) !== OIDC_CLIENT_ID) {
+  // Casdoor 的 aud 可能是字符串，也可能是数组（多受众），两种都要认
+  const audience = claims.aud
+  const audienceList = Array.isArray(audience) ? audience.map(String) : audience ? [String(audience)] : []
+  if (audienceList.length > 0 && !audienceList.includes(OIDC_CLIENT_ID)) {
     throw new Error('id_token 的受众不匹配')
   }
   if (claims.nonce && claims.nonce !== stored.nonce) {
