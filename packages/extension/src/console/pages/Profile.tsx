@@ -37,12 +37,13 @@ import {
 import { pingAttribution } from '../../lib/insights/register'
 import {
   clearCredential,
+  getAccountApiBase,
   loadLocalCredential,
   maskKey,
   saveCredential,
   type StoredCredential,
 } from '../../lib/credential-vault'
-import { getSession, signOut, type AccountSession } from '../../lib/oidc'
+import { getAccessToken, getSession, signOut, type AccountSession } from '../../lib/oidc'
 import { VipRechargeModal } from '../components/VipRechargeModal'
 
 type Tab = 'profile' | 'nickname' | 'points' | 'vip' | 'memory' | 'apps' | 'attribution'
@@ -96,20 +97,7 @@ export function ProfilePage() {
       return
     }
 
-    // 新人注册礼：首次拿到账号且积分为 0 时补 200 分，并打标避免重复发放
-    const props = account.properties || {}
-    if (props.signup_bonus !== 'done' && (account.score ?? 0) <= 0) {
-      const granted = await updateAccount(account, {
-        score: 200,
-        properties: { ...props, signup_bonus: 'done' },
-      })
-      if (granted.ok) {
-        setUser(await fetchAccount())
-        setLoading(false)
-        return
-      }
-    }
-
+    // 积分由账户服务发放（Score 字段已收为仅管理员可写），客户端不做任何加分动作
     setUser(account)
     setLoading(false)
   }, [])
@@ -478,20 +466,48 @@ const CHECKIN_POINTS = 10
 function PointsSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: () => void }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [apiBase, setApiBase] = useState('')
   const props = user?.properties || {}
   const checkedIn = props.last_checkin === todayKey()
 
+  useEffect(() => {
+    void getAccountApiBase().then(setApiBase)
+  }, [])
+
+  /**
+   * 签到必须由服务端发放
+   *
+   * Casdoor 的 Score 字段已改为「仅管理员可写」：客户端加分会直接被拒（静默无效），
+   * 这本身是安全要求 —— 积分能抵扣算力，谁都能改分等于自己发钱。
+   * 所以这里只调账户服务的 /me/checkin，由服务端校验「今天是否已签」并加分。
+   */
   const checkin = async () => {
-    if (!user || checkedIn) return
+    if (!apiBase || checkedIn) return
     setBusy(true)
     setMessage('')
-    const result = await updateAccount(user, {
-      score: (user.score ?? 0) + CHECKIN_POINTS,
-      properties: { ...props, last_checkin: todayKey() },
-    })
-    setBusy(false)
-    setMessage(result.ok ? `签到成功，+${CHECKIN_POINTS} 积分` : result.message || '签到失败')
-    if (result.ok) onSaved()
+    try {
+      const token = await getAccessToken()
+      const response = await fetch(`${apiBase}/api/v1/me/checkin`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token || ''}` },
+      })
+      const data = (await response.json().catch(() => ({}))) as {
+        code?: number
+        msg?: string
+        data?: { gained?: number }
+      }
+      if (!response.ok || (data.code && data.code !== 0)) {
+        setMessage(data.msg || '签到失败，请稍后再试')
+      } else {
+        const gained = data.data?.gained ?? 0
+        setMessage(gained > 0 ? `签到成功，+${gained} 积分` : '今天已经签到过了')
+        onSaved()
+      }
+    } catch (err) {
+      setMessage((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   // 消耗清单：真实数据要后端；这里先按用户要求给一条示意记录
@@ -510,14 +526,16 @@ function PointsSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
           <button
             className="uga-btn-secondary px-3 py-2 text-sm disabled:opacity-50"
             onClick={() => void checkin()}
-            disabled={busy || checkedIn}
+            disabled={busy || checkedIn || !apiBase}
+            title={apiBase ? '' : '签到由账户服务发放积分，需先部署账户服务'}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
             {checkedIn ? '今日已签到' : `每日签到 +${CHECKIN_POINTS}`}
           </button>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          新账号注册即送 200 积分；积分存 鱼骨账户中心 的 score 字段，任何设备登录都一致。
+          新账号注册送 200 积分、每日签到 +{CHECKIN_POINTS}，均由账户服务发放。
+          积分字段在 鱼骨账户中心 只读，客户端无法改动。
         </p>
         {message && <p className="mt-2 text-sm text-muted-foreground">{message}</p>}
       </section>
