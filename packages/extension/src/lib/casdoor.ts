@@ -56,7 +56,7 @@ export async function fetchAccount(): Promise<CasdoorUser | null> {
  */
 export async function updateAccount(
   current: CasdoorUser,
-  patch: Partial<Pick<CasdoorUser, 'displayName' | 'avatar' | 'phone' | 'email'>>,
+  patch: Partial<Pick<CasdoorUser, 'displayName' | 'avatar' | 'phone' | 'email' | 'score' | 'properties'>>,
 ): Promise<{ ok: boolean; message?: string }> {
   const headers = await authHeaders()
   if (!headers) return { ok: false, message: '登录已过期，请重新登录' }

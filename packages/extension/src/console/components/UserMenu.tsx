@@ -13,6 +13,7 @@ import {
   User,
   X,
 } from 'lucide-react'
+import { fetchAccount, type CasdoorUser } from '../../lib/casdoor'
 import {
   DEFAULT_REDIRECT_URI,
   cacheSession,
@@ -43,6 +44,8 @@ import {
  */
 export function UserMenu() {
   const [session, setSession] = useState<AccountSession | null>(null)
+  /** Casdoor 的完整资料：昵称/头像在这里，id_token 里的 name 只是登录名 */
+  const [account, setAccount] = useState<CasdoorUser | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -60,7 +63,12 @@ export function UserMenu() {
         if (!alive) return
         setSession(next)
         await cacheSession(next)
-        if (next) await restoreCredentialOnLogin(next)
+        if (next) {
+          await restoreCredentialOnLogin(next)
+          fetchAccount().then(user => {
+            if (alive && user) setAccount(user)
+          })
+        }
       })
       .catch(() => {})
     const off = onAccountChange(next => setSession(next))
@@ -106,7 +114,9 @@ export function UserMenu() {
     setDialogOpen(false)
   }
 
-  const label = session ? session.name || session.email || '已登录' : ''
+  const displayName = account?.displayName || session?.name || session?.email || ''
+  const avatarUrl = account?.avatar || session?.picture || ''
+  const label = session ? displayName : ''
   const initial = (label || 'U').slice(0, 1).toUpperCase()
 
   return (
@@ -117,8 +127,8 @@ export function UserMenu() {
           onClick={() => setMenuOpen(open => !open)}
           title={session.email || session.sub}
         >
-          {session.picture ? (
-            <img src={session.picture} alt="" className="h-6 w-6 rounded-full object-cover" />
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="" className="h-6 w-6 rounded-full object-cover" />
           ) : (
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 text-[10px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]">
               {initial}
@@ -163,7 +173,7 @@ export function UserMenu() {
               setDialogOpen(true)
             }}
           >
-            <KeyRound className="h-3.5 w-3.5" /> AI 凭据
+            <KeyRound className="h-3.5 w-3.5" /> AI 凭据 · 鱼骨算力站
           </button>
           <button
             className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-xs text-red-600 hover:bg-muted dark:text-red-400"
@@ -300,12 +310,33 @@ function AccountDialog({
               </button>
 
               <p className="text-[11px] leading-relaxed text-muted-foreground">
-                将打开 <span className="font-mono">auth.ugooto.cn</span> 的登录页，支持注册与第三方登录。
+                将打开 <span className="font-mono">auth.ugooto.cn</span>（鱼骨账户中心）的登录页。
                 登录只交换身份，不涉及你的平台 Cookie 与文章内容。
               </p>
 
+              <p className="text-center text-[11px] text-muted-foreground">
+                还没有账号？
+                <a
+                  className="ml-1 font-medium text-primary hover:underline"
+                  href="https://auth.ugooto.cn/signup/UGAEO"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  去注册
+                </a>
+                <span className="mx-1.5 text-muted-foreground/50">|</span>
+                <a
+                  className="font-medium text-primary hover:underline"
+                  href="https://auth.ugooto.cn"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  账号中心
+                </a>
+              </p>
+
               <div className="rounded-lg bg-muted/50 px-3 py-2">
-                <p className="mb-1 text-[10.5px] font-medium">授权回调地址（需要配置在 Casdoor 应用里）</p>
+                <p className="mb-1 text-[10.5px] font-medium">授权回调地址（已配置在 鱼骨账户中心 应用里）</p>
                 <div className="flex items-center gap-1.5">
                   <code className="min-w-0 flex-1 truncate rounded bg-background px-1.5 py-1 font-mono text-[10px]">
                     {getRedirectUri() || DEFAULT_REDIRECT_URI}

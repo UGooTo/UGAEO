@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, Loader2, QrCode, RefreshCw, X } from 'lucide-react'
 import { PLAN_LABEL, planFromTag } from '../../lib/casdoor'
+import { getAccountApiBase } from '../../lib/credential-vault'
 
 type PlanType = 'vip' | 'svip'
 type Channel = 'wechat_native' | 'alipay_page'
@@ -41,14 +42,17 @@ interface CreateResult {
 export function VipRechargeModal({
   open,
   onClose,
-  apiBase,
   userTag,
 }: {
   open: boolean
   onClose: () => void
-  apiBase: string
   userTag?: string
 }) {
+  const [apiBase, setApiBase] = useState('')
+
+  useEffect(() => {
+    void getAccountApiBase().then(setApiBase)
+  }, [open])
   const currentPlan = planFromTag(userTag)
   const [planType, setPlanType] = useState<PlanType>(currentPlan === 'svip' ? 'svip' : 'vip')
   const [months, setMonths] = useState(12)
@@ -178,18 +182,24 @@ export function VipRechargeModal({
 
         {phase === 'pick' && (
           <div className="space-y-3 px-5 py-4">
-            <div className="flex gap-1 rounded-lg bg-muted p-0.5 text-xs">
-              {(['vip', 'svip'] as const).map(type => (
-                <button
-                  key={type}
-                  onClick={() => setPlanType(type)}
-                  className={`flex-1 rounded-md px-2 py-1.5 ${
-                    planType === type ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground'
-                  }`}
-                >
-                  {PLAN_LABEL[type]}
-                </button>
-              ))}
+            <div className="grid grid-cols-2 gap-2">
+              {(['vip', 'svip'] as const).map(type => {
+                const active = planType === type
+                return (
+                  <button
+                    key={type}
+                    onClick={() => setPlanType(type)}
+                    aria-pressed={active}
+                    className={`rounded-lg border px-3 py-2 text-sm transition-all ${
+                      active
+                        ? 'border-emerald-500/60 bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_5px_12px_-5px_rgba(16,185,129,0.8)]'
+                        : 'border-emerald-200 bg-gradient-to-b from-white to-emerald-50 text-emerald-700 shadow-[inset_0_1px_0_#fff,0_2px_6px_-3px_rgba(16,185,129,0.35)] hover:-translate-y-px'
+                    }`}
+                  >
+                    {PLAN_LABEL[type]}
+                  </button>
+                )
+              })}
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -199,8 +209,10 @@ export function VipRechargeModal({
                   <button
                     key={item.months}
                     onClick={() => setMonths(item.months)}
-                    className={`rounded-lg border px-3 py-2 text-left transition-colors ${
-                      active ? 'border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30' : 'hover:bg-muted/50'
+                    className={`rounded-lg border px-3 py-2 text-left transition-all ${
+                      active
+                        ? 'border-emerald-500/60 bg-gradient-to-b from-emerald-50 to-white shadow-[inset_0_1px_0_#fff,0_3px_10px_-5px_rgba(16,185,129,0.6)] dark:from-emerald-950/40 dark:to-transparent'
+                        : 'border-border hover:-translate-y-px hover:bg-muted/50'
                     }`}
                   >
                     <p className="text-[10.5px] text-muted-foreground">{item.label}</p>

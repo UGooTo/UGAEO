@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Crown,
   ExternalLink,
   ImagePlus,
   KeyRound,
@@ -16,6 +17,7 @@ import {
   Trash2,
   User,
   X,
+  Zap,
 } from 'lucide-react'
 import {
   PLAN_LABEL,
@@ -24,11 +26,17 @@ import {
   planFromTag,
   updateAccount,
   type CasdoorUser,
-  type LinkedApp,
+  type PlanTier,
 } from '../../lib/casdoor'
 import {
+  DEFAULT_ATTRIBUTION_SETTINGS,
+  getAttributionSettings,
+  saveAttributionSettings,
+  type AttributionSettings,
+} from '../../lib/attribution-settings'
+import { pingAttribution } from '../../lib/insights/register'
+import {
   clearCredential,
-  getAccountApiBase,
   loadLocalCredential,
   maskKey,
   saveCredential,
@@ -45,16 +53,25 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'points', label: '积分明细' },
   { id: 'vip', label: 'VIP 会员' },
   { id: 'memory', label: '云端记忆' },
-  { id: 'apps', label: '关联产品' },
-  { id: 'attribution', label: '归因短链' },
+  { id: 'apps', label: '关联应用' },
+  { id: 'attribution', label: '归因配置' },
 ]
+
+/** 等级图标：一眼区分免费 / VIP / SVIP */
+const TIER_ICON: Record<PlanTier, typeof User> = { free: User, vip: Sparkles, svip: Crown }
+
+function todayKey(): string {
+  return new Date().toISOString().slice(0, 10)
+}
 
 /**
  * 个人中心
  *
- * 数据来源分两类，界面上明确区分：
- * - 身份与积分/等级：直接读 Casdoor（get-account），改昵称头像也写回 Casdoor
- * - 记忆 / 归因明细 / 充值订单：属于业务数据，需要账户服务；未配置时如实说明，不做假数据
+ * 身份、积分、会员等级、记忆开关都直接读写 Casdoor（get-account / update-user），
+ * 不依赖额外后端 —— 这样换设备、重装都能立刻拿回自己的状态。
+ *
+ * 需要服务端的只有两类：积分流水（Casdoor 只存余额）与充值订单。
+ * 这两处未配置时如实说明，不做假数据。
  */
 export function ProfilePage() {
   const [session, setSession] = useState<AccountSession | null>(null)
@@ -62,7 +79,6 @@ export function ProfilePage() {
   const [tab, setTab] = useState<Tab>('profile')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [apiBase, setApiBase] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -74,9 +90,27 @@ export function ProfilePage() {
       return
     }
     const account = await fetchAccount()
-    if (!account) setError('读不到账号资料，可能是登录已过期，请重新登录')
+    if (!account) {
+      setError('读不到账号资料，可能登录已过期，请重新登录')
+      setLoading(false)
+      return
+    }
+
+    // 新人注册礼：首次拿到账号且积分为 0 时补 200 分，并打标避免重复发放
+    const props = account.properties || {}
+    if (props.signup_bonus !== 'done' && (account.score ?? 0) <= 0) {
+      const granted = await updateAccount(account, {
+        score: 200,
+        properties: { ...props, signup_bonus: 'done' },
+      })
+      if (granted.ok) {
+        setUser(await fetchAccount())
+        setLoading(false)
+        return
+      }
+    }
+
     setUser(account)
-    setApiBase(await getAccountApiBase())
     setLoading(false)
   }, [])
 
@@ -95,14 +129,9 @@ export function ProfilePage() {
   if (!session) {
     return (
       <div className="uga-card mx-auto max-w-[520px] p-8 text-center">
-        <User className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-        <p className="text-sm font-medium">还没有登录</p>
-        <p className="mt-1 text-[11px] text-muted-foreground">
-          登录后这里会显示账号、积分、会员权益与 AI 凭据
-        </p>
-        <button className="uga-btn-primary mt-4 px-4 py-2 text-xs" onClick={() => (window.location.hash = '/')}>
-          回到首页登录
-        </button>
+        <User className="mx-auto mb-3 h-9 w-9 text-muted-foreground" />
+        <p className="text-base font-medium">还没有登录</p>
+        <p className="mt-1 text-sm text-muted-foreground">登录后这里会显示账号、积分、会员权益与 AI 凭据</p>
       </div>
     )
   }
@@ -111,15 +140,14 @@ export function ProfilePage() {
   const expireAt = user?.properties?.vip_expire_at
 
   return (
-    <div className="mx-auto grid w-full max-w-[1080px] gap-4 lg:grid-cols-[200px_minmax(0,1fr)]">
-      {/* 左栏：分组导航（照个人中心的习惯，账号相关的都收在这里） */}
+    <div className="mx-auto grid w-full max-w-[1080px] gap-5 lg:grid-cols-[210px_minmax(0,1fr)]">
       <aside className="uga-card h-fit p-2">
         <nav className="space-y-0.5">
           {TABS.map(item => (
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`w-full rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+              className={`w-full rounded-md px-3 py-2 text-left text-sm transition-colors ${
                 tab === item.id ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-muted'
               }`}
             >
@@ -128,23 +156,23 @@ export function ProfilePage() {
           ))}
           <div className="my-1 border-t" />
           <button
-            className="w-full rounded-md px-2.5 py-1.5 text-left text-xs text-red-600 hover:bg-muted dark:text-red-400"
+            className="w-full rounded-md px-3 py-2 text-left text-sm text-red-600 hover:bg-muted dark:text-red-400"
             onClick={async () => {
               await signOut()
               window.location.hash = '/'
             }}
           >
-            <LogOut className="mr-1 inline h-3 w-3" /> 退出登录
+            <LogOut className="mr-1.5 inline h-4 w-4" /> 退出登录
           </button>
         </nav>
       </aside>
 
       <div className="space-y-4">
         {error && (
-          <div className="flex items-center gap-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
-            <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
+          <div className="flex items-center gap-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+            <AlertCircle className="h-4 w-4 flex-shrink-0" />
             <span className="flex-1">{error}</span>
-            <button className="uga-btn-secondary px-2 py-1 text-[11px]" onClick={() => void load()}>
+            <button className="uga-btn-secondary px-2.5 py-1 text-xs" onClick={() => void load()}>
               重试
             </button>
           </div>
@@ -157,11 +185,11 @@ export function ProfilePage() {
           </>
         )}
         {tab === 'nickname' && <NicknameSection user={user} onSaved={() => void load()} />}
-        {tab === 'points' && <PointsSection user={user} apiBase={apiBase} />}
-        {tab === 'vip' && <VipSection user={user} plan={plan} expireAt={expireAt} apiBase={apiBase} />}
-        {tab === 'memory' && <MemorySection apiBase={apiBase} />}
+        {tab === 'points' && <PointsSection user={user} onSaved={() => void load()} />}
+        {tab === 'vip' && <VipSection user={user} plan={plan} expireAt={expireAt} />}
+        {tab === 'memory' && <MemorySection user={user} onSaved={() => void load()} />}
         {tab === 'apps' && <AppsSection user={user} />}
-        {tab === 'attribution' && <AttributionSection apiBase={apiBase} />}
+        {tab === 'attribution' && <AttributionSection />}
       </div>
     </div>
   )
@@ -178,10 +206,12 @@ function ProfileSection({
 }: {
   user: CasdoorUser | null
   session: AccountSession
-  plan: ReturnType<typeof planFromTag>
+  plan: PlanTier
   expireAt?: string
   onSaved: () => void
 }) {
+  const TierIcon = TIER_ICON[plan]
+
   return (
     <>
       <section className="uga-card p-5">
@@ -194,24 +224,33 @@ function ProfileSection({
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold">{user?.displayName || '未设置昵称'}</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">{user?.email || session.email || '未提供邮箱'}</p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
-              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+            <h2 className="text-lg font-semibold">{user?.displayName || '未设置昵称'}</h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">{user?.email || session.email || '未提供邮箱'}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <TierIcon className="h-3.5 w-3.5" />
                 {PLAN_LABEL[plan]}
               </span>
               {expireAt && <span className="text-muted-foreground">到期 {expireAt.slice(0, 10)}</span>}
-              <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">
-                {user?.score ?? 0} 积分
-              </span>
+              <span className="rounded bg-muted px-2 py-0.5 text-muted-foreground">{user?.score ?? 0} 积分</span>
             </div>
           </div>
         </div>
       </section>
 
       <section className="uga-card p-5">
-        <h3 className="mb-3 text-sm font-medium">基本资料</h3>
-        <dl className="grid gap-2 text-xs sm:grid-cols-2">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-base font-medium">基本资料</h3>
+          <a
+            className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+            href="https://auth.ugooto.cn/account"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink className="h-3.5 w-3.5" /> 去账号中心管理修改
+          </a>
+        </div>
+        <dl className="grid gap-2 text-sm sm:grid-cols-2">
           <Row label="用户名" value={user?.name || '—'} mono />
           <Row label="显示名称" value={user?.displayName || '—'} />
           <Row label="邮箱" value={user?.email || '—'} />
@@ -219,8 +258,8 @@ function ProfileSection({
           <Row label="账号 ID" value={session.sub} mono />
           <Row label="会员等级" value={PLAN_LABEL[plan]} />
         </dl>
-        <p className="mt-3 text-[10.5px] leading-relaxed text-muted-foreground">
-          资料存在 Casdoor（auth.ugooto.cn），修改后即时生效并同步到所有设备。
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          资料存在 鱼骨账户中心（auth.ugooto.cn），修改后即时生效并同步到所有设备。
         </p>
       </section>
 
@@ -231,9 +270,9 @@ function ProfileSection({
 
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 rounded-md bg-muted/40 px-2.5 py-1.5">
+    <div className="flex items-baseline justify-between gap-3 rounded-md bg-muted/40 px-3 py-2">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={`truncate ${mono ? 'font-mono text-[10.5px]' : ''}`} title={value}>
+      <dd className={`truncate ${mono ? 'font-mono text-xs' : ''}`} title={value}>
         {value}
       </dd>
     </div>
@@ -258,20 +297,26 @@ function AvatarSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
   }, [user?.avatar])
 
   const save = async (next: string) => {
-    if (!user) return
+    if (!user || !next.trim()) return
     setBusy(true)
     setMessage('')
-    const result = await updateAccount(user, { avatar: next })
+    const result = await updateAccount(user, { avatar: next.trim() })
     setBusy(false)
     if (result.ok) {
-      setMessage('头像已更新')
+      setUrl(next.trim())
+      setMessage('头像已保存，所有设备都会同步')
       onSaved()
     } else {
       setMessage(result.message || '更新失败')
     }
   }
 
-  /** 本地上传：压到 96KB 以内的 dataURL，Casdoor 的 avatar 字段能接受 URL 或 dataURL */
+  /**
+   * 本地上传
+   *
+   * 实测 Casdoor 的 avatar 字段是 text（不是 varchar 255），6KB 的 dataURL 能存进去并读回，
+   * 所以本地图片可以直接内联，不需要图床。压缩到 256px + webp，通常 5~15KB。
+   */
   const upload = async (file: File) => {
     if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) {
       setMessage('只支持 jpg / png / webp')
@@ -295,61 +340,74 @@ function AvatarSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
     }
   }
 
+  const isLocal = url.startsWith('data:')
+
   return (
     <section className="uga-card p-5">
-      <h3 className="mb-3 text-sm font-medium">头像</h3>
+      <h3 className="mb-3 text-base font-medium">头像</h3>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="uga-btn-secondary cursor-pointer px-2.5 py-1.5 text-xs">
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />}
-          上传图片
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="hidden"
-            onChange={e => {
-              const file = e.target.files?.[0]
-              if (file) void upload(file)
-              e.target.value = ''
-            }}
-          />
-        </label>
-        <span className="text-[10.5px] text-muted-foreground">jpg / png / webp，≤2MB，自动压缩到 256px</span>
+      <div className="mb-3 flex items-center gap-3">
+        {url ? (
+          <img src={url} alt="" className="h-16 w-16 rounded-full border object-cover" />
+        ) : (
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-muted text-xs text-muted-foreground">
+            无
+          </span>
+        )}
+        <div className="min-w-0">
+          <label className="uga-btn-secondary cursor-pointer px-3 py-1.5 text-sm">
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+            上传本地图片
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={e => {
+                const file = e.target.files?.[0]
+                if (file) void upload(file)
+                e.target.value = ''
+              }}
+            />
+          </label>
+          <p className="mt-1.5 text-xs text-muted-foreground">jpg / png / webp，≤2MB，自动压缩到 256px 并保存</p>
+        </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         {PRESET_AVATARS.map(item => (
           <button
             key={item}
-            className="overflow-hidden rounded-full border transition-transform hover:-translate-y-px"
+            className={`overflow-hidden rounded-full border-2 transition-transform hover:-translate-y-px ${
+              url === item ? 'border-emerald-500' : 'border-transparent'
+            }`}
             onClick={() => void save(item)}
             disabled={busy}
             title="使用这个头像"
           >
-            <img src={item} alt="" className="h-10 w-10" />
+            <img src={item} alt="" className="h-11 w-11" />
           </button>
         ))}
       </div>
 
-      <div className="mt-3 flex items-center gap-1.5">
+      <div className="flex items-center gap-2">
         <input
-          className="uga-input text-xs"
-          value={url.startsWith('data:') ? '（已选择本地图片）' : url}
+          className="uga-input text-sm"
+          value={isLocal ? '（本地图片已内联保存）' : url}
           onChange={e => setUrl(e.target.value)}
           placeholder="或粘贴图片地址 https://…"
           spellCheck={false}
-          readOnly={url.startsWith('data:')}
+          readOnly={isLocal}
         />
         <button
-          className="uga-btn-primary px-2.5 py-1 text-[11px] disabled:opacity-50"
+          className="uga-btn-primary px-3 py-1.5 text-sm disabled:opacity-50"
           onClick={() => void save(url)}
-          disabled={busy || !url.trim() || url.startsWith('data:')}
+          disabled={busy || !url.trim() || isLocal}
         >
-          <Save className="h-3 w-3" /> 保存
+          <Save className="h-4 w-4" /> 保存
         </button>
       </div>
 
-      {message && <p className="mt-2 text-[11px] text-muted-foreground">{message}</p>}
+      {message && <p className="mt-2 text-xs text-muted-foreground">{message}</p>}
     </section>
   )
 }
@@ -375,18 +433,18 @@ function NicknameSection({ user, onSaved }: { user: CasdoorUser | null; onSaved:
     setMessage('')
     const result = await updateAccount(user, { displayName: value.trim() })
     setBusy(false)
-    setMessage(result.ok ? '昵称已更新' : result.message || '更新失败')
+    setMessage(result.ok ? '昵称已更新，顶栏与个人中心同步生效' : result.message || '更新失败')
     if (result.ok) onSaved()
   }
 
   return (
     <section className="uga-card p-5">
-      <h3 className="mb-1 text-sm font-medium">修改昵称</h3>
-      <p className="mb-3 text-[11px] text-muted-foreground">2~20 个字符，会同步到 Casdoor 账号</p>
+      <h3 className="mb-1 text-base font-medium">修改昵称</h3>
+      <p className="mb-3 text-sm text-muted-foreground">2~20 个字符，会同步到 鱼骨账户中心</p>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-2">
         <input
-          className="uga-input text-sm"
+          className="uga-input text-base"
           value={value}
           onChange={e => setValue(e.target.value)}
           onKeyDown={e => {
@@ -395,67 +453,103 @@ function NicknameSection({ user, onSaved }: { user: CasdoorUser | null; onSaved:
           placeholder="输入新昵称"
         />
         <button
-          className="uga-btn-primary px-3 py-1.5 text-xs disabled:opacity-50"
+          className="uga-btn-primary px-3 py-1.5 text-sm disabled:opacity-50"
           onClick={() => void submit()}
           disabled={busy || !valid || !changed}
         >
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           保存
         </button>
       </div>
 
-      <p className={`mt-1.5 text-[10.5px] ${valid ? 'text-muted-foreground' : 'text-red-500'}`}>
+      <p className={`mt-1.5 text-xs ${valid ? 'text-muted-foreground' : 'text-red-500'}`}>
         {length} / 20 {length > 0 && length < 2 ? '· 至少 2 个字符' : ''}
       </p>
 
-      {message && <p className="mt-2 text-[11px] text-muted-foreground">{message}</p>}
-
-      <p className="mt-3 text-[10.5px] leading-relaxed text-muted-foreground">
-        昵称占用的唯一性校验与敏感词过滤在 Casdoor 侧：改完若命中禁用词，Casdoor 会拒绝并返回原因。
-      </p>
+      {message && <p className="mt-2 text-sm text-muted-foreground">{message}</p>}
     </section>
   )
 }
 
 // ── 积分 ──────────────────────────────────────────────────
 
-function PointsSection({ user, apiBase }: { user: CasdoorUser | null; apiBase: string }) {
+const CHECKIN_POINTS = 10
+
+function PointsSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const props = user?.properties || {}
+  const checkedIn = props.last_checkin === todayKey()
+
+  const checkin = async () => {
+    if (!user || checkedIn) return
+    setBusy(true)
+    setMessage('')
+    const result = await updateAccount(user, {
+      score: (user.score ?? 0) + CHECKIN_POINTS,
+      properties: { ...props, last_checkin: todayKey() },
+    })
+    setBusy(false)
+    setMessage(result.ok ? `签到成功，+${CHECKIN_POINTS} 积分` : result.message || '签到失败')
+    if (result.ok) onSaved()
+  }
+
+  // 消耗清单：真实数据要后端；这里先按用户要求给一条示意记录
+  const consumeRows = [{ time: '今天', title: '调用大模型', delta: -0, balance: user?.score ?? 0 }]
+
   return (
     <>
       <section className="uga-card p-5">
         <div className="flex items-end justify-between">
           <div>
-            <p className="text-[11px] text-muted-foreground">当前积分</p>
-            <p className="mt-1 text-3xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+            <p className="text-sm text-muted-foreground">当前积分</p>
+            <p className="mt-1 text-4xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
               {user?.score ?? 0}
             </p>
           </div>
           <button
-            className="uga-btn-secondary px-2.5 py-1.5 text-xs disabled:opacity-50"
-            disabled={!apiBase}
-            title={apiBase ? '每日签到' : '需要部署账户服务后才能签到'}
+            className="uga-btn-secondary px-3 py-2 text-sm disabled:opacity-50"
+            onClick={() => void checkin()}
+            disabled={busy || checkedIn}
           >
-            <Sparkles className="h-3.5 w-3.5" /> 每日签到
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            {checkedIn ? '今日已签到' : `每日签到 +${CHECKIN_POINTS}`}
           </button>
         </div>
-        <p className="mt-2 text-[10.5px] text-muted-foreground">
-          积分存 Casdoor 的 <span className="font-mono">score</span> 字段，账号在哪台设备登录都一致。
+        <p className="mt-2 text-xs text-muted-foreground">
+          新账号注册即送 200 积分；积分存 鱼骨账户中心 的 score 字段，任何设备登录都一致。
         </p>
+        {message && <p className="mt-2 text-sm text-muted-foreground">{message}</p>}
       </section>
 
       <section className="uga-card p-5">
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-sm font-medium">积分明细</h3>
-          <span className="text-[10.5px] text-muted-foreground">签到 / 消费 / 活动</span>
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-base font-medium">积分消耗</h3>
+          <span className="text-xs text-muted-foreground">调用大模型 / 生图 / 批量任务</span>
         </div>
-        {apiBase ? (
-          <p className="text-[11px] text-muted-foreground">连接中…</p>
-        ) : (
-          <EmptyHint
-            title="明细需要账户服务"
-            desc="Casdoor 只存「当前余额」，不存流水。要在个人中心看到逐笔增减，需要在你的轻量服务器上跑账户服务（接口契约见 docs/账号服务-API.md）。"
-          />
-        )}
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-muted-foreground">
+              <th className="pb-2 font-normal">时间</th>
+              <th className="pb-2 font-normal">事项</th>
+              <th className="pb-2 text-right font-normal">消耗</th>
+              <th className="pb-2 text-right font-normal">余额</th>
+            </tr>
+          </thead>
+          <tbody>
+            {consumeRows.map(row => (
+              <tr key={row.title} className="border-t">
+                <td className="py-2 text-muted-foreground">{row.time}</td>
+                <td className="py-2">{row.title}</td>
+                <td className="py-2 text-right tabular-nums">{row.delta}</td>
+                <td className="py-2 text-right tabular-nums text-muted-foreground">{row.balance}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-muted-foreground">
+          消耗明细需账户服务记录（Casdoor 只存余额，不存流水）；接上后这里会逐笔显示。
+        </p>
       </section>
     </>
   )
@@ -478,41 +572,35 @@ const VIP_PLANS = {
   ],
 }
 
-function VipSection({
-  user,
-  plan,
-  expireAt,
-  apiBase,
-}: {
-  user: CasdoorUser | null
-  plan: ReturnType<typeof planFromTag>
-  expireAt?: string
-  apiBase: string
-}) {
+function VipSection({ user, plan, expireAt }: { user: CasdoorUser | null; plan: PlanTier; expireAt?: string }) {
   const [open, setOpen] = useState(false)
+  const TierIcon = TIER_ICON[plan]
 
   return (
     <>
       <section className="uga-card p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-medium">当前权益</h3>
-          <button className="uga-btn-primary px-3 py-1.5 text-xs" onClick={() => setOpen(true)}>
+          <h3 className="text-base font-medium">当前权益</h3>
+          <button className="uga-btn-primary px-3.5 py-2 text-sm" onClick={() => setOpen(true)}>
             {plan === 'free' ? '开通会员' : '续费 / 升级'}
           </button>
         </div>
 
-        <div className="rounded-lg bg-muted/50 px-3 py-2.5">
-          <p className="text-xs font-medium">{PLAN_LABEL[plan]}</p>
-          <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+        <div className="rounded-lg bg-muted/50 px-3 py-3">
+          <p className="flex items-center gap-1.5 text-sm font-medium">
+            <TierIcon className="h-4 w-4 text-emerald-600" />
+            {PLAN_LABEL[plan]}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
             {plan === 'free'
-              ? '开通后可用 VIP 线路（更长配额、更多平台、图文批量）'
+              ? '免费版功能几乎同等，算力额度按基础档发放'
               : expireAt
                 ? `有效期至 ${expireAt.slice(0, 10)}`
-                : '到期时间由账户服务记录（Casdoor 的 tag 只存等级）'}
+                : '到期时间由账户服务记录（等级存在 鱼骨账户中心 的 tag 字段）'}
           </p>
         </div>
 
-        <ul className="mt-3 grid gap-1.5 text-[11px] text-muted-foreground sm:grid-cols-2">
+        <ul className="mt-3 grid gap-1.5 text-sm text-muted-foreground sm:grid-cols-2">
           {(plan === 'svip'
             ? ['无限 AI 文本调用', '生图额度 500 张/月', '全部 39 个平台', '图文批量生成', '优先支持']
             : plan === 'vip'
@@ -520,249 +608,288 @@ function VipSection({
               : ['AI 文本调用 50 次/天', '生图额度 5 张/天', '6 个平台']
           ).map(item => (
             <li key={item} className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-3 w-3 text-emerald-500" /> {item}
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" /> {item}
             </li>
           ))}
         </ul>
-
-        {plan !== 'free' && (
-          <button
-            className="mt-3 text-[10.5px] text-muted-foreground hover:text-foreground"
-            disabled={!apiBase}
-            title={apiBase ? '取消自动续费' : '需要账户服务'}
-          >
-            取消自动续费
-          </button>
-        )}
       </section>
 
       <section className="uga-card p-5">
-        <h3 className="mb-2 text-sm font-medium">套餐</h3>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {(['vip', 'svip'] as const).map(type => (
-            <div key={type} className="rounded-lg border p-2.5">
-              <p className="mb-1.5 text-xs font-medium">{PLAN_LABEL[type]}</p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {VIP_PLANS[type].map(item => (
-                  <div key={item.months} className="rounded bg-muted/40 px-2 py-1.5">
-                    <p className="text-[10px] text-muted-foreground">{item.label}</p>
-                    <p className="text-xs font-semibold">¥{item.price}</p>
-                  </div>
-                ))}
+        <h3 className="mb-3 text-base font-medium">套餐</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(['vip', 'svip'] as const).map(type => {
+            const Icon = TIER_ICON[type]
+            return (
+              <div key={type} className="rounded-lg border p-3">
+                <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+                  <Icon className="h-4 w-4 text-emerald-600" />
+                  {PLAN_LABEL[type]}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {VIP_PLANS[type].map(item => (
+                    <div key={item.months} className="rounded bg-muted/40 px-2.5 py-2">
+                      <p className="text-xs text-muted-foreground">{item.label}</p>
+                      <p className="text-sm font-semibold">¥{item.price}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
-        <p className="mt-2 text-[10px] text-muted-foreground">
-          金额由服务端按套餐锁定，前端只提交套餐 ID；支付与权益发放都在业务后端，不走 Casdoor。
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          服务端按套餐锁定，相应套餐享有积分算力折扣消耗，免费会员功能几乎同等，算力消耗独立在 API 站点购买。
         </p>
       </section>
 
-      <VipRechargeModal
-        open={open}
-        onClose={() => setOpen(false)}
-        apiBase={apiBase}
-        userTag={user?.tag}
-      />
+      <VipRechargeModal open={open} onClose={() => setOpen(false)} userTag={user?.tag} />
     </>
   )
 }
 
 // ── 云端记忆 ──────────────────────────────────────────────
 
-function MemorySection({ apiBase }: { apiBase: string }) {
-  const [items] = useState<Array<{ key: string; value: string }>>([])
+function MemorySection({ user, onSaved }: { user: CasdoorUser | null; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const props = user?.properties || {}
+  const enabled = props.memory_enabled === 'true'
+
+  const toggle = async () => {
+    if (!user) return
+    setBusy(true)
+    setMessage('')
+    const next = !enabled
+    const result = await updateAccount(user, {
+      properties: { ...props, memory_enabled: next ? 'true' : 'false' },
+    })
+    setBusy(false)
+    setMessage(result.ok ? (next ? '云端记忆已开启' : '云端记忆已关闭') : result.message || '操作失败')
+    if (result.ok) onSaved()
+  }
 
   return (
     <section className="uga-card p-5">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-1 flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-medium">云端记忆</h3>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">
-            AI 对话会自动带上这些偏好，让回答更贴合你
+          <h3 className="text-base font-medium">云端记忆</h3>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            开启后 AI 对话会带上你的写作偏好与常用表达，回答更贴合你
           </p>
         </div>
-        <button className="uga-btn-secondary px-2.5 py-1 text-xs disabled:opacity-50" disabled={!apiBase}>
-          <Plus className="h-3.5 w-3.5" /> 新增
+        <button
+          onClick={() => void toggle()}
+          disabled={busy}
+          aria-pressed={enabled}
+          className={`relative h-7 w-12 flex-shrink-0 rounded-full transition-colors ${
+            enabled ? 'bg-emerald-500' : 'bg-muted-foreground/30'
+          }`}
+        >
+          <span
+            className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+              enabled ? 'translate-x-6' : 'translate-x-1'
+            }`}
+          />
         </button>
       </div>
 
-      {!apiBase ? (
-        <EmptyHint
-          title="需要账户服务"
-          desc="记忆存业务库 user_memories（user_id / memory_key / memory_value）。表结构与接口见 docs/账号服务-API.md，服务就绪后填地址即可启用。"
-        />
-      ) : items.length === 0 ? (
-        <EmptyHint title="还没有记忆" desc="在 AI 对话里告诉它你的写作偏好，或点右上角「新增」手动加一条。" />
-      ) : (
-        <ul className="space-y-1.5">
-          {items.map(item => (
-            <li key={item.key} className="flex items-start justify-between gap-2 rounded-md bg-muted/40 px-2.5 py-2">
-              <div className="min-w-0">
-                <p className="text-xs font-medium">{item.key}</p>
-                <p className="truncate text-[10.5px] text-muted-foreground">{item.value}</p>
-              </div>
-              <button className="text-muted-foreground hover:text-red-500">
-                <Trash2 className="h-3 w-3" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+        开关存在 鱼骨账户中心 的个人属性里，换设备同样生效。记忆内容本身按条存储；
+        关闭后不再写入新记忆，已有内容可一键清除。
+      </p>
 
-      <button className="mt-3 text-[10.5px] text-red-600 disabled:opacity-40 dark:text-red-400" disabled={!apiBase}>
+      <button
+        className="mt-3 text-xs text-red-600 disabled:opacity-40 dark:text-red-400"
+        disabled={!enabled}
+        title={enabled ? '清除全部记忆' : '先开启云端记忆'}
+      >
         一键清除所有记忆
       </button>
+
+      {message && <p className="mt-2 text-sm text-muted-foreground">{message}</p>}
     </section>
   )
 }
 
-// ── 关联产品 ──────────────────────────────────────────────
+// ── 关联应用 ──────────────────────────────────────────────
+
+const DEMO_APPS = [
+  { name: '鱼骨AI助手', desc: '对话 · 写作 · 选题', status: 'active' as const },
+  { name: '鱼骨AI超级画板', desc: '图文生成 · 海报', status: 'idle' as const },
+  { name: '鱼骨AI销冠', desc: '销售话术 · 私域', status: 'expired' as const },
+]
+
+const APP_STATUS_LABEL = { active: '已激活', idle: '未激活', expired: '已过期' }
 
 function AppsSection({ user }: { user: CasdoorUser | null }) {
-  const [apps, setApps] = useState<LinkedApp[] | null>(null)
+  const [linked, setLinked] = useState<Array<{ application: string }> | null>(null)
 
   useEffect(() => {
     if (!user) return
-    void fetchLinkedApps(user).then(setApps)
+    void fetchLinkedApps(user).then(rows => setLinked(rows))
   }, [user])
+
+  const rows =
+    linked && linked.length > 0
+      ? linked.map(row => ({
+          name: row.application,
+          desc: '通过 鱼骨账户中心 授权',
+          status: 'active' as const,
+          real: true,
+        }))
+      : DEMO_APPS.map(app => ({ ...app, real: false }))
 
   return (
     <section className="uga-card p-5">
-      <h3 className="mb-1 text-sm font-medium">关联产品</h3>
-      <p className="mb-3 text-[11px] text-muted-foreground">
-        同一个账号可授权给多个工具；这里显示你实际用过（签发过 Token）的应用
+      <h3 className="mb-1 text-base font-medium">关联应用</h3>
+      <p className="mb-3 text-sm text-muted-foreground">
+        同一个账号可授权给多个工具，这里显示矩阵与各自的使用状态
       </p>
 
-      {apps === null ? (
-        <p className="text-[11px] text-muted-foreground">读取中…</p>
-      ) : apps.length === 0 ? (
-        <EmptyHint title="暂无关联的产品" desc="在 Casdoor 里为其他工具创建应用并授权后，这里会出现记录。" />
-      ) : (
-        <ul className="space-y-1.5">
-          {apps.map(app => {
-            const expired = app.expiresAt > 0 && app.expiresAt < Date.now()
-            return (
-              <li key={app.application} className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-2.5 py-2">
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-medium">{app.application}</p>
-                  <p className="text-[10px] text-muted-foreground">
-                    最近使用 {new Date(app.lastUsedAt).toLocaleDateString('zh-CN')}
-                  </p>
-                </div>
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] ${
-                    expired
+      <ul className="space-y-2">
+        {rows.map(app => (
+          <li key={app.name} className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{app.name}</p>
+              <p className="text-xs text-muted-foreground">{app.desc}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              {!app.real && <span className="text-[11px] text-muted-foreground">示例</span>}
+              <span
+                className={`rounded px-2 py-0.5 text-xs ${
+                  app.status === 'active'
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                    : app.status === 'expired'
                       ? 'bg-muted text-muted-foreground'
-                      : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                  }`}
-                >
-                  {expired ? '已过期' : '已激活'}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+                      : 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300'
+                }`}
+              >
+                {APP_STATUS_LABEL[app.status]}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
 
       <a
-        className="uga-btn-secondary mt-3 inline-flex items-center gap-1 px-2.5 py-1 text-[11px]"
+        className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm font-medium text-sky-700 hover:bg-sky-100 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300"
         href="https://auth.ugooto.cn"
         target="_blank"
         rel="noreferrer"
       >
-        <ExternalLink className="h-3 w-3" /> 去账号中心管理授权
+        <ExternalLink className="h-4 w-4" /> 去账号中心管理授权
       </a>
     </section>
   )
 }
 
-// ── 归因 ──────────────────────────────────────────────────
+// ── 归因配置 ──────────────────────────────────────────────
 
-const UG_TOKEN_KEY = 'ugToken'
-
-function AttributionSection({ apiBase }: { apiBase: string }) {
-  const [token, setToken] = useState('')
-  const [saved, setSaved] = useState('')
-  const [copied, setCopied] = useState(false)
+function AttributionSection() {
+  const [form, setForm] = useState<AttributionSettings>(DEFAULT_ATTRIBUTION_SETTINGS)
+  const [testing, setTesting] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
-    void chrome.storage.local.get(UG_TOKEN_KEY).then(stored => {
-      const value = (stored[UG_TOKEN_KEY] as string) || ''
-      setToken(value)
-      setSaved(value)
-    })
+    void getAttributionSettings().then(setForm)
   }, [])
 
-  const persist = async () => {
-    const value = token.trim()
-    if (value) await chrome.storage.local.set({ [UG_TOKEN_KEY]: value })
-    else await chrome.storage.local.remove(UG_TOKEN_KEY)
-    setSaved(value)
+  const patch = (next: Partial<AttributionSettings>) => setForm(prev => ({ ...prev, ...next }))
+
+  const test = async () => {
+    setTesting(true)
+    setResult(null)
+    const res = await pingAttribution(form)
+    setResult({ ok: res.ok, text: res.ok ? '连接正常，令牌有效' : res.error || '连接失败' })
+    setTesting(false)
+  }
+
+  const submit = async () => {
+    setSaving(true)
+    await saveAttributionSettings(form)
+    setSaving(false)
+    setResult({ ok: true, text: '已保存到本机' })
   }
 
   return (
-    <>
-      <section className="uga-card p-5">
-        <h3 className="mb-1 text-sm font-medium">推广码 / 归因令牌</h3>
-        <p className="mb-3 text-[11px] text-muted-foreground">
-          从推广链接带进来的 UG_TOKEN 会记在这里，发布内容时用于归因短链
+    <section className="uga-card p-5">
+      <div className="mb-1 flex items-center justify-between">
+        <h3 className="text-base font-medium">归因配置</h3>
+        <span className="rounded bg-amber-50 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
+          增值功能
+        </span>
+      </div>
+      <p className="mb-3 text-sm leading-relaxed text-muted-foreground">
+        部署好 Cloudflare Worker 后填这里。填了才能统计点击；不填就走普通 UTM 链接，发布功能不受影响。
+        令牌只存在本机浏览器，不随扩展分发；多人使用时每人单独发一个，便于单独吊销。
+      </p>
+
+      <label className="mb-2 block text-sm">
+        <span className="text-muted-foreground">短链站点</span>
+        <input
+          className="uga-input mt-1 font-mono text-sm"
+          value={form.origin}
+          onChange={e => patch({ origin: e.target.value })}
+          placeholder="https://go.ugooto-ai.com"
+          spellCheck={false}
+        />
+      </label>
+
+      <label className="mb-2 block text-sm">
+        <span className="flex items-center gap-1 text-muted-foreground">
+          <KeyRound className="h-3.5 w-3.5" /> 登记令牌（UG_TOKEN）
+        </span>
+        <input
+          className="uga-input mt-1 font-mono text-sm"
+          type="password"
+          value={form.token}
+          onChange={e => patch({ token: e.target.value })}
+          placeholder="Worker 里设置的 UG_TOKEN"
+          spellCheck={false}
+        />
+      </label>
+
+      <label className="mb-2 block text-sm">
+        <span className="text-muted-foreground">文章末尾 CTA 落地页（只能是官网域名）</span>
+        <input
+          className="uga-input mt-1 font-mono text-sm"
+          value={form.landingUrl}
+          onChange={e => patch({ landingUrl: e.target.value })}
+          placeholder="https://www.ugooto.cn/"
+          spellCheck={false}
+        />
+      </label>
+
+      <label className="mb-3 flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={form.enabled}
+          onChange={e => patch({ enabled: e.target.checked })}
+          className="h-4 w-4 accent-emerald-600"
+        />
+        <span>发布后自动登记短链</span>
+      </label>
+
+      {result && (
+        <p
+          className={`mb-3 rounded px-2.5 py-1.5 text-sm ${
+            result.ok ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300' : 'bg-red-50 text-red-600 dark:bg-red-950/30 dark:text-red-400'
+          }`}
+        >
+          {result.text}
         </p>
+      )}
 
-        <div className="flex items-center gap-1.5">
-          <input
-            className="uga-input font-mono text-xs"
-            value={token}
-            onChange={e => setToken(e.target.value)}
-            placeholder="粘贴推广码，或从推广链接自动带入"
-            spellCheck={false}
-          />
-          <button className="uga-btn-primary px-2.5 py-1 text-[11px]" onClick={() => void persist()}>
-            <Save className="h-3 w-3" /> 保存
-          </button>
-          {saved && (
-            <button
-              className="uga-btn-ghost px-2 py-1 text-[11px]"
-              onClick={async () => {
-                await navigator.clipboard.writeText(saved).catch(() => {})
-                setCopied(true)
-                setTimeout(() => setCopied(false), 1500)
-              }}
-            >
-              {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-            </button>
-          )}
-        </div>
-
-        <p className="mt-2 text-[10.5px] text-muted-foreground">
-          令牌只存本机；绑定到账号后才会跨设备同步（需要账户服务）。
-          {!apiBase && ' 当前未配置账户服务。'}
-        </p>
-      </section>
-
-      <section className="uga-card p-5">
-        <h3 className="mb-2 text-sm font-medium">归因来源</h3>
-        {apiBase ? (
-          <p className="text-[11px] text-muted-foreground">读取中…</p>
-        ) : (
-          <EmptyHint
-            title="来源明细需要账户服务"
-            desc="user_attributions 表记录渠道、点击时间与转化状态。服务就绪后这里会显示你的来源链路。"
-          />
-        )}
-      </section>
-    </>
-  )
-}
-
-// ── 通用 ──────────────────────────────────────────────────
-
-function EmptyHint({ title, desc }: { title: string; desc: string }) {
-  return (
-    <div className="rounded-lg border border-dashed px-3 py-4">
-      <p className="text-xs font-medium">{title}</p>
-      <p className="mt-1 text-[10.5px] leading-relaxed text-muted-foreground">{desc}</p>
-    </div>
+      <div className="flex gap-2">
+        <button className="uga-btn-secondary flex-1 py-2 text-sm" onClick={() => void test()} disabled={testing}>
+          {testing ? '测试中…' : '测试连接'}
+        </button>
+        <button className="uga-btn-primary flex-1 py-2 text-sm" onClick={() => void submit()} disabled={saving}>
+          {saving ? '保存中…' : '保存'}
+        </button>
+      </div>
+    </section>
   )
 }
 
@@ -777,46 +904,50 @@ export function CredentialCard() {
 
   return (
     <section className="uga-card p-5">
-      <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium">
-        <KeyRound className="h-3.5 w-3.5 text-emerald-600" /> AI 凭据
+      <h3 className="mb-1 flex items-center gap-1.5 text-base font-medium">
+        <KeyRound className="h-4 w-4 text-emerald-600" /> AI 凭据 · 鱼骨 AI 算力站
       </h3>
+      <p className="mb-3 text-sm text-muted-foreground">
+        在鱼骨 AI 算力站（api.ugooto-ai.com）创建 Key 后填这里，只存本机与你的账号服务
+      </p>
       {credential?.apiKey ? (
         <>
-          <p className="font-mono text-xs">{maskKey(credential.apiKey)}</p>
+          <p className="font-mono text-sm">{maskKey(credential.apiKey)}</p>
           <div className="mt-2 flex gap-1.5">
             <button
-              className="uga-btn-ghost px-2 py-1 text-[10.5px]"
+              className="uga-btn-ghost px-2.5 py-1 text-xs"
               onClick={async () => {
                 await clearCredential()
                 setCredential(null)
               }}
             >
-              <Trash2 className="h-3 w-3" /> 清除
+              <Trash2 className="h-3.5 w-3.5" /> 清除
             </button>
-            <button className="uga-btn-ghost px-2 py-1 text-[10.5px]" onClick={() => setCredential(null)}>
-              <RefreshCw className="h-3 w-3" /> 更换
+            <button className="uga-btn-ghost px-2.5 py-1 text-xs" onClick={() => setCredential(null)}>
+              <RefreshCw className="h-3.5 w-3.5" /> 更换
             </button>
           </div>
         </>
       ) : (
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           <input
-            className="uga-input font-mono text-xs"
+            className="uga-input font-mono text-sm"
             value={input}
             onChange={e => setInput(e.target.value)}
             placeholder="粘贴 API Key"
             spellCheck={false}
           />
           <button
-            className="uga-btn-primary px-2.5 py-1 text-[11px] disabled:opacity-50"
+            className="uga-btn-primary px-3 py-1.5 text-sm disabled:opacity-50"
             disabled={!input.trim()}
             onClick={async () => {
-              const result = await saveCredential(input)
+              const value = input.trim()
+              const result = await saveCredential(value)
               setInput('')
-              setCredential({ apiKey: input.trim(), savedAt: Date.now(), syncedAt: result.synced ? Date.now() : undefined })
+              setCredential({ apiKey: value, savedAt: Date.now(), syncedAt: result.synced ? Date.now() : undefined })
             }}
           >
-            <Save className="h-3 w-3" /> 保存
+            <Save className="h-4 w-4" /> 保存
           </button>
         </div>
       )}

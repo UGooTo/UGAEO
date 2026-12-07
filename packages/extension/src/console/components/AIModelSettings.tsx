@@ -13,7 +13,6 @@ import {
   Type,
 } from 'lucide-react'
 import { pickDefaultModel, type ModelCatalog } from '@ugaeo/core'
-import { ApiBaseUrlField } from '../../components/api-base-url-field'
 import { Switch3D } from '../../components/switch-3d'
 import { OFFICIAL_SITE_URL, openOfficialTokenPage } from '../../lib/official-site'
 import {
@@ -180,10 +179,10 @@ export function AIModelSettings({ focus }: Props) {
         </div>
       </a>
 
-      <ApiBaseUrlField
-        value={settings.baseUrl}
-        onChange={next => update({ baseUrl: next })}
-      />
+      {/* API 地址不再让用户填：固定走官方中转站，少一个能配错的地方 */}
+      <p className="rounded-md bg-muted/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+        请求地址固定为 <span className="font-mono">api.ugooto-ai.com/v1</span>，无需填写
+      </p>
 
       <div>
         <label className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground">
