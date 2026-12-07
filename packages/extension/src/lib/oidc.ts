@@ -20,6 +20,14 @@ export const OIDC_AUTHORITY = 'https://auth.ugooto.cn'
 /** Casdoor 应用的 Client ID（公开信息，不是密钥） */
 export const OIDC_CLIENT_ID = '973ad1e999833685f59a'
 const SCOPE = 'openid profile email'
+/**
+ * 业务账号所属组织
+ *
+ * Casdoor 的 built-in 组织硬编码禁止自助注册，所以业务账号统一注册在 ugaeo 组织；
+ * 登录时必须显式指定该组织，否则登录页默认按 built-in 查用户，会报「用户不存在」。
+ * 管理员账号（built-in/admin）只用于 Casdoor 后台，不在插件里登录。
+ */
+export const OIDC_ORGANIZATION = 'ugaeo'
 
 const SESSION_KEY = 'ugaeoOidcSession'
 const PKCE_KEY = 'ugaeoOidcPkce'
@@ -179,6 +187,7 @@ export async function signIn(): Promise<AccountSession> {
   authUrl.searchParams.set('nonce', nonce)
   authUrl.searchParams.set('code_challenge', challenge)
   authUrl.searchParams.set('code_challenge_method', 'S256')
+  authUrl.searchParams.set('organization', OIDC_ORGANIZATION)
 
   const callbackUrl = await launchAuth(authUrl.toString())
   const params = new URL(callbackUrl).searchParams

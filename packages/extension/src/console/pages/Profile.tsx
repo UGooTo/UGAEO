@@ -80,6 +80,8 @@ export function ProfilePage() {
   const [tab, setTab] = useState<Tab>('profile')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  /** 登录正常但完整资料读不到（多见于账号组织与应用组织不一致） */
+  const [profileDegraded, setProfileDegraded] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -92,7 +94,20 @@ export function ProfilePage() {
     }
     const account = await fetchAccount()
     if (!account) {
-      setError('读不到账号资料，可能登录已过期，请重新登录')
+      /**
+       * 有登录态但读不到完整资料：Casdoor 的 get-account 限定在应用所属组织内，
+       * 如果账号与应用的归属组织不一致（历史账号留在 built-in），这里会拿不到。
+       * 这种情况不能当"登录过期"处理 —— 用 id_token 的会话信息先渲染，
+       * 缺的字段（积分、等级、头像）标为未同步，功能不受阻。
+       */
+      setUser({
+        owner: '',
+        name: current.name || '账号',
+        displayName: current.name || '',
+        email: current.email,
+        avatar: current.picture,
+      })
+      setProfileDegraded(true)
       setLoading(false)
       return
     }
@@ -108,7 +123,7 @@ export function ProfilePage() {
 
   if (loading) {
     return (
-      <div className="mx-auto flex max-w-[1080px] items-center justify-center p-16 text-sm text-muted-foreground">
+      <div className="mx-auto flex max-w-[1080px] items-center justify-center p-16 text-[13px] text-muted-foreground">
         <Loader2 className="mr-2 h-4 w-4 animate-spin" /> 正在读取账号资料…
       </div>
     )
@@ -118,8 +133,8 @@ export function ProfilePage() {
     return (
       <div className="uga-card mx-auto max-w-[520px] p-8 text-center">
         <User className="mx-auto mb-3 h-9 w-9 text-muted-foreground" />
-        <p className="text-base font-medium">还没有登录</p>
-        <p className="mt-1 text-sm text-muted-foreground">登录后这里会显示账号、积分、会员权益与 AI 凭据</p>
+        <p className="text-[15px] font-medium">还没有登录</p>
+        <p className="mt-1 text-[13px] text-muted-foreground">登录后这里会显示账号、积分、会员权益与 AI 凭据</p>
       </div>
     )
   }
@@ -135,7 +150,7 @@ export function ProfilePage() {
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`w-full rounded-md px-3 py-2 text-left text-sm transition-colors ${
+              className={`w-full rounded-md px-3 py-2 text-left text-[13px] transition-colors ${
                 tab === item.id ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-muted'
               }`}
             >
@@ -144,7 +159,7 @@ export function ProfilePage() {
           ))}
           <div className="my-1 border-t" />
           <button
-            className="w-full rounded-md px-3 py-2 text-left text-sm text-red-600 hover:bg-muted dark:text-red-400"
+            className="w-full rounded-md px-3 py-2 text-left text-[13px] text-red-600 hover:bg-muted dark:text-red-400"
             onClick={async () => {
               await signOut()
               window.location.hash = '/'
@@ -156,11 +171,24 @@ export function ProfilePage() {
       </aside>
 
       <div className="space-y-4">
+        {profileDegraded && (
+          <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[13px] text-sky-800 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-300">
+            <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+            <span className="flex-1">
+              已登录。完整资料（积分、会员等级、头像）暂未同步，可
+              <a className="mx-1 underline" href="https://auth.ugooto.cn/account" target="_blank" rel="noreferrer">
+                去账号中心
+              </a>
+              查看或修改。
+            </span>
+          </div>
+        )}
+
         {error && (
-          <div className="flex items-center gap-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+          <div className="flex items-center gap-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-[13px] text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
             <AlertCircle className="h-4 w-4 flex-shrink-0" />
             <span className="flex-1">{error}</span>
-            <button className="uga-btn-secondary px-2.5 py-1 text-xs" onClick={() => void load()}>
+            <button className="uga-btn-secondary px-2.5 py-1 text-[12px]" onClick={() => void load()}>
               重试
             </button>
           </div>
@@ -212,9 +240,9 @@ function ProfileSection({
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold">{user?.displayName || '未设置昵称'}</h2>
-            <p className="mt-0.5 text-sm text-muted-foreground">{user?.email || session.email || '未提供邮箱'}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <h2 className="text-[16px] font-semibold">{user?.displayName || '未设置昵称'}</h2>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">{user?.email || session.email || '未提供邮箱'}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
               <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
                 <TierIcon className="h-3.5 w-3.5" />
                 {PLAN_LABEL[plan]}
@@ -228,9 +256,9 @@ function ProfileSection({
 
       <section className="uga-card p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-base font-medium">基本资料</h3>
+          <h3 className="text-[15px] font-medium">基本资料</h3>
           <a
-            className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+            className="inline-flex items-center gap-1 text-[13px] text-primary hover:underline"
             href="https://auth.ugooto.cn/account"
             target="_blank"
             rel="noreferrer"
@@ -238,7 +266,7 @@ function ProfileSection({
             <ExternalLink className="h-3.5 w-3.5" /> 去账号中心管理修改
           </a>
         </div>
-        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+        <dl className="grid gap-2 text-[13px] sm:grid-cols-2">
           <Row label="用户名" value={user?.name || '—'} mono />
           <Row label="显示名称" value={user?.displayName || '—'} />
           <Row label="邮箱" value={user?.email || '—'} />
@@ -246,7 +274,7 @@ function ProfileSection({
           <Row label="账号 ID" value={session.sub} mono />
           <Row label="会员等级" value={PLAN_LABEL[plan]} />
         </dl>
-        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+        <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
           资料存在 鱼骨账户中心（auth.ugooto.cn），修改后即时生效并同步到所有设备。
         </p>
       </section>
@@ -260,7 +288,7 @@ function Row({ label, value, mono }: { label: string; value: string; mono?: bool
   return (
     <div className="flex items-baseline justify-between gap-3 rounded-md bg-muted/40 px-3 py-2">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={`truncate ${mono ? 'font-mono text-xs' : ''}`} title={value}>
+      <dd className={`truncate ${mono ? 'font-mono text-[12px]' : ''}`} title={value}>
         {value}
       </dd>
     </div>
@@ -332,18 +360,18 @@ function AvatarSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
 
   return (
     <section className="uga-card p-5">
-      <h3 className="mb-3 text-base font-medium">头像</h3>
+      <h3 className="mb-3 text-[15px] font-medium">头像</h3>
 
       <div className="mb-3 flex items-center gap-3">
         {url ? (
           <img src={url} alt="" className="h-16 w-16 rounded-full border object-cover" />
         ) : (
-          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-muted text-xs text-muted-foreground">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-muted text-[12px] text-muted-foreground">
             无
           </span>
         )}
         <div className="min-w-0">
-          <label className="uga-btn-secondary cursor-pointer px-3 py-1.5 text-sm">
+          <label className="uga-btn-secondary cursor-pointer px-3 py-1.5 text-[13px]">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
             上传本地图片
             <input
@@ -357,7 +385,7 @@ function AvatarSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
               }}
             />
           </label>
-          <p className="mt-1.5 text-xs text-muted-foreground">jpg / png / webp，≤2MB，自动压缩到 256px 并保存</p>
+          <p className="mt-1.5 text-[12px] text-muted-foreground">jpg / png / webp，≤2MB，自动压缩到 256px 并保存</p>
         </div>
       </div>
 
@@ -379,7 +407,7 @@ function AvatarSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
 
       <div className="flex items-center gap-2">
         <input
-          className="uga-input text-sm"
+          className="uga-input text-[13px]"
           value={isLocal ? '（本地图片已内联保存）' : url}
           onChange={e => setUrl(e.target.value)}
           placeholder="或粘贴图片地址 https://…"
@@ -387,7 +415,7 @@ function AvatarSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
           readOnly={isLocal}
         />
         <button
-          className="uga-btn-primary px-3 py-1.5 text-sm disabled:opacity-50"
+          className="uga-btn-primary px-3 py-1.5 text-[13px] disabled:opacity-50"
           onClick={() => void save(url)}
           disabled={busy || !url.trim() || isLocal}
         >
@@ -395,7 +423,7 @@ function AvatarSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
         </button>
       </div>
 
-      {message && <p className="mt-2 text-xs text-muted-foreground">{message}</p>}
+      {message && <p className="mt-2 text-[12px] text-muted-foreground">{message}</p>}
     </section>
   )
 }
@@ -427,12 +455,12 @@ function NicknameSection({ user, onSaved }: { user: CasdoorUser | null; onSaved:
 
   return (
     <section className="uga-card p-5">
-      <h3 className="mb-1 text-base font-medium">修改昵称</h3>
-      <p className="mb-3 text-sm text-muted-foreground">2~20 个字符，会同步到 鱼骨账户中心</p>
+      <h3 className="mb-1 text-[15px] font-medium">修改昵称</h3>
+      <p className="mb-3 text-[13px] text-muted-foreground">2~20 个字符，会同步到 鱼骨账户中心</p>
 
       <div className="flex items-center gap-2">
         <input
-          className="uga-input text-base"
+          className="uga-input text-[15px]"
           value={value}
           onChange={e => setValue(e.target.value)}
           onKeyDown={e => {
@@ -441,7 +469,7 @@ function NicknameSection({ user, onSaved }: { user: CasdoorUser | null; onSaved:
           placeholder="输入新昵称"
         />
         <button
-          className="uga-btn-primary px-3 py-1.5 text-sm disabled:opacity-50"
+          className="uga-btn-primary px-3 py-1.5 text-[13px] disabled:opacity-50"
           onClick={() => void submit()}
           disabled={busy || !valid || !changed}
         >
@@ -450,11 +478,11 @@ function NicknameSection({ user, onSaved }: { user: CasdoorUser | null; onSaved:
         </button>
       </div>
 
-      <p className={`mt-1.5 text-xs ${valid ? 'text-muted-foreground' : 'text-red-500'}`}>
+      <p className={`mt-1.5 text-[12px] ${valid ? 'text-muted-foreground' : 'text-red-500'}`}>
         {length} / 20 {length > 0 && length < 2 ? '· 至少 2 个字符' : ''}
       </p>
 
-      {message && <p className="mt-2 text-sm text-muted-foreground">{message}</p>}
+      {message && <p className="mt-2 text-[13px] text-muted-foreground">{message}</p>}
     </section>
   )
 }
@@ -518,13 +546,13 @@ function PointsSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
       <section className="uga-card p-5">
         <div className="flex items-end justify-between">
           <div>
-            <p className="text-sm text-muted-foreground">当前积分</p>
-            <p className="mt-1 text-4xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+            <p className="text-[13px] text-muted-foreground">当前积分</p>
+            <p className="mt-1 text-3xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
               {user?.score ?? 0}
             </p>
           </div>
           <button
-            className="uga-btn-secondary px-3 py-2 text-sm disabled:opacity-50"
+            className="uga-btn-secondary px-3 py-2 text-[13px] disabled:opacity-50"
             onClick={() => void checkin()}
             disabled={busy || checkedIn || !apiBase}
             title={apiBase ? '' : '签到由账户服务发放积分，需先部署账户服务'}
@@ -533,21 +561,21 @@ function PointsSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
             {checkedIn ? '今日已签到' : `每日签到 +${CHECKIN_POINTS}`}
           </button>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-2 text-[12px] text-muted-foreground">
           新账号注册送 200 积分、每日签到 +{CHECKIN_POINTS}，均由账户服务发放。
           积分字段在 鱼骨账户中心 只读，客户端无法改动。
         </p>
-        {message && <p className="mt-2 text-sm text-muted-foreground">{message}</p>}
+        {message && <p className="mt-2 text-[13px] text-muted-foreground">{message}</p>}
       </section>
 
       <section className="uga-card p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-base font-medium">积分消耗</h3>
-          <span className="text-xs text-muted-foreground">调用大模型 / 生图 / 批量任务</span>
+          <h3 className="text-[15px] font-medium">积分消耗</h3>
+          <span className="text-[12px] text-muted-foreground">调用大模型 / 生图 / 批量任务</span>
         </div>
-        <table className="w-full text-sm">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="text-left text-xs text-muted-foreground">
+            <tr className="text-left text-[12px] text-muted-foreground">
               <th className="pb-2 font-normal">时间</th>
               <th className="pb-2 font-normal">事项</th>
               <th className="pb-2 text-right font-normal">消耗</th>
@@ -565,7 +593,7 @@ function PointsSection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-2 text-[12px] text-muted-foreground">
           消耗明细需账户服务记录（Casdoor 只存余额，不存流水）；接上后这里会逐笔显示。
         </p>
       </section>
@@ -598,18 +626,18 @@ function VipSection({ user, plan, expireAt }: { user: CasdoorUser | null; plan: 
     <>
       <section className="uga-card p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-base font-medium">当前权益</h3>
-          <button className="uga-btn-primary px-3.5 py-2 text-sm" onClick={() => setOpen(true)}>
+          <h3 className="text-[15px] font-medium">当前权益</h3>
+          <button className="uga-btn-primary px-3.5 py-2 text-[13px]" onClick={() => setOpen(true)}>
             {plan === 'free' ? '开通会员' : '续费 / 升级'}
           </button>
         </div>
 
         <div className="rounded-lg bg-muted/50 px-3 py-3">
-          <p className="flex items-center gap-1.5 text-sm font-medium">
+          <p className="flex items-center gap-1.5 text-[13px] font-medium">
             <TierIcon className="h-4 w-4 text-emerald-600" />
             {PLAN_LABEL[plan]}
           </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-[12px] text-muted-foreground">
             {plan === 'free'
               ? '免费版功能几乎同等，算力额度按基础档发放'
               : expireAt
@@ -618,7 +646,7 @@ function VipSection({ user, plan, expireAt }: { user: CasdoorUser | null; plan: 
           </p>
         </div>
 
-        <ul className="mt-3 grid gap-1.5 text-sm text-muted-foreground sm:grid-cols-2">
+        <ul className="mt-3 grid gap-1.5 text-[13px] text-muted-foreground sm:grid-cols-2">
           {(plan === 'svip'
             ? ['无限 AI 文本调用', '生图额度 500 张/月', '全部 39 个平台', '图文批量生成', '优先支持']
             : plan === 'vip'
@@ -633,21 +661,21 @@ function VipSection({ user, plan, expireAt }: { user: CasdoorUser | null; plan: 
       </section>
 
       <section className="uga-card p-5">
-        <h3 className="mb-3 text-base font-medium">套餐</h3>
+        <h3 className="mb-3 text-[15px] font-medium">套餐</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           {(['vip', 'svip'] as const).map(type => {
             const Icon = TIER_ICON[type]
             return (
               <div key={type} className="rounded-lg border p-3">
-                <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+                <p className="mb-2 flex items-center gap-1.5 text-[13px] font-medium">
                   <Icon className="h-4 w-4 text-emerald-600" />
                   {PLAN_LABEL[type]}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   {VIP_PLANS[type].map(item => (
                     <div key={item.months} className="rounded bg-muted/40 px-2.5 py-2">
-                      <p className="text-xs text-muted-foreground">{item.label}</p>
-                      <p className="text-sm font-semibold">¥{item.price}</p>
+                      <p className="text-[12px] text-muted-foreground">{item.label}</p>
+                      <p className="text-[13px] font-semibold">¥{item.price}</p>
                     </div>
                   ))}
                 </div>
@@ -655,7 +683,7 @@ function VipSection({ user, plan, expireAt }: { user: CasdoorUser | null; plan: 
             )
           })}
         </div>
-        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+        <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
           服务端按套餐锁定，相应套餐享有积分算力折扣消耗，免费会员功能几乎同等，算力消耗独立在 API 站点购买。
         </p>
       </section>
@@ -690,8 +718,8 @@ function MemorySection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
     <section className="uga-card p-5">
       <div className="mb-1 flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-base font-medium">云端记忆</h3>
-          <p className="mt-0.5 text-sm text-muted-foreground">
+          <h3 className="text-[15px] font-medium">云端记忆</h3>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
             开启后 AI 对话会带上你的写作偏好与常用表达，回答更贴合你
           </p>
         </div>
@@ -711,20 +739,20 @@ function MemorySection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
         </button>
       </div>
 
-      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+      <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
         开关存在 鱼骨账户中心 的个人属性里，换设备同样生效。记忆内容本身按条存储；
         关闭后不再写入新记忆，已有内容可一键清除。
       </p>
 
       <button
-        className="mt-3 text-xs text-red-600 disabled:opacity-40 dark:text-red-400"
+        className="mt-3 text-[12px] text-red-600 disabled:opacity-40 dark:text-red-400"
         disabled={!enabled}
         title={enabled ? '清除全部记忆' : '先开启云端记忆'}
       >
         一键清除所有记忆
       </button>
 
-      {message && <p className="mt-2 text-sm text-muted-foreground">{message}</p>}
+      {message && <p className="mt-2 text-[13px] text-muted-foreground">{message}</p>}
     </section>
   )
 }
@@ -759,8 +787,8 @@ function AppsSection({ user }: { user: CasdoorUser | null }) {
 
   return (
     <section className="uga-card p-5">
-      <h3 className="mb-1 text-base font-medium">关联应用</h3>
-      <p className="mb-3 text-sm text-muted-foreground">
+      <h3 className="mb-1 text-[15px] font-medium">关联应用</h3>
+      <p className="mb-3 text-[13px] text-muted-foreground">
         同一个账号可授权给多个工具，这里显示矩阵与各自的使用状态
       </p>
 
@@ -768,13 +796,13 @@ function AppsSection({ user }: { user: CasdoorUser | null }) {
         {rows.map(app => (
           <li key={app.name} className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2.5">
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium">{app.name}</p>
-              <p className="text-xs text-muted-foreground">{app.desc}</p>
+              <p className="truncate text-[13px] font-medium">{app.name}</p>
+              <p className="text-[12px] text-muted-foreground">{app.desc}</p>
             </div>
             <div className="flex items-center gap-2">
               {!app.real && <span className="text-[11px] text-muted-foreground">示例</span>}
               <span
-                className={`rounded px-2 py-0.5 text-xs ${
+                className={`rounded px-2 py-0.5 text-[12px] ${
                   app.status === 'active'
                     ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
                     : app.status === 'expired'
@@ -790,7 +818,7 @@ function AppsSection({ user }: { user: CasdoorUser | null }) {
       </ul>
 
       <a
-        className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm font-medium text-sky-700 hover:bg-sky-100 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300"
+        className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-[13px] font-medium text-sky-700 hover:bg-sky-100 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300"
         href="https://auth.ugooto.cn"
         target="_blank"
         rel="noreferrer"
@@ -833,20 +861,20 @@ function AttributionSection() {
   return (
     <section className="uga-card p-5">
       <div className="mb-1 flex items-center justify-between">
-        <h3 className="text-base font-medium">归因配置</h3>
-        <span className="rounded bg-amber-50 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
+        <h3 className="text-[15px] font-medium">归因配置</h3>
+        <span className="rounded bg-amber-50 px-2 py-0.5 text-[12px] text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
           增值功能
         </span>
       </div>
-      <p className="mb-3 text-sm leading-relaxed text-muted-foreground">
+      <p className="mb-3 text-[13px] leading-relaxed text-muted-foreground">
         部署好 Cloudflare Worker 后填这里。填了才能统计点击；不填就走普通 UTM 链接，发布功能不受影响。
         令牌只存在本机浏览器，不随扩展分发；多人使用时每人单独发一个，便于单独吊销。
       </p>
 
-      <label className="mb-2 block text-sm">
+      <label className="mb-2 block text-[13px]">
         <span className="text-muted-foreground">短链站点</span>
         <input
-          className="uga-input mt-1 font-mono text-sm"
+          className="uga-input mt-1 font-mono text-[13px]"
           value={form.origin}
           onChange={e => patch({ origin: e.target.value })}
           placeholder="https://go.ugooto-ai.com"
@@ -854,12 +882,12 @@ function AttributionSection() {
         />
       </label>
 
-      <label className="mb-2 block text-sm">
+      <label className="mb-2 block text-[13px]">
         <span className="flex items-center gap-1 text-muted-foreground">
           <KeyRound className="h-3.5 w-3.5" /> 登记令牌（UG_TOKEN）
         </span>
         <input
-          className="uga-input mt-1 font-mono text-sm"
+          className="uga-input mt-1 font-mono text-[13px]"
           type="password"
           value={form.token}
           onChange={e => patch({ token: e.target.value })}
@@ -868,10 +896,10 @@ function AttributionSection() {
         />
       </label>
 
-      <label className="mb-2 block text-sm">
+      <label className="mb-2 block text-[13px]">
         <span className="text-muted-foreground">文章末尾 CTA 落地页（只能是官网域名）</span>
         <input
-          className="uga-input mt-1 font-mono text-sm"
+          className="uga-input mt-1 font-mono text-[13px]"
           value={form.landingUrl}
           onChange={e => patch({ landingUrl: e.target.value })}
           placeholder="https://www.ugooto.cn/"
@@ -879,7 +907,7 @@ function AttributionSection() {
         />
       </label>
 
-      <label className="mb-3 flex items-center gap-2 text-sm">
+      <label className="mb-3 flex items-center gap-2 text-[13px]">
         <input
           type="checkbox"
           checked={form.enabled}
@@ -891,7 +919,7 @@ function AttributionSection() {
 
       {result && (
         <p
-          className={`mb-3 rounded px-2.5 py-1.5 text-sm ${
+          className={`mb-3 rounded px-2.5 py-1.5 text-[13px] ${
             result.ok ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300' : 'bg-red-50 text-red-600 dark:bg-red-950/30 dark:text-red-400'
           }`}
         >
@@ -900,10 +928,10 @@ function AttributionSection() {
       )}
 
       <div className="flex gap-2">
-        <button className="uga-btn-secondary flex-1 py-2 text-sm" onClick={() => void test()} disabled={testing}>
+        <button className="uga-btn-secondary flex-1 py-2 text-[13px]" onClick={() => void test()} disabled={testing}>
           {testing ? '测试中…' : '测试连接'}
         </button>
-        <button className="uga-btn-primary flex-1 py-2 text-sm" onClick={() => void submit()} disabled={saving}>
+        <button className="uga-btn-primary flex-1 py-2 text-[13px]" onClick={() => void submit()} disabled={saving}>
           {saving ? '保存中…' : '保存'}
         </button>
       </div>
@@ -922,18 +950,18 @@ export function CredentialCard() {
 
   return (
     <section className="uga-card p-5">
-      <h3 className="mb-1 flex items-center gap-1.5 text-base font-medium">
+      <h3 className="mb-1 flex items-center gap-1.5 text-[15px] font-medium">
         <KeyRound className="h-4 w-4 text-emerald-600" /> AI 凭据 · 鱼骨 AI 算力站
       </h3>
-      <p className="mb-3 text-sm text-muted-foreground">
+      <p className="mb-3 text-[13px] text-muted-foreground">
         在鱼骨 AI 算力站（api.ugooto-ai.com）创建 Key 后填这里，只存本机与你的账号服务
       </p>
       {credential?.apiKey ? (
         <>
-          <p className="font-mono text-sm">{maskKey(credential.apiKey)}</p>
+          <p className="font-mono text-[13px]">{maskKey(credential.apiKey)}</p>
           <div className="mt-2 flex gap-1.5">
             <button
-              className="uga-btn-ghost px-2.5 py-1 text-xs"
+              className="uga-btn-ghost px-2.5 py-1 text-[12px]"
               onClick={async () => {
                 await clearCredential()
                 setCredential(null)
@@ -941,7 +969,7 @@ export function CredentialCard() {
             >
               <Trash2 className="h-3.5 w-3.5" /> 清除
             </button>
-            <button className="uga-btn-ghost px-2.5 py-1 text-xs" onClick={() => setCredential(null)}>
+            <button className="uga-btn-ghost px-2.5 py-1 text-[12px]" onClick={() => setCredential(null)}>
               <RefreshCw className="h-3.5 w-3.5" /> 更换
             </button>
           </div>
@@ -949,14 +977,14 @@ export function CredentialCard() {
       ) : (
         <div className="flex items-center gap-2">
           <input
-            className="uga-input font-mono text-sm"
+            className="uga-input font-mono text-[13px]"
             value={input}
             onChange={e => setInput(e.target.value)}
             placeholder="粘贴 API Key"
             spellCheck={false}
           />
           <button
-            className="uga-btn-primary px-3 py-1.5 text-sm disabled:opacity-50"
+            className="uga-btn-primary px-3 py-1.5 text-[13px] disabled:opacity-50"
             disabled={!input.trim()}
             onClick={async () => {
               const value = input.trim()
