@@ -125,3 +125,79 @@ const stored = Buffer.concat([iv, cipher.getAuthTag(), enc]) // 存这个 bytea
 - [ ] 主密钥在环境变量或 KMS，不在代码/镜像/仓库
 - [ ] HTTPS 强制，HSTS 开启
 - [ ] 备份文件加密
+
+---
+
+## 六、个人中心用到的接口（补充）
+
+插件端已实现（`lib/casdoor.ts` / `console/pages/Profile.tsx`），业务数据部分等后端就绪。
+
+### 6.1 积分
+
+| 接口 | 说明 |
+|---|---|
+| `POST /api/v1/me/checkin` | 每日签到，返回 `{ gained, score }`；当天重复调用返回 `{ gained: 0 }` |
+| `GET /api/v1/me/points?limit=50` | 积分流水，`data: [{ delta, reason, createdAt }]` |
+
+> 余额本身存 Casdoor 的 `score` 字段（跨设备一致），流水存业务库 `point_logs`。
+> 发积分时用 `POST https://auth.ugooto.cn/api/update-user` 由**服务端**写 score，
+> 不要给客户端直接改分的权限（改分等于改钱）。
+
+```sql
+CREATE TABLE point_logs (
+  id bigserial PRIMARY KEY,
+  user_sub text NOT NULL,
+  delta integer NOT NULL,
+  reason text NOT NULL,          -- checkin / recharge / task / consume
+  ref text,                      -- 关联订单号等
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ON point_logs (user_sub, created_at DESC);
+```
+
+### 6.2 云端记忆
+
+```sql
+CREATE TABLE user_memories (
+  user_sub text NOT NULL,
+  memory_key text NOT NULL,
+  memory_value text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_sub, memory_key)
+);
+```
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/v1/me/memories` | 列表 |
+| `PUT /api/v1/me/memories/:key` | 新增/覆盖，body `{ value }` |
+| `DELETE /api/v1/me/memories/:key` | 删除单条 |
+| `DELETE /api/v1/me/memories` | 一键清空（需二次确认文案） |
+
+AI 对话时由后端把记忆拼进 system prompt，**不要**下发给客户端再传回来。
+
+### 6.3 归因
+
+```sql
+CREATE TABLE user_attributions (
+  user_sub text PRIMARY KEY,
+  ug_token text NOT NULL,
+  channel text,
+  clicked_at timestamptz,
+  converted_at timestamptz,
+  bound_at timestamptz NOT NULL DEFAULT now()
+);
+```
+
+| 接口 | 说明 |
+|---|---|
+| `POST /api/v1/me/attribution` | 绑定推广码，body `{ ugToken }` |
+| `GET /api/v1/me/attribution` | 来源与转化状态 |
+
+> 防篡改：`ug_token` 由 Worker 签发时带 HMAC（`HMAC-SHA256(token, UG_SECRET)`），
+> 后端校验签名后再绑定；只做长度/格式校验的话，用户随手编一个也能绑上，归因数据就废了。
+
+### 6.4 充值
+
+见 `docs/充值模块-方案.md`（接口、幂等、验签、金额锁定）。

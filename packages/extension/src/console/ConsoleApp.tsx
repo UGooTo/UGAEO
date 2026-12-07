@@ -10,6 +10,7 @@ import { HistoryPage } from './pages/History'
 import { InsightsPage } from './pages/Insights'
 import { FailuresPage } from './pages/Failures'
 import { DiagnosticsPage } from './pages/Diagnostics'
+import { ProfilePage } from './pages/Profile'
 import { bindConsoleProgressListener, bindHandoffListener, useConsoleStore } from './lib/store'
 
 export default function ConsoleApp() {
@@ -43,6 +44,7 @@ export default function ConsoleApp() {
           <Route path="/insights" element={<InsightsPage />} />
           <Route path="/failures" element={<FailuresPage />} />
           <Route path="/diagnostics" element={<DiagnosticsPage />} />
+          <Route path="/me" element={<ProfilePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Layout>

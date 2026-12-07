@@ -151,10 +151,19 @@ export function UserMenu() {
             className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-xs hover:bg-muted"
             onClick={() => {
               setMenuOpen(false)
+              window.location.hash = '/me'
+            }}
+          >
+            <User className="h-3.5 w-3.5" /> 个人中心
+          </button>
+          <button
+            className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-xs hover:bg-muted"
+            onClick={() => {
+              setMenuOpen(false)
               setDialogOpen(true)
             }}
           >
-            <KeyRound className="h-3.5 w-3.5" /> 账户与 AI 凭据
+            <KeyRound className="h-3.5 w-3.5" /> AI 凭据
           </button>
           <button
             className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-xs text-red-600 hover:bg-muted dark:text-red-400"

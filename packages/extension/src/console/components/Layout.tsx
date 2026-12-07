@@ -40,7 +40,11 @@ const NAV = [
 
 function TopBar() {
   const location = useLocation()
-  const current = NAV.find(item => item.to === location.pathname) || NAV[0]
+  // /me 不在侧边导航里（从右上角头像进入），标题单独给，别退回「概览」
+  const current =
+    location.pathname === '/me'
+      ? { to: '/me', label: '个人中心', desc: '账号、积分、会员权益与 AI 凭据' }
+      : NAV.find(item => item.to === location.pathname) || NAV[0]
   const { loadingPlatforms, checkingAll, refreshPlatforms } = useConsoleStore()
   const busy = loadingPlatforms || checkingAll
 
