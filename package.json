@@ -14,6 +14,7 @@
     "build:mcp": "pnpm --filter @ugaeo/mcp-server build",
     "build:cli": "pnpm --filter @ugaeo/cli build",
     "bundle": "pnpm build:extension && node scripts/pack-extension.mjs",
+    "bundle:store": "pnpm build:extension && node scripts/pack-extension.mjs packages/extension/dist ugaeo-store.zip --store",
     "mcp": "pnpm --filter @ugaeo/mcp-server start",
     "test": "pnpm --filter @ugaeo/core test && pnpm --filter @ugaeo/extension test",
     "lint": "eslint packages --ext .ts,.tsx",

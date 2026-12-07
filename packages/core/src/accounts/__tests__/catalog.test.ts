@@ -13,10 +13,10 @@ import { buildSlotCode, defaultDailyQuota, parseSlotCode, sortSlots, type Accoun
 import { resolveAccountCategory, resolveCapabilityTier } from '../view'
 
 describe('平台目录口径', () => {
-  it('47 个平台主体：35 已适配 + 12 仅登记', () => {
-    expect(CATALOG_PLATFORM_COUNT).toBe(47)
+  it('51 个平台主体：39 已适配 + 12 仅登记（补齐阿里云/少数派/抖音图文/搜狐焦点）', () => {
+    expect(CATALOG_PLATFORM_COUNT).toBe(51)
     const adapted = Object.values(PLATFORM_CATALOG).filter(p => p.adapted)
-    expect(adapted).toHaveLength(35)
+    expect(adapted).toHaveLength(39)
     expect(listRegistryPlatforms()).toHaveLength(12)
   })
 

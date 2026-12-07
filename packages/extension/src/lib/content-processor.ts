@@ -1010,9 +1010,54 @@ function escapeHtml(text: string): string {
  * 注意：此函数是全局预处理，不使用平台特定配置。
  * 如需使用平台配置（如知乎的 removeEmptyLines），应使用 preprocessForPlatform。
  */
+
+/**
+ * 把网页里的数学公式还原成 Markdown 的 $…$ / $$…$$
+ *
+ * 为什么必须在删除 script 之前跑：
+ * MathJax 2 的公式就是 <script type="math/tex">，后面那步 removeElements(['script'])
+ * 会把它整个删掉，公式直接消失。现代站点多用 KaTeX / MathJax 3，
+ * 渲染结果是几百个嵌套 span，不还原的话提取出来就是一串乱码文字。
+ *
+ * KaTeX 的 <annotation encoding="application/x-tex"> 里存着 TeX 源码，这是唯一可靠的还原入口。
+ *
+ * @returns 还原的公式数量，调用方可据此提示「保留了 N 个公式」
+ */
+export function normalizeMathFormulas(container: HTMLElement): number {
+  let count = 0
+
+  // 1) MathJax 2：<script type="math/tex"> 或 type="math/tex; mode=display"
+  container.querySelectorAll('script[type^="math/tex"]').forEach(node => {
+    const tex = (node.textContent || '').trim()
+    if (!tex) return
+    const display = /mode\s*=\s*display/.test(node.getAttribute('type') || '')
+    node.replaceWith(document.createTextNode(display ? `\n\n$$\n${tex}\n$$\n\n` : ` $${tex}$ `))
+    count += 1
+  })
+
+  // 2) KaTeX / MathJax 3：从 annotation 取 TeX，替换整个渲染容器
+  container.querySelectorAll('.katex-display, .katex, mjx-container, .MathJax').forEach(node => {
+    // 外层替换后内层已脱离文档，跳过
+    if (!node.isConnected) return
+    const annotation = node.querySelector('annotation[encoding="application/x-tex"]')
+    const tex = (annotation?.textContent || '').trim()
+    if (!tex) return
+    const display =
+      node.classList.contains('katex-display') ||
+      node.closest('.katex-display') !== null ||
+      (node.tagName.toLowerCase() === 'mjx-container' && node.getAttribute('display') === 'true')
+    node.replaceWith(document.createTextNode(display ? `\n\n$$\n${tex}\n$$\n\n` : ` $${tex}$ `))
+    count += 1
+  })
+
+  return count
+}
+
 export function preprocessContentDOM(container: HTMLElement): void {
   // 执行默认的全部预处理（不包含平台特定处理）
   removeComments(container)
+  // 公式必须在删 script 之前还原，MathJax 2 的公式本身就是 script
+  normalizeMathFormulas(container)
   removeElements(container, ['iframe', 'script', 'style', 'noscript'])
   removeElements(container, ['mpprofile', 'qqmusic', 'mpvoice', 'mpcps', 'mp-miniprogram', 'mp-common-product'])
   processSvgImages(container)

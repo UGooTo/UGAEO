@@ -113,6 +113,10 @@ export const PLATFORM_CATALOG: Record<string, PlatformCatalogEntry> = {
   xueqiu: { id: 'xueqiu', name: '雪球', contentType: 'news', geo: 'B', roles: ['personal', 'media'], adapted: true, note: '与「雪球号」同一平台，用角色区分账号位' },
   ithome: { id: 'ithome', name: 'IT之家', contentType: 'form', geo: 'B', roles: ['media'], adapted: true, note: '纯人工：官方只有 App 投稿 / 金山文档导入' },
   cnblogs: { id: 'cnblogs', name: '博客园', contentType: 'graphic', geo: 'B', roles: ['creative'], adapted: true, note: 'MetaWeblog 官方接口，稳定性最好的接口之一' },
+  aliyun: { id: 'aliyun', name: '阿里云开发者社区', contentType: 'news', geo: 'D', roles: ['enterprise'], adapted: true, note: 'Markdown 编辑器，同步进草稿；技术内容权重高，适合 GEO', siteUrl: 'https://developer.aliyun.com/article/new' },
+  sspai: { id: 'sspai', name: '少数派', contentType: 'news', geo: 'D', roles: ['media'], adapted: true, note: '科技媒体，需人工审核后才发布，草稿同步为主', siteUrl: 'https://sspai.com/write' },
+  'douyin-graphic': { id: 'douyin-graphic', name: '抖音图文', contentType: 'graphic', geo: 'A', roles: ['media'], adapted: true, note: '创作者中心图文发布；与视频形态分开登记', siteUrl: 'https://creator.douyin.com/creator-micro/content/upload' },
+  sohufocus: { id: 'sohufocus', name: '搜狐焦点', contentType: 'news', geo: 'D', roles: ['enterprise'], adapted: true, note: '房产垂直站，B 端内容，页面驱动发布', siteUrl: 'https://mp.focus.cn/' },
   dewu: { id: 'dewu', name: '得物', contentType: 'graphic', geo: 'B', roles: ['enterprise'], adapted: true, note: '创作者中心发布，审核严、有资质门槛，填不进就退回草稿', siteUrl: 'https://creator.dewu.com/' },
 
   // ── C 档：社区长尾层 ──

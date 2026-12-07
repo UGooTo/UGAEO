@@ -51,3 +51,21 @@ describe('密钥不出现在客户端代码里', () => {
     }
   })
 })
+
+
+describe('公式与代码块的提取顺序', () => {
+  const processor = read('src/lib/content-processor.ts')
+
+  it('公式还原必须发生在删除 script 之前（否则 MathJax 2 公式会被删光）', () => {
+    const callMath = processor.indexOf('normalizeMathFormulas(container)')
+    const removeScript = processor.indexOf("removeElements(container, ['iframe', 'script', 'style', 'noscript'])")
+    expect(callMath).toBeGreaterThan(0)
+    expect(removeScript).toBeGreaterThan(0)
+    expect(callMath, 'normalizeMathFormulas 必须在 removeElements(script) 之前调用').toBeLessThan(removeScript)
+  })
+
+  it('KaTeX 从 annotation 还原 TeX，而不是保留渲染后的 span 乱码', () => {
+    expect(processor).toContain('annotation[encoding="application/x-tex"]')
+    expect(processor).toContain('katex-display')
+  })
+})

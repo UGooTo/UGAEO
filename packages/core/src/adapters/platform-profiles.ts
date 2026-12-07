@@ -92,6 +92,10 @@ export const PLATFORM_PROFILES: Record<string, PlatformProfile> = {
   dayu: { kind: 'news', order: 61, note: '阿里 / UC 系，权重一般，页面驱动发布' },
   kuaichuan: { kind: 'news', order: 62, note: '360 系，收录弱，页面驱动发布' },
   dewu: { kind: 'graphic', order: 63, note: '创作者中心发布，审核严、有资质门槛，填不进就退回草稿' },
+  aliyun: { kind: 'news', order: 64, note: 'Markdown 编辑器，草稿同步，技术内容优先' },
+  sspai: { kind: 'news', order: 65, note: '科技媒体，审核后发布，草稿为主' },
+  'douyin-graphic': { kind: 'graphic', order: 66, note: '创作者中心图文，需先切「发布图文」' },
+  sohufocus: { kind: 'news', order: 67, note: '房产垂直站，B 端内容' },
 }
 
 /** 未知平台走这个默认档案，保证界面永远有标签可显示 */
