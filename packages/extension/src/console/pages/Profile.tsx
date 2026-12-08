@@ -43,7 +43,7 @@ import {
   saveCredential,
   type StoredCredential,
 } from '../../lib/credential-vault'
-import { getAccessToken, getSession, signOut, type AccountSession } from '../../lib/oidc'
+import { OIDC_ORGANIZATION, getAccessToken, getSession, signOut, type AccountSession } from '../../lib/oidc'
 import { VipRechargeModal } from '../components/VipRechargeModal'
 
 type Tab = 'profile' | 'nickname' | 'points' | 'vip' | 'memory' | 'apps' | 'attribution'
@@ -82,6 +82,8 @@ export function ProfilePage() {
   const [error, setError] = useState('')
   /** 登录正常但完整资料读不到（多见于账号组织与应用组织不一致） */
   const [profileDegraded, setProfileDegraded] = useState(false)
+  /** 当前登录的不是业务账号（超管 admin 属于 built-in，只用于后台） */
+  const [wrongAccount, setWrongAccount] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -111,6 +113,9 @@ export function ProfilePage() {
       setLoading(false)
       return
     }
+
+    // 账号层级：插件只认业务组织下的账号；超管（built-in）进来要明确提示，不能混用
+    if (account.owner && account.owner !== OIDC_ORGANIZATION) setWrongAccount(true)
 
     // 积分由账户服务发放（Score 字段已收为仅管理员可写），客户端不做任何加分动作
     setUser(account)
@@ -171,6 +176,25 @@ export function ProfilePage() {
       </aside>
 
       <div className="space-y-4">
+        {wrongAccount && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-[13px] text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+            <AlertCircle className="h-4 w-4 flex-shrink-0" />
+            <span className="flex-1">
+              当前是管理员账号（{user?.owner}），插件请使用 <span className="font-medium">{OIDC_ORGANIZATION}</span> 组织下的业务账号。
+              管理员账号只用于账号中心后台。
+            </span>
+            <button
+              className="uga-btn-secondary px-2.5 py-1 text-[12px]"
+              onClick={async () => {
+                await signOut()
+                window.location.hash = '/'
+              }}
+            >
+              切换账号
+            </button>
+          </div>
+        )}
+
         {profileDegraded && (
           <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[13px] text-sky-800 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-300">
             <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
@@ -240,7 +264,7 @@ function ProfileSection({
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="text-[16px] font-semibold">{user?.displayName || '未设置昵称'}</h2>
+            <h2 className="text-[16px] font-semibold">{user?.displayName || user?.name || '未设置昵称'}</h2>
             <p className="mt-0.5 text-[13px] text-muted-foreground">{user?.email || session.email || '未提供邮箱'}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
               <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
@@ -268,7 +292,7 @@ function ProfileSection({
         </div>
         <dl className="grid gap-2 text-[13px] sm:grid-cols-2">
           <Row label="用户名" value={user?.name || '—'} mono />
-          <Row label="显示名称" value={user?.displayName || '—'} />
+          <Row label="显示名称" value={user?.displayName || user?.name || '—'} />
           <Row label="邮箱" value={user?.email || '—'} />
           <Row label="手机" value={user?.phone ? user.phone.replace(/(\d{3})\d{4}(\d{4})/, '$1****$2') : '—'} />
           <Row label="账号 ID" value={session.sub} mono />
@@ -276,6 +300,7 @@ function ProfileSection({
         </dl>
         <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
           资料存在 鱼骨账户中心（auth.ugooto.cn），修改后即时生效并同步到所有设备。
+          {!user?.displayName && ' 你还没有设置昵称，点「修改昵称」补一个即可。'}
         </p>
       </section>
 

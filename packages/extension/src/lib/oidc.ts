@@ -23,11 +23,11 @@ const SCOPE = 'openid profile email'
 /**
  * 业务账号所属组织
  *
- * Casdoor 的 built-in 组织硬编码禁止自助注册，所以业务账号统一注册在 ugaeo 组织；
- * 登录时必须显式指定该组织，否则登录页默认按 built-in 查用户，会报「用户不存在」。
- * 管理员账号（built-in/admin）只用于 Casdoor 后台，不在插件里登录。
+ * 插件注册/登录的账套都在这个组织下（超管 admin 在 built-in，只用于 Casdoor 后台）。
+ * 登录必须显式指定组织：Casdoor 的登录页默认按 built-in 查用户，
+ * 不带参数会报「用户不存在，请在用户名处输入 <组织名>/<用户名>」。
  */
-export const OIDC_ORGANIZATION = 'ugaeo'
+export const OIDC_ORGANIZATION = 'UG·AEO'
 
 const SESSION_KEY = 'ugaeoOidcSession'
 const PKCE_KEY = 'ugaeoOidcPkce'
