@@ -78,6 +78,19 @@ export function UserMenu() {
     }
   }, [])
 
+  // 个人中心改了昵称/头像后，这里要立刻跟着变（同页面内不会重新挂载）
+  useEffect(() => {
+    if (!session) return
+    const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area !== 'local' || !changes.ugaeoProfileVersion) return
+      fetchAccount().then(next => {
+        if (next) setAccount(next)
+      })
+    }
+    chrome.storage.onChanged.addListener(listener)
+    return () => chrome.storage.onChanged.removeListener(listener)
+  }, [session])
+
   // 点空白处收起下拉
   useEffect(() => {
     if (!menuOpen) return
@@ -125,7 +138,7 @@ export function UserMenu() {
         <button
           className="flex items-center gap-2 rounded-full border bg-card py-1 pl-1 pr-2.5 text-xs shadow-sm transition-colors hover:bg-muted"
           onClick={() => setMenuOpen(open => !open)}
-          title={session.email || session.sub}
+          title={displayName || account?.email || '已登录'}
         >
           {avatarUrl ? (
             <img src={avatarUrl} alt="" className="h-6 w-6 rounded-full object-cover" />
@@ -187,6 +200,7 @@ export function UserMenu() {
       {dialogOpen && (
         <AccountDialog
           session={session}
+          account={account}
           busy={busy}
           error={error}
           onClose={() => setDialogOpen(false)}
@@ -201,6 +215,7 @@ export function UserMenu() {
 
 function AccountDialog({
   session,
+  account,
   busy,
   error,
   onClose,
@@ -209,6 +224,7 @@ function AccountDialog({
   onClearError,
 }: {
   session: AccountSession | null
+  account: CasdoorUser | null
   busy: boolean
   error: string
   onClose: () => void
@@ -353,17 +369,23 @@ function AccountDialog({
           ) : (
             <>
               <div className="flex items-center gap-3 rounded-lg bg-muted/50 px-3 py-2.5">
-                {session.picture ? (
-                  <img src={session.picture} alt="" className="h-9 w-9 rounded-full object-cover" />
+                {account?.avatar || session.picture ? (
+                  <img
+                    src={account?.avatar || session.picture}
+                    alt=""
+                    className="h-9 w-9 rounded-full object-cover"
+                  />
                 ) : (
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 text-xs font-semibold text-white">
-                    {(session.name || session.email || 'U').slice(0, 1).toUpperCase()}
+                    {(account?.displayName || session.name || session.email || 'U').slice(0, 1).toUpperCase()}
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-medium">{session.name || '已登录'}</p>
-                  {session.email && (
-                    <p className="mt-0.5 truncate text-[10.5px] text-muted-foreground">{session.email}</p>
+                  <p className="truncate text-xs font-medium">
+                    {account?.displayName || session.name || '已登录'}
+                  </p>
+                  {account?.email && (
+                    <p className="mt-0.5 truncate text-[10.5px] text-muted-foreground">{account.email}</p>
                   )}
                 </div>
                 <button className="uga-btn-ghost px-2 py-1 text-[10.5px]" onClick={onSignOut}>
@@ -404,6 +426,9 @@ function AccountDialog({
                   </>
                 ) : (
                   <>
+                    <p className="mb-1.5 text-[10.5px] text-muted-foreground">
+                      UG·AEO 算力平台 <span className="font-mono">api.ugooto-ai.com</span>
+                    </p>
                     <input
                       className="uga-input font-mono text-xs"
                       value={input}

@@ -45,6 +45,10 @@ export interface AccountSession {
   expiresAt: number
 }
 
+/** Casdoor 的固定端点：写死可省掉一次 discovery 请求（登录前的等待少一截） */
+const AUTH_ENDPOINT = `${OIDC_AUTHORITY}/login/oauth/authorize`
+const TOKEN_ENDPOINT = `${OIDC_AUTHORITY}/api/login/oauth/access_token`
+
 interface OidcEndpoints {
   authorization_endpoint: string
   token_endpoint: string
@@ -102,6 +106,16 @@ function decodeJwtPayload(token: string): Record<string, unknown> {
 }
 
 async function getEndpoints(): Promise<OidcEndpoints> {
+  // 已知端点直接用，只有它们变了才回退到 discovery
+  const known: OidcEndpoints = {
+    authorization_endpoint: AUTH_ENDPOINT,
+    token_endpoint: TOKEN_ENDPOINT,
+    fetchedAt: Date.now(),
+  }
+  return known
+}
+
+async function getEndpointsViaDiscovery(): Promise<OidcEndpoints> {
   const stored = await chrome.storage.local.get(DISCOVERY_KEY)
   const cached = stored[DISCOVERY_KEY] as OidcEndpoints | undefined
   if (cached && Date.now() - cached.fetchedAt < DISCOVERY_TTL && cached.token_endpoint) {

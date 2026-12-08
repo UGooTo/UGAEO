@@ -110,6 +110,7 @@ export function ProfilePage() {
         avatar: current.picture,
       })
       setProfileDegraded(true)
+      await chrome.storage.local.set({ ugaeoProfileVersion: Date.now() })
       setLoading(false)
       return
     }
@@ -119,6 +120,8 @@ export function ProfilePage() {
 
     // 积分由账户服务发放（Score 字段已收为仅管理员可写），客户端不做任何加分动作
     setUser(account)
+    // 通知顶栏刷新昵称/头像（同页面内 UserMenu 不会重新挂载）
+    await chrome.storage.local.set({ ugaeoProfileVersion: Date.now() })
     setLoading(false)
   }, [])
 
@@ -260,12 +263,14 @@ function ProfileSection({
             <img src={user.avatar} alt="" className="h-16 w-16 rounded-full object-cover" />
           ) : (
             <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 text-xl font-semibold text-white">
-              {(user?.displayName || session.email || 'U').slice(0, 1).toUpperCase()}
+              {(user?.displayName || user?.name || session.name || 'U').slice(0, 1).toUpperCase()}
             </span>
           )}
           <div className="min-w-0 flex-1">
             <h2 className="text-[16px] font-semibold">{user?.displayName || user?.name || '未设置昵称'}</h2>
-            <p className="mt-0.5 text-[13px] text-muted-foreground">{user?.email || session.email || '未提供邮箱'}</p>
+            {(user?.email || session.email) && (
+              <p className="mt-0.5 text-[13px] text-muted-foreground">{user?.email || session.email}</p>
+            )}
             <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
               <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
                 <TierIcon className="h-3.5 w-3.5" />
@@ -760,15 +765,12 @@ function MemorySection({ user }: { user: CasdoorUser | null }) {
           onClick={() => void toggle()}
           disabled={busy}
           aria-pressed={enabled}
-          className={`relative h-7 w-12 flex-shrink-0 rounded-full transition-colors ${
-            enabled ? 'bg-emerald-500' : 'bg-muted-foreground/30'
+          role="switch"
+          className={`flex h-6 w-11 flex-shrink-0 items-center rounded-full px-[3px] transition-colors ${
+            enabled ? 'justify-end bg-emerald-500' : 'justify-start bg-muted-foreground/25'
           }`}
         >
-          <span
-            className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-              enabled ? 'translate-x-6' : 'translate-x-1'
-            }`}
-          />
+          <span className="h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-all" />
         </button>
       </div>
 
@@ -850,7 +852,7 @@ function AppsSection({ user }: { user: CasdoorUser | null }) {
 
       <a
         className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-[13px] font-medium text-sky-700 hover:bg-sky-100 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300"
-        href="https://auth.ugooto.cn/account"
+        href="https://auth.ugooto.cn/apps"
         target="_blank"
         rel="noreferrer"
       >
