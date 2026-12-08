@@ -227,7 +227,7 @@ export function ProfilePage() {
         {tab === 'nickname' && <NicknameSection user={user} onSaved={() => void load()} />}
         {tab === 'points' && <PointsSection user={user} onSaved={() => void load()} />}
         {tab === 'vip' && <VipSection user={user} plan={plan} expireAt={expireAt} />}
-        {tab === 'memory' && <MemorySection user={user} onSaved={() => void load()} />}
+        {tab === 'memory' && <MemorySection user={user} />}
         {tab === 'apps' && <AppsSection user={user} />}
         {tab === 'attribution' && <AttributionSection />}
       </div>
@@ -720,23 +720,31 @@ function VipSection({ user, plan, expireAt }: { user: CasdoorUser | null; plan: 
 
 // ── 云端记忆 ──────────────────────────────────────────────
 
-function MemorySection({ user, onSaved }: { user: CasdoorUser | null; onSaved: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  const props = user?.properties || {}
-  const enabled = props.memory_enabled === 'true'
+const MEMORY_KEY = 'ugaeoMemoryEnabled'
 
-  const toggle = async () => {
-    if (!user) return
-    setBusy(true)
-    setMessage('')
-    const next = !enabled
-    const result = await updateAccount(user, {
-      properties: { ...props, memory_enabled: next ? 'true' : 'false' },
+function MemorySection({ user }: { user: CasdoorUser | null }) {
+  const [enabled, setEnabled] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    void chrome.storage.local.get(MEMORY_KEY).then(stored => {
+      setEnabled(stored[MEMORY_KEY] === true)
     })
+  }, [])
+
+  /**
+   * 开关存本地
+   *
+   * Casdoor 的 properties 字段是 Admin 权限（普通用户改不了），而放开它会带来风险：
+   * 同一个 properties 里将来可能放 vip_expire_at 这类服务端字段，用户能写就等于能伪造会员。
+   * 所以开关先存本机；接入账户服务后再做云端同步。
+   */
+  const toggle = async () => {
+    setBusy(true)
+    const next = !enabled
+    await chrome.storage.local.set({ [MEMORY_KEY]: next })
+    setEnabled(next)
     setBusy(false)
-    setMessage(result.ok ? (next ? '云端记忆已开启' : '云端记忆已关闭') : result.message || '操作失败')
-    if (result.ok) onSaved()
   }
 
   return (
@@ -765,19 +773,17 @@ function MemorySection({ user, onSaved }: { user: CasdoorUser | null; onSaved: (
       </div>
 
       <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
-        开关存在 鱼骨账户中心 的个人属性里，换设备同样生效。记忆内容本身按条存储；
-        关闭后不再写入新记忆，已有内容可一键清除。
+        开关保存在本机，换设备需重新打开。记忆内容按条存储；关闭后不再写入新记忆，已有内容可一键清除。
+        {!user && ' 当前未读到账号资料。'}
       </p>
 
       <button
         className="mt-3 text-[12px] text-red-600 disabled:opacity-40 dark:text-red-400"
-        disabled={!enabled}
+        disabled={!enabled || !user}
         title={enabled ? '清除全部记忆' : '先开启云端记忆'}
       >
         一键清除所有记忆
       </button>
-
-      {message && <p className="mt-2 text-[13px] text-muted-foreground">{message}</p>}
     </section>
   )
 }
@@ -844,7 +850,7 @@ function AppsSection({ user }: { user: CasdoorUser | null }) {
 
       <a
         className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-[13px] font-medium text-sky-700 hover:bg-sky-100 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300"
-        href="https://auth.ugooto.cn"
+        href="https://auth.ugooto.cn/account"
         target="_blank"
         rel="noreferrer"
       >

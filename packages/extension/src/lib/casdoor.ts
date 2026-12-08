@@ -51,8 +51,9 @@ export async function fetchAccount(): Promise<CasdoorUser | null> {
 /**
  * 更新资料
  *
- * 只传改动字段 + owner/name（Casdoor 用它定位记录），其余字段不动 ——
- * 把整个对象回传有覆盖风险：我们读到的可能是被 mask 过的字段（密码等），写回去会清空。
+ * 必须回传**完整**用户对象：Casdoor 的 update-user 会逐字段比对，
+ * 缺失的字段按「改成空」处理 —— 少传 id 会直接报 "The ID is immutable."，
+ * 昵称、头像、properties 全都改不动。踩过这个坑，所以这里用 `{ ...current, ...patch }`。
  */
 export async function updateAccount(
   current: CasdoorUser,
@@ -61,12 +62,16 @@ export async function updateAccount(
   const headers = await authHeaders()
   if (!headers) return { ok: false, message: '登录已过期，请重新登录' }
 
+  // 先取最新一份：界面上的对象可能已过期（别人在账号中心改过），
+  // 用旧对象写回会把对方的修改覆盖成空值（Casdoor 会报 Display name cannot be empty）
+  const latest = (await fetchAccount()) || current
+
   const body = {
+    ...latest,
+    ...patch,
+    // 定位用的两个键必须保留原值，防止 patch 意外带进来
     owner: current.owner,
     name: current.name,
-    displayName: patch.displayName ?? current.displayName,
-    avatar: patch.avatar ?? current.avatar,
-    ...patch,
   }
 
   try {

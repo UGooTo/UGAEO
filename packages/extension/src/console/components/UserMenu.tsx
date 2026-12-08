@@ -153,8 +153,8 @@ export function UserMenu() {
       {menuOpen && session && (
         <div className="absolute right-0 z-30 mt-1 w-52 overflow-hidden rounded-lg border bg-card p-1 shadow-lg">
           <div className="px-2 py-1.5">
-            <p className="truncate text-xs font-medium">{session.email || '未提供邮箱'}</p>
-            <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">{session.sub}</p>
+            <p className="truncate text-xs font-medium">{displayName || '已登录'}</p>
+            {account?.email && <p className="mt-0.5 truncate text-[10.5px] text-muted-foreground">{account.email}</p>}
           </div>
           <div className="my-1 border-t" />
           <button
@@ -361,17 +361,10 @@ function AccountDialog({
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-medium">{session.email || '未提供邮箱'}</p>
-                  <p className="mt-0.5 flex items-center gap-1 truncate font-mono text-[10px] text-muted-foreground">
-                    {session.sub}
-                    <button
-                      className="text-muted-foreground hover:text-foreground"
-                      onClick={() => void copy(session.sub, 'sub')}
-                      title="复制用户 ID"
-                    >
-                      {copied === 'sub' ? <Check className="h-2.5 w-2.5" /> : <Copy className="h-2.5 w-2.5" />}
-                    </button>
-                  </p>
+                  <p className="truncate text-xs font-medium">{session.name || '已登录'}</p>
+                  {session.email && (
+                    <p className="mt-0.5 truncate text-[10.5px] text-muted-foreground">{session.email}</p>
+                  )}
                 </div>
                 <button className="uga-btn-ghost px-2 py-1 text-[10.5px]" onClick={onSignOut}>
                   <LogOut className="h-3 w-3" /> 退出
