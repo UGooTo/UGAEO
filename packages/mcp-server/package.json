@@ -33,7 +33,7 @@
   "author": "UG·AEO contributors",
   "license": "GPL-3.0",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "express": "^4.21.0",
     "ws": "^8.18.0"
   },
