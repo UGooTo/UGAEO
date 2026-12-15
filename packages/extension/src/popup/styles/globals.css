@@ -37,3 +37,19 @@
     min-height: 500px;
   }
 }
+
+
+/* 设置抽屉字号整体 +1 号：用户要求所有字体加大一档，逐类改容易漏，统一在这里兜住 */
+[data-uga-settings] .text-xs,
+[data-uga-settings] [class*="text-[11px]"] {
+  font-size: 13px;
+  line-height: 1.45;
+}
+[data-uga-settings] .text-sm,
+[data-uga-settings] [class*="text-[13px]"] {
+  font-size: 15px;
+  line-height: 1.5;
+}
+[data-uga-settings] [class*="text-[10px]"] {
+  font-size: 12px;
+}

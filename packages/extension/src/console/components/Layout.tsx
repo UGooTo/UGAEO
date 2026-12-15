@@ -23,6 +23,7 @@ import { getAISettings, saveAISettings, type AISettings } from '../../lib/ai-set
 import { openOfficialTokenPage } from '../../lib/official-site'
 import { AISettingsDialog } from './AISettingsDialog'
 import { UpdateNotice } from './UpdateNotice'
+import { UserMenu } from './UserMenu'
 import { useConsoleStore } from '../lib/store'
 
 const NAV = [
@@ -39,7 +40,11 @@ const NAV = [
 
 function TopBar() {
   const location = useLocation()
-  const current = NAV.find(item => item.to === location.pathname) || NAV[0]
+  // /me 不在侧边导航里（从右上角头像进入），标题单独给，别退回「概览」
+  const current =
+    location.pathname === '/me'
+      ? { to: '/me', label: '个人中心', desc: '账号、积分、会员权益与 AI 凭据' }
+      : NAV.find(item => item.to === location.pathname) || NAV[0]
   const { loadingPlatforms, checkingAll, refreshPlatforms } = useConsoleStore()
   const busy = loadingPlatforms || checkingAll
 
@@ -68,6 +73,7 @@ function TopBar() {
           <Settings2 className="h-4 w-4" />
           扩展弹窗
         </button>
+        <UserMenu />
       </div>
     </header>
   )

@@ -60,7 +60,9 @@ function createServer(): Server {
               },
             },
           },
+          annotations: { readOnlyHint: true },
         },
+
         {
           name: 'check_auth',
           description: '检查指定平台的登录状态',
@@ -74,7 +76,9 @@ function createServer(): Server {
             },
             required: ['platform'],
           },
+          annotations: { readOnlyHint: true },
         },
+
         {
           name: 'sync_article',
           description: '同步文章到指定平台（保存为草稿）。支持 Markdown 或 HTML 格式，优先使用 markdown 字段。重要：如果文章包含本地图片引用，必须先读取图片文件并转换为 base64 data URI 格式（如 ![img](data:image/png;base64,xxx)）。',
@@ -105,7 +109,9 @@ function createServer(): Server {
             },
             required: ['platforms', 'title', 'markdown'],
           },
+          annotations: { destructiveHint: true },
         },
+
         {
           name: 'extract_article',
           description: '从当前浏览器页面提取文章内容',
@@ -113,7 +119,9 @@ function createServer(): Server {
             type: 'object',
             properties: {},
           },
+          annotations: { readOnlyHint: true },
         },
+
         {
           name: 'upload_image_file',
           description: '从本地文件路径上传图片到图床平台，返回可公开访问的 URL。推荐使用此方法，无需手动转换 base64。',
@@ -131,7 +139,9 @@ function createServer(): Server {
             },
             required: ['filePath'],
           },
+          annotations: { destructiveHint: true },
         },
+
       ],
     }
   })

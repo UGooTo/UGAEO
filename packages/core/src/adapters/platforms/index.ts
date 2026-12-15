@@ -30,6 +30,7 @@ import { JianshuAdapter, SmzdmAdapter, BaiduZhidaoAdapter } from './content-comm
 import { BafangAdapter, Huangye88Adapter } from './b2b-directory'
 import { IthomeAdapter, InfoqAdapter, KuaidongAdapter } from './submission-draft'
 import { YidianAdapter, DayuAdapter, KuaichuanAdapter, DewuAdapter } from './extra-portals'
+import { AliyunAdapter, SspaiAdapter, DouyinGraphicAdapter, SohuFocusAdapter } from './extra-30'
 
 export {
   DoubanAdapter,
@@ -68,6 +69,10 @@ export {
   DayuAdapter,
   KuaichuanAdapter,
   DewuAdapter,
+  AliyunAdapter,
+  SspaiAdapter,
+  DouyinGraphicAdapter,
+  SohuFocusAdapter,
 }
 
 /** 适配器构造器（无参 new 出 meta 与默认配置） */
@@ -116,4 +121,8 @@ export const BUILT_IN_ADAPTERS: AdapterConstructor[] = [
   DayuAdapter,
   KuaichuanAdapter,
   DewuAdapter,
+  AliyunAdapter,
+  SspaiAdapter,
+  DouyinGraphicAdapter,
+  SohuFocusAdapter,
 ]

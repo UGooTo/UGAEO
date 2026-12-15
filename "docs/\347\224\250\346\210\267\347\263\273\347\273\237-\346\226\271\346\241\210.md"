@@ -1,0 +1,294 @@
+# 用户账号系统：思路与实施方案
+
+> 目标：插件内注册 / 登录，账号与用户数据存在阿里云轻量服务器；控制台新增「用户」页管理账号、
+> AI 凭据与权益；为后续 VIP 与功能开关留好扩展位。
+>
+> 本文是**方案**，不含代码。看完后按文末「待确认 6 件事」拍板，再逐阶段实施。
+
+---
+
+## 一、要解决的真问题
+
+现在的 AI 配置（`apiKey` / `baseUrl` / 模型）只存在 `chrome.storage.local`，由此带来三个具体痛点：
+
+| 现象 | 根因 | 用户感受 |
+|---|---|---|
+| 每次重装 / 换电脑都要重新填 Key | 配置只在本机 | 「又要配一遍」 |
+| 更新扩展后 AI 能力像是「掉了」 | 部分场景 storage 被重置、或用户在新设备上 | 「更新一次就要重新激活」 |
+| 没法按人给权限 | 没有账号主体 | 做不了 VIP、做不了限量 |
+
+所以这套系统的第一价值不是「注册登录」，而是**把配置变成账号资产**：登录一次，换设备、重装、更新都自动恢复。
+
+---
+
+## 二、总体架构
+
+```
+┌──────────────────────────────┐
+│  Chrome 扩展（MV3）           │
+│  ├ 弹窗：注册 / 登录         │
+│  ├ 控制台「用户」页          │
+│  ├ Background：token 管理    │
+│  └ AI 客户端（取云端凭据）   │
+└───────────┬──────────────────┘
+            │ HTTPS + JWT
+            ▼
+┌──────────────────────────────┐
+│ 阿里云轻量应用服务器         │
+│  Nginx（443/证书）           │
+│   └ Node API（Fastify）      │
+│      ├ /auth  注册登录       │
+│      ├ /me    账号与凭据     │
+│      ├ /entitlements 权益    │
+│      └ （可选）/v1 代理 AI   │
+│   └ PostgreSQL 15            │
+└───────────┬──────────────────┘
+            │ 每日 pg_dump
+            ▼
+      阿里云 OSS（备份）
+```
+
+只存三类数据：**账号**（邮箱/密码哈希/昵称）、**凭据**（AI Key 加密串）、**偏好与权益**（设置、plan、配额）。
+不存文章正文、不存平台 Cookie —— 那些仍在用户本机，这一点要在隐私政策里写死。
+
+---
+
+## 三、四个关键决策（需要你选）
+
+### 决策 1：AI Key 怎么放
+
+| | A. 同步到插件（下发后本机直连） | B. 服务端代理转发 |
+|---|---|---|
+| Key 在哪 | 加密存服务器 → 登录后下发到本机 | 只存服务器，客户端永远拿不到 |
+| 服务器压力 | 几乎为零 | 要转发 AI 流量（文本小、生图大） |
+| 能否计量/限流 | 不能（Key 在客户端，用户可绕过） | 能（天然支持 VIP 配额与风控） |
+| 实现成本 | 低 | 中（要处理 SSE 流式、超时、重试） |
+
+**推荐：B 为主，保留「用户自填 Key」的直连通道。**
+免费用户走代理（我们限额），高级用户可填自己的 Key 直连（不占服务器流量，也不上传 Key）。
+
+### 决策 2：注册用什么
+
+| 方式 | 成本 | 审核 | 体验 |
+|---|---|---|---|
+| 邮箱 + 密码 | 阿里云邮件推送免费额度内 | 无 | 需收邮件验证，稍慢 |
+| 手机号 + 短信 | 0.045 元/条 | 签名 / 模板审核 1~2 天 | 最快，最像国内产品 |
+| 微信扫码 | 需开放平台资质 | 审核 | 适合已有公众号 |
+
+**推荐：先做「邮箱 + 密码」，预留手机号字段。** 后加短信不破坏已有账号。
+
+### 决策 3：服务器放哪
+
+| 方案 | 备案 | 延迟 | 说明 |
+|---|---|---|---|
+| 阿里云大陆轻量 | **必须 ICP 备案**（5~20 工作日） | 低 | 若 `ugooto.cn` 已备案，加子域通常免重新备案 |
+| 阿里云香港轻量 | 免备案 | 30~60ms | 可直接上线，适合先跑通再迁 |
+
+**推荐：如果 `ugooto.cn` 已在阿里云备案，直接加子域（如 `user.ugooto.cn`）解析到新服务器**，最省时间。
+
+### 决策 4：现在要不要接支付
+
+**推荐先不接。** VIP 先做「人工开通」：后台改一个 `plan` 字段，前端立刻生效。
+把权益框架（feature flags + 配额）先立起来，支付随时可插。
+
+---
+
+## 四、服务器与周边准备清单
+
+### 4.1 服务器（阿里云轻量应用服务器）
+
+| 项 | 建议 | 说明 |
+|---|---|---|
+| 规格 | **2 核 2G / 40G SSD / 3 Mbps** | 只跑 API + 数据库，几千用户够用 |
+| 镜像 | Ubuntu 22.04 LTS | 生态最稳 |
+| 地域 | 与备案主体一致（华东/华北） | 备案要求接入商一致 |
+| 价格 | 新用户首年约 ¥99~200，续费约 ¥60~90/月 | 以实际活动价为准 |
+| 安全组 | 只开 22（限你的 IP）、80、443 | 数据库不对公网开 |
+| 系统内 | `ufw` 同上 + `fail2ban` | 防 SSH 爆破 |
+
+> 走「服务端代理 AI」时如果生图量大，带宽可升 5 Mbps；文本请求几乎不占带宽。
+
+### 4.2 数据库
+
+- 同机安装 **PostgreSQL 15**（数据量起步 < 100 MB，没必要上 RDS）
+- 每日 02:00 `pg_dump` → 阿里云 OSS（标准存储，月成本几毛钱），本地保留 7 天
+- 连接只走 `127.0.0.1`，账号密码随机生成，写进 `.env`
+
+### 4.3 域名与证书
+
+- 子域：`user.ugooto.cn` 或 `api2.ugooto.cn`（避免和现有 `api.ugooto-ai.com` 混）
+- 解析 A 记录 → 轻量服务器公网 IP
+- HTTPS：Let's Encrypt + certbot（自动续期），或阿里云免费 DV 证书（有效期 1 年）
+- **必须 HTTPS**：扩展的 `host_permissions` 与 Cookie/Token 安全都依赖它
+
+### 4.4 域名备案（大陆服务器必做）
+
+- 主体备案一次，子域名通常随主域名生效（阿里云「新增网站」可能需要提一次）
+- 备案期间可用香港节点先跑通，避免阻塞开发
+
+### 4.5 邮件 / 短信（按决策 2 选）
+
+- 邮箱：阿里云邮件推送（DirectMail），需验证发信域名（加 SPF/DKIM 记录）
+- 短信：阿里云短信服务，签名 + 模板各审核 1~2 天
+
+### 4.6 开发与运维
+
+- 新增 `packages/server`（Node 20 + Fastify + Prisma），纳入现有 pnpm monorepo
+- 部署：Docker Compose（`api` + `postgres` + `nginx`）一条 `docker compose up -d`
+- 升级：GitHub Actions 构建镜像 → 推到阿里云 ACR → 服务器 `pull` 重启
+- 监控：`/health` 探针 + 阿里云轻量自带监控 + 日志按日切割（logrotate）
+
+---
+
+## 五、数据模型（PostgreSQL）
+
+```sql
+users(
+  id uuid pk, email citext unique, password_hash text, nickname text,
+  plan text default 'free',           -- free / pro / vip
+  plan_expire_at timestamptz,
+  status text default 'active',       -- active / disabled
+  email_verified_at timestamptz,
+  created_at, updated_at
+)
+
+refresh_tokens(
+  id uuid pk, user_id uuid fk, device_id text, token_hash text,
+  expires_at timestamptz, last_used_at timestamptz, user_agent text,
+  revoked_at timestamptz
+)
+
+credentials(                          -- 一个用户一份 AI 凭据，多 provider 可扩展
+  user_id uuid fk, provider text default 'openai-compatible',
+  base_url text, model text, image_model text,
+  api_key_enc bytea, key_version int, updated_at
+)
+
+user_settings(user_id uuid pk, data jsonb)   -- 创作偏好、发布默认值等
+
+audit_logs(id bigserial, user_id, action, ip inet, ua text, created_at)
+```
+
+**为什么单独 `credentials` 表**：Key 要能单独轮换、单独加密、单独审计，塞进 `users` 会让备份与权限边界都变模糊。
+
+---
+
+## 六、API 设计（REST）
+
+```
+POST /auth/register      {email, password, nickname}        -> 201 {user}
+POST /auth/login         {email, password, deviceId}        -> {accessToken, refreshToken, user}
+POST /auth/refresh       {refreshToken}                     -> {accessToken}
+POST /auth/logout        {refreshToken}
+GET  /me                                                    -> {user, plan, entitlements}
+GET  /me/credentials                                        -> {baseUrl, model, imageModel, apiKeyMasked}
+PUT  /me/credentials     {apiKey?, baseUrl?, model?, ...}   -> {ok}
+GET  /me/settings / PUT  /me/settings
+GET  /devices            DELETE /devices/:id
+POST /entitlements/check {feature, amount?}                 -> {allowed, remain}
+```
+
+鉴权：`Authorization: Bearer <accessToken>`（JWT，15 分钟）。
+刷新：refresh token 存库（只存哈希），90 天有效，按设备签发，登出即吊销。
+
+---
+
+## 七、权限与 VIP 框架
+
+现在就立好，避免以后改一遍所有调用点：
+
+```ts
+// 服务端下发
+{
+  "plan": "free",
+  "features": ["ai.text", "publish.draft", "publish.immediate"],
+  "quotas": { "aiCallsPerDay": 50, "platformsPerPublish": 6, "imagePerDay": 5 },
+  "expireAt": null
+}
+```
+
+| plan | 能力示例 |
+|---|---|
+| free | 文本 AI 50 次/天、单次最多 6 个平台、生图 5 张/天 |
+| pro | 500 次/天、25 个平台、生图 50 张/天、定时发布 |
+| vip | 不限文本、图文批量、专属模型、优先支持 |
+
+- **判定在服务端**：插件里的开关只负责展示，真正拦截在 API（否则改前端就能白嫖）
+- 权益用字符串 feature 表达，新增功能只加一个字符串，不用改表结构
+
+---
+
+## 八、插件端改造点
+
+| 模块 | 改动 |
+|---|---|
+| `lib/auth.ts`（新） | access token 内存、refresh token 存 `storage.local`、自动续期、登出清理 |
+| 弹窗 | 未登录时首页顶部显示「登录 / 注册」，登录后显示昵称与 plan |
+| 控制台「用户」页（新菜单） | 账号信息、套餐与用量、AI 凭据（掩码显示 + 保存）、设备列表、登出 |
+| `lib/ai-settings.ts` | 优先级改为：本机手填 > 云端凭据 > 默认值；登录后拉取一次并写入本地缓存 |
+| `background` | 启动时静默 refresh；失败不打扰，直接以未登录态运行 |
+| 更新后不丢 | token 与凭据都在 `storage.local`，扩展更新不会清空；换设备登录即恢复 |
+
+**关键原则：登录不是使用前提。** 未登录仍可草稿、发布、手动填 Key，只是没有云同步与权益。
+这样不会因为加登录把现有用户挡在门外。
+
+---
+
+## 九、安全清单（必须做到）
+
+- 密码：**argon2id**，不可用 md5/sha1；登录失败 5 次后指数退避 + 验证码
+- JWT：短有效期 + 服务端可吊销（refresh token 表）；签名密钥只在 env
+- API Key：**AES-256-GCM 加密后入库**，主密钥不进仓库（env 或 KMS），接口只返回掩码
+- 全站 HTTPS + HSTS；CORS 只允许 `chrome-extension://<id>` 与官网域名
+- 限流：登录 10 次/分/IP，注册 3 次/时/IP，AI 代理按用户配额
+- 日志不打明文 Key、不打密码、不打完整邮箱（打码）
+- 备份加密；数据库端口不对公网
+- 隐私政策 + 用户协议各一页（注册页勾选），写清「不存文章正文与平台 Cookie」
+
+---
+
+## 十、分阶段实施（单人估时）
+
+| 阶段 | 内容 | 交付 | 估时 |
+|---|---|---|---|
+| **P0 基建** | 服务器、域名、HTTPS、Postgres、Docker、备份 | 一个能 `curl /health` 的地址 | 1~2 天（备案另算） |
+| **P1 账号** | register / login / refresh / logout、users + tokens 表、argon2、限流 | 能注册登录，Postman 可跑通 | 3~4 天 |
+| **P2 插件接入** | 登录页、token 管理、启动静默续期 | 装完登录一次，重装后仍在线 | 2~3 天 |
+| **P3 凭据云同步** | credentials 表 + 加密、控制台「用户」页、AI 配置优先级 | **更新后不用重配 AI**（核心目标达成） | 3 天 |
+| **P4 权益框架** | plan / features / quotas、`/entitlements/check`、UI 展示 | VIP 框架可用，手工开通生效 | 2~3 天 |
+| **P5 运维** | 备份校验、监控告警、灰度发布脚本、隐私政策页 | 可持续运营 | 1~2 天 |
+
+**总计约 2.5~3 周**（不含备案等待）。P0~P3 是核心闭环，P4 可并行。
+
+---
+
+## 十一、成本估算（月度）
+
+| 项 | 费用 |
+|---|---|
+| 轻量服务器 2C2G | ¥60~90 |
+| OSS 备份（<10 GB） | < ¥5 |
+| 域名（已有则 0） | ¥0~60/年 |
+| 邮件推送 / 短信 | 免费额度内 或 按量 |
+| **合计** | **约 ¥70~100/月** |
+
+---
+
+## 十二、待确认 6 件事
+
+1. **`api.ugooto-ai.com` 是自建还是第三方中转？** 若第三方不可控，用户系统要另开域名。
+2. **`ugooto.cn` 是否已在阿里云备案？** 已备案 → 加子域即可；未备案 → 5~20 天等待，或先用香港节点。
+3. **注册方式**：邮箱+密码（推荐先做）/ 手机号短信 / 两者都要？
+4. **AI Key 模式**：服务端代理（推荐，可计量）/ 同步到插件（简单）/ 两者并存？
+5. **VIP 支付**：现在就接支付，还是先人工开通？
+6. **存量用户**：现有本地已填 Key 的用户，登录后是否自动上传？（涉及知情同意，建议首次登录时弹窗询问，默认不上传）
+
+---
+
+## 附：不建议的做法
+
+- ❌ 把 Key 明文存数据库（一旦拖库等于把所有用户的 AI 额度送人）
+- ❌ 用 JWT 长效令牌（无法吊销，泄漏即长期有效）
+- ❌ 只在插件里做权限判断（改前端就能绕过）
+- ❌ 把文章正文也传服务器（违背「数据不离开设备」的产品承诺，隐私风险陡增）
+- ❌ 一上来接支付（先把权益框架跑通，支付是最容易补的一环）

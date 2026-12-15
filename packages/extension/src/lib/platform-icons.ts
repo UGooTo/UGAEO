@@ -7,6 +7,7 @@
  */
 export const PLATFORM_ICON_FILES: Record<string, string> = {
   '51cto': '51cto.png',
+  'aliyun': 'aliyun.ico',
   'bafang': 'bafang.ico',
   'baiduzhidao': 'baiduzhidao.ico',
   'baijiahao': 'baijiahao.ico',
@@ -16,6 +17,7 @@ export const PLATFORM_ICON_FILES: Record<string, string> = {
   'dayu': 'dayu.ico',
   'dewu': 'dewu.ico',
   'douban': 'douban.ico',
+  'douyin-graphic': 'douyin-graphic.ico',
   'eastmoney': 'eastmoney.ico',
   'huangye88': 'huangye88.ico',
   'imooc': 'imooc.ico',
@@ -31,6 +33,8 @@ export const PLATFORM_ICON_FILES: Record<string, string> = {
   'segmentfault': 'segmentfault.jpg',
   'smzdm': 'smzdm.ico',
   'sohu': 'sohu.ico',
+  'sohufocus': 'sohufocus.png',
+  'sspai': 'sspai.ico',
   'tencent-om': 'tencent-om.png',
   'toutiao': 'toutiao.png',
   'weibo': 'weibo.ico',

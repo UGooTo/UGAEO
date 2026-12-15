@@ -329,7 +329,15 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
         })
         if (response?.error) throw new Error(response.error)
 
-        const platforms: Platform[] = (response?.platforms || []) as Platform[]
+        const allPlatforms: Platform[] = (response?.platforms || []) as Platform[]
+        // 用户在设置里隐藏的平台，控制台也不显示（发布页 / 账号页 / 弹窗口径一致）
+        const hidden = (await chrome.storage.local.get('hiddenPlatforms')).hiddenPlatforms as
+          | string[]
+          | undefined
+        const hiddenSet = new Set(hidden || [])
+        const platforms = hiddenSet.size
+          ? allPlatforms.filter(platform => !hiddenSet.has(platform.id))
+          : allPlatforms
         set({
           platforms,
           lastCheckedAt: Date.now(),

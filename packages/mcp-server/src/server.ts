@@ -111,7 +111,9 @@ export class SyncAssistantMcpServer {
                 },
               },
             },
+            annotations: { readOnlyHint: true },
           },
+
           {
             name: 'check_auth',
             description: '检查指定平台的登录状态',
@@ -125,7 +127,9 @@ export class SyncAssistantMcpServer {
               },
               required: ['platform'],
             },
+            annotations: { readOnlyHint: true },
           },
+
           {
             name: 'sync_article',
             description: '同步文章到指定平台（保存为草稿）',
@@ -156,7 +160,9 @@ export class SyncAssistantMcpServer {
               },
               required: ['platforms', 'title', 'content'],
             },
+            annotations: { destructiveHint: true },
           },
+
           {
             name: 'extract_article',
             description: '从当前浏览器页面提取文章内容',
@@ -164,7 +170,9 @@ export class SyncAssistantMcpServer {
               type: 'object',
               properties: {},
             },
+            annotations: { readOnlyHint: true },
           },
+
         ],
       }
     })

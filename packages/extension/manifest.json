@@ -1,18 +1,9 @@
 {
   "manifest_version": 3,
   "name": "UG·AEO | 新媒体中心",
-  "description": "UG·AEO — 一键同步文章到知乎、头条、掘金等 20+ 平台，支持自动发布、定时发布与 AI 内容优化",
   "version": "2.12.0",
-  "minimum_chrome_version": "102",
-  "icons": {
-    "16": "assets/icon-16.png",
-    "48": "assets/icon-48.png",
-    "128": "assets/icon-128.png"
-  },
-  "action": {
-    "default_icon": "assets/icon-48.png",
-    "default_popup": "src/popup/index.html"
-  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoNEuIG29beoOJ4GPsa7YuofwFQyG8DLD2cMGKTIkkUDtbv9i31XwrNLBGBP9bDaTnDtqQIk0ZdPw2VYCrqnCTvsZa8Fq6YQ5A6pHk70VmL6AcWOTdSS1E+NF3rWKD0hGvYL9vqY+Sjtq8Nj8EdWu1vWXTs0TIoZloTJK21m6rCyc38jIbs9rmMMEmZaz80Kp4pAS/vF5psPHrt6rX8Ms+7yBdcU788zXpRd4i3JqtwHoGgoAkdW77tYupp120EOOYasuMWEfFGSw/RoR4haUaDGKyTxg/Zjzwh+RwAr+4T39z5Zb1XIe0r/qPhv/isdYuyOiIdn+LMbSklEhz5zCkwIDAQAB",
+  "description": "UG·AEO — 一键同步文章到知乎、头条、掘金等 20+ 平台，支持自动发布、定时发布与 AI 内容优化",
   "permissions": [
     "storage",
     "unlimitedStorage",
@@ -23,12 +14,23 @@
     "tabs",
     "alarms",
     "contextMenus",
-    "downloads"
+    "downloads",
+    "identity"
   ],
   "host_permissions": [
     "http://*/*",
     "https://*/*"
   ],
+  "minimum_chrome_version": "102",
+  "icons": {
+    "16": "assets/icon-16.png",
+    "48": "assets/icon-48.png",
+    "128": "assets/icon-128.png"
+  },
+  "action": {
+    "default_icon": "assets/icon-48.png",
+    "default_popup": "src/popup/index.html"
+  },
   "background": {
     "service_worker": "src/background/index.ts",
     "type": "module"

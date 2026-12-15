@@ -32,6 +32,14 @@ const repoRoot = resolve(here, '..')
 
 // --flat 是历史参数，现在打包恒为 flat（zip 根目录即扩展根），保留只为兼容旧命令。
 const noDocs = process.argv.includes('--no-docs')
+/**
+ * --store：产出「应用商店」专用包
+ *
+ * Web Store 会自己分配扩展 ID 并托管更新通道，包里带 manifest.key / update_url
+ * 反而可能被审核打回（update_url 明确不允许）。所以商店包统一剥掉这两项。
+ * 本地包（默认）保留 key，扩展 ID 固定，登录回调才不会变。
+ */
+const forStore = process.argv.includes('--store')
 const positional = process.argv.slice(2).filter(arg => !arg.startsWith('--'))
 const srcDir = resolve(positional[0] || join(repoRoot, 'packages/extension/dist'))
 
@@ -214,7 +222,14 @@ const chunks = []
 let offset = 0
 
 for (const { abs, rel } of files) {
-  const entry = buildEntry(rel, readFileSync(abs))
+  let body = readFileSync(abs)
+  if (forStore && rel === 'manifest.json') {
+    const json = JSON.parse(body.toString('utf8'))
+    delete json.key
+    delete json.update_url
+    body = Buffer.from(JSON.stringify(json, null, 2) + '\n', 'utf8')
+  }
+  const entry = buildEntry(rel, body)
   entry.offset = offset
   chunks.push(entry.local)
   offset += entry.local.length
@@ -273,6 +288,7 @@ stream.on('finish', () => {
   const hasManifestAtRoot = entries.some(e => e.name === 'manifest.json')
   console.log(`[pack] ${entries.length} 个文件 -> ${outFile}`)
   console.log(`[pack] ${size} MB，manifest.json ${hasManifestAtRoot ? '在根目录 ✓（可直接拖入扩展页安装）' : '不在根目录 ✗'}`)
+  if (forStore) console.log('[pack] 商店模式：已移除 manifest.key 与 update_url（ID 由 Web Store 分配）')
   if (!noDocs) console.log(`[pack] 安装说明已输出到同目录：${basename(outFile, '.zip')}-安装说明.html`)
   if (!hasManifestAtRoot) {
     console.error('[pack] 致命：zip 根目录没有 manifest.json，Chrome 会报 Could not unzip extension')

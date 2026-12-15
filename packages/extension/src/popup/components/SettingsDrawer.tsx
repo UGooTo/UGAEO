@@ -443,8 +443,8 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
         onClick={onClose}
       />
 
-      {/* 抽屉 */}
-      <div className={cn(
+      {/* 抽屉：data-uga-settings 用于整体放大字号（globals.css 里统一 +1 号） */}
+      <div data-uga-settings className={cn(
         'fixed inset-y-0 right-0 w-80 bg-background z-50 shadow-xl',
         'transform transition-transform duration-200',
         open ? 'translate-x-0' : 'translate-x-full'
