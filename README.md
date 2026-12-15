@@ -1,9 +1,9 @@
 # UG·AEO | 新媒体中心
-[![Official Website](https://img.shields.io/badge/Official%20Website-ugooto.cn-blue?style=flat-square)](https://www.ugooto.cn/)
-[![AI Models](https://img.shields.io/badge/AI%20Models-300%2B-orange?style=flat-square)](https://api.ugooto-ai.com)
-[![Release](https://img.shields.io/github/v/release/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/releases)
-[![Last Commit](https://img.shields.io/github/last-commit/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/commits/main)
-[![Issues](https://img.shields.io/github/issues/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/issues)
+[![官方网站](https://img.shields.io/badge/官方网站-ugooto.cn-blue?style=flat-square)](https://www.ugooto.cn/)
+[![AI 模型](https://img.shields.io/badge/AI%20Models-300%2B-orange?style=flat-square)](https://api.ugooto-ai.com)
+[![发布](https://img.shields.io/github/v/release/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/releases)
+[![最后提交](https://img.shields.io/github/last-commit/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/commits/main)
+[![问题](https://img.shields.io/github/issues/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/issues)
 
 **开源免费**的跨平台文章同步工具 | Chrome 浏览器扩展 | 自媒体内容分发神器
 
@@ -27,8 +27,8 @@
 
 ```
 你的浏览器（已登录各平台）
-    ↓  扩展读取 Cookie
-    ↓  调用平台官方 Web API
+    ↓ 扩展读取 Cookie
+    ↓ 调用平台官方 Web API
 各平台（知乎 / 掘金 / 头条 / ...）
 ```
 
@@ -46,7 +46,7 @@
 - **AI 创作（文章）**: 一个主题生成「标题 + 正文 + 配图」，图片自动插到对应小节，出稿前跑 9 项质检
 - **AI 创作（图文）**: 封面 + 要点页的卡片编辑器，每页一句结论，右侧实时体检（标题 / 每页字数 / 页数 / 话题）
 - **效果追踪与归因**: 记录每条内容在各平台的阅读与互动，漏斗看转化，询盘用归因短链登记来源
-- **独立 WEB 控制台**: 点「同步」进入完整网页，集中查验多账号登录态、查看同步失败明细、发布失败一键返回编辑重发
+- **独立 WEB 控制台**: 点击「同步」进入完整网页，集中查验多账号登录态、查看同步失败明细、发布失败一键返回编辑重发
 - **AI 集成**: 支持 Anthropic MCP / Claude Code Skill / OpenClaw，多种方式接入 AI 工作流
 
 ## 自动发布与 AI 增强
@@ -568,3 +568,4 @@ pnpm icons
 没有后端。文章内容、平台 Cookie、账号信息只存在本机 `chrome.storage.local`，
 所有请求由浏览器直接发往各内容平台的官方域名。唯一的自建服务是你的控制台页面与 AI 中转站，
 只有在你主动点击 AI 功能时才会把正文发出去。
+[![M8ven Verified](https://m8ven.ai/badge/mcp/jayibidi-ugaeo-xaryjk?variant=verified&v=6f7b963ab366917f644f86148e2414d1)](https://m8ven.ai/mcp/jayibidi-ugaeo-xaryjk?s=readme)
