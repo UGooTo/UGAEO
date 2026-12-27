@@ -572,9 +572,10 @@ pnpm icons
 *   **邮箱**：dyc@ugooto.cn
 *   **Phoen**：190 06600 5584
 *   **WeChat**：yuguding
-*   
-**加入技术交流群**
+   
+**个人号**
 <img src="https://image.zhongzhuan.chat/2026/09/7b00b5226149.png" width="320" />
+
 **加入技术交流群**
 <img src="https://chn.picui.cn/15274/2026/12/28/6b31443e5f584.png" width="320" />
 *   商务合作与技术交流，欢迎提交 Issues 或通过官网联系我们。
