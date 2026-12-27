@@ -568,6 +568,13 @@ pnpm icons
 与上游在文件结构、模块划分和实现方式上已没有对应关系。
 因此本项目不再以「上游衍生作品」署名，仅保留对早期起点的说明，详见 [NOTICE](NOTICE)。
 
+🤝 **联系我们**
+*   **邮箱**：dyc@ugooto.cn
+*   **Phoen**：190 06600 5584
+*   **WeChat**：yuguding
+<img src="https://image.zhongzhuan.chat/2026/09/7b00b5226149.png" width="320" />
+*   商务合作与技术交流，欢迎提交 Issues 或通过官网联系我们。
+
 ## 隐私
 
 没有后端。文章内容、平台 Cookie、账号信息只存在本机 `chrome.storage.local`，
