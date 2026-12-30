@@ -6,6 +6,22 @@
 
 ## Unreleased
 
+### M2 阶段进展：本地知识库与 RAG 检索底座
+- `core/knowledge` 上线：结构感知切片（标题路径 / 表格 / 长文按句）、中文 bigram BM25、可选向量余弦 + RRF 融合、token 预算裁剪、K1..Kn 引用块、品牌档案压缩、防提示词注入上下文与 `usedRefIds` 解析
+- 扩展侧：IndexedDB 知识库仓库、品牌资料导入（hash 去重 / 自动切片）、内容项目保存自动入 `generated` 资产（仅作范例检索）、`retrieveForQuery` 检索桥接
+- 控制台「知识库」页上线：品牌档案编辑、资料粘贴入库、资料列表与生成内容资产
+- 生成注入：文章流水线 / 图文策划 / 一键成稿三个任务的提示词接入知识上下文并返回 `meta.knowledgeRefs`（无资料时不注入）
+- 测试：core 308 例、extension 283 例、account 5 例全过；扩展构建通过
+- 本阶段未完成（继续 M2 剩余工作包）：AI 自动整理品牌档案任务、文件 / 当前页 / 飞书 / docx / pdf 导入器、embedding 接口与向量入库、标题/摘要/改写/发布计划的任务级注入、工作台引用资料展示与知识 ROI
+
+### M1 数据底座与匿名统计服务
+- 新增 `@ugaeo/core` 内容项目模型：`ContentProject` / 状态机（`PROJECT_TRANSITIONS`、`canTransition`、`deriveStatusFromJob`）/ 工厂（`createProject`、`createNextVersion`、`projectContentHash`）与知识库类型
+- 新增 IndexedDB 封装 `lib/db`（`ugaeo-db` v1，18 个对象仓库与全部索引一次建好）与 `projects` 仓库、`lib/content/project-service`
+- 新增 v3 → v4 迁移 `ensureMigrated()`：旧 `pendingArticle` / `aiArticleDraft` / `imageTextDraft` / `syncHistory` / `articleSnapshots` / `contentPerf` / `inquiries` / `reviewRounds` 全部并入统一项目、发布任务、指标快照、线索与复盘；幂等、保留旧键、失败重试
+- 新增匿名安装标识 `installId` 与事件队列 `account/telemetry`（白名单 props、失败保留重试、可关闭），控制台启动与后台安装/启动/定时上报接入
+- 新增 `services/account` 轻服务（Fastify + PostgreSQL）：遥测采集接口、管理统计接口、完整 SQL schema、Dockerfile 与 README；根脚本 `typecheck/test` 纳入该包
+- 测试：core 294 例、extension 280 例、account 5 例全过（新增迁移、项目服务、遥测、内容模型测试）
+
 ### M0 基线收口（v4 产品重构）
 - 新增特征开关（旧登录/Casdoor 与账号默认关闭，知识库与采信分默认预留）
 - 控制台导航收敛为 5 项：创作 / 知识库 / 发布 / 增长 / 设置；移除头像登录菜单、AI 对话与个人中心路由；
