@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, GalleryHorizontal, Loader2, PenLine, Sparkles, Trash2 } from 'lucide-react'
 import { scoreAeo, type ArticlePipelineResult, type ContentGoal, type ImageTextResult } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
@@ -22,9 +22,11 @@ const GOALS: Array<{ value: ContentGoal | ''; label: string }> = [
 
 export function WorkspacePage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const setNotice = useConsoleStore(s => s.setNotice)
-  const [mode, setMode] = useState<Mode>('article')
-  const [topic, setTopic] = useState('')
+  // 总控台快捷入口可带 ?mode=imagetext / ?topic=热点标题 直接落到对应形态
+  const [mode, setMode] = useState<Mode>(() => (searchParams.get('mode') === 'imagetext' ? 'imagetext' : 'article'))
+  const [topic, setTopic] = useState(() => searchParams.get('topic') || '')
   const [audience, setAudience] = useState('')
   const [goal, setGoal] = useState<ContentGoal | ''>('')
   const [useKnowledge, setUseKnowledge] = useState(true)

@@ -6,6 +6,15 @@
 
 ## Unreleased
 
+### v5 阶段一：总控台、一分钟上手指南、功能清单与仓库清理
+- 新增「总控台」页（`/`，导航置顶，创作移至 `/workspace`）：问候语与 AI 就绪提示、6 个快捷入口、4 张统计卡（待做选题 / 待发排期 / 内容项目 / 已登录账号）、今日热点（微博 / 抖音 / 知乎公开热榜，10 分钟缓存，失败回缓存并给重试，点击热词带入创作主题）、选题库·待做（空态占位）、近期排期（读取本地定时任务）、最近产物（最近 4 个项目 + 体量）、创作数据（按平台 Tab 展示阅读 / 互动 / 发布、近 7 日环比、最新发布；右上刷新本机数据）
+- 新增聚合纯函数 `console/lib/dashboard.ts`（`buildPlatformData` / `greetingOf`，口径与 `buildGrowthReport` 一致：每项目×平台取最新快照、互动 = 赞评藏转）与热榜抓取 `console/lib/hotlist.ts`（`fetchHotBoards` / `parseHotItems` / `formatHeat`）
+- 侧边栏「登录状态」下方新增《一分钟上手操作指南》入口（`QuickStartGuide`）：5 步上手清单（配 AI → 创作 → 知识库 → 发布 → 增长复盘），Esc / 点遮罩关闭，不跳页
+- 创作页支持 query 预填：`?mode=imagetext` 直达图文卡片，`?topic=` 带入主题；工作台 / 发布页的「返回创作」统一指向 `/workspace`
+- 文档：新增 `docs/功能清单.md`（现有全部功能总览，含总控台、创作、工作台、知识库、发布、增长、设置、账号服务、底层能力与数据口径）
+- 清理：删除根目录历史安装包 / 安装说明（保留最新 `ugaeo-v2.12.0.zip/.crx` 与安装说明）、解包目录 `ugaeo-v2.12.0/`、`packages/*/dist`；移除已无路由的旧版控制台页面与组件（Accounts / AiChat / Compose / Diagnostics / Failures / History / Insights / Overview / Placeholder / PlatformPicker / PublishSettings / PlatformBadge / SyncResults / TitleRulePreview / EditArticleModal / AiComposePanel / ArticlePipelinePanel / ImageTextEditor / MarkdownEditor 及 pages/accounts、insights-store、image、ai-article-store、imagetext-store、aws4）与 6 个只覆盖旧页面的过时测试；ui-labels 守卫改盯总控台位置与指南挂载点
+- 测试：core 378 例、extension 315 例（新增 dashboard 9 例 + 导航/指南/参数守卫 3 例）、account 17 例全过；typecheck 与构建通过
+
 ### P1 补齐：`.ugaeo` 备份迁移包、docx/pdf 导入、图文 PNG 图片包（完成）
 - `.ugaeo` 包（方案 §10）：`core/package` 新增 `buildPackage / inspectPackage / computeChecksum`，zip 容器含 `manifest.json` + `data/{playbook,knowledge,presets,projects,leads}.json`；schema/版本校验、sha256 checksum 校验、可选口令加密（PBKDF2-SHA256 15 万次 + AES-GCM 256，manifest 记 kdf）；敏感字段（apiKey/accountSession/cookies/attributionToken）永不进包
 - 扩展侧 `lib/package/{io,apply}`：从 IndexedDB 收集勾选 section 导出（知识库只含 brand 资料 + 品牌档案，generated 不重复导出）、文件名 `ugaeo-backup-YYYYMMDD-HHmm.ugaeo`；导入预览（新增/更新/跳过/冲突）、合并（同 id 取较新；项目同 id 冲突保留本地并把导入另存 `id-imported-*` 且重映射 jobs/snapshots；知识文档更新由 rawText 重建切片；prefs 合并收纳并集）或覆盖（清空对应 store）、导入前快照（保留 5 份/7 天）与「撤销本次导入」整表恢复

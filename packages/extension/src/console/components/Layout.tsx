@@ -6,13 +6,18 @@ import { Switch3D } from '../../components/switch-3d'
 import { getAISettings, saveAISettings, type AISettings } from '../../lib/ai-settings'
 import { openOfficialTokenPage } from '../../lib/official-site'
 import { AISettingsDialog } from './AISettingsDialog'
+import { QuickStartGuide } from './QuickStartGuide'
 import { UpdateNotice } from './UpdateNotice'
 import { NAV } from '../lib/nav'
 import { useConsoleStore } from '../lib/store'
 
 function TopBar() {
   const location = useLocation()
-  const current = NAV.find(item => item.to === location.pathname) || NAV[0]
+  const current =
+    NAV.find(item => item.to === location.pathname) ||
+    (location.pathname.startsWith('/project/')
+      ? { label: '工作台', desc: '编辑、评审与导出发布' }
+      : NAV[0])
   const { loadingPlatforms, checkingAll, refreshPlatforms } = useConsoleStore()
   const busy = loadingPlatforms || checkingAll
 
@@ -228,6 +233,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
             状态由各平台 Cookie 实测得出，并非浏览器登录缓存。
           </p>
         </div>
+
+        <QuickStartGuide />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">

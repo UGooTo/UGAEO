@@ -19,6 +19,25 @@ describe('控制台导航命名', () => {
     }
   })
 
+  it('总控台排在最上面，位于创作之前', () => {
+    expect(nav).toContain("label: '总控台'")
+    expect(nav.indexOf("label: '总控台'")).toBeGreaterThan(0)
+    expect(nav.indexOf("label: '总控台'")).toBeLessThan(nav.indexOf("label: '创作'"))
+    expect(nav).toContain("to: '/workspace'")
+  })
+
+  it('《一分钟上手操作指南》挂在登录状态卡片下面', () => {
+    expect(layout).toContain('QuickStartGuide')
+    expect(layout.indexOf('<QuickStartGuide')).toBeGreaterThan(layout.indexOf('登录状态'))
+    expect(layout.indexOf('<QuickStartGuide')).toBeGreaterThan(layout.indexOf('Cookie 实测得出'))
+  })
+
+  it('创作页接受总控台带入的形态与主题参数', () => {
+    const workspace = read('src/console/pages/Workspace.tsx')
+    expect(workspace).toContain("searchParams.get('mode') === 'imagetext'")
+    expect(workspace).toContain("searchParams.get('topic')")
+  })
+
   it('旧版九项菜单与旧长名不再出现在导航里', () => {
     for (const old of [
       '概览', 'AI 对话', 'AI 创作', '账号', '记录', '归因', '异常', '自检',
@@ -52,47 +71,6 @@ describe('控制台字号整体 +1', () => {
     const rules = css.split('\n').filter(line => /font-size:\s*\d/.test(line))
     expect(rules.length).toBeGreaterThan(10)
     for (const rule of rules) expect(rule.trim().startsWith('#root')).toBe(true)
-  })
-})
-
-describe('同步页栏目顺序', () => {
-  const picker = read('src/console/components/PlatformPicker.tsx')
-
-  it('视频发布排在词条平台与未登录之后（整页最下面）', () => {
-    const video = picker.indexOf('当前版本只做登记与跳转')
-    expect(video).toBeGreaterThan(0)
-    expect(video).toBeGreaterThan(picker.indexOf('词条平台 · 只能存草稿'))
-    // 「去登录」只出现在未登录区块，最后一个之后才是视频栏目
-    expect(video).toBeGreaterThan(picker.lastIndexOf('去登录'))
-  })
-
-  it('视频只做登记与跳转，不代上传', () => {
-    expect(picker).toContain('当前版本只做登记与跳转，不代上传')
-  })
-
-  it('视频卡片用浅绿跳转按钮，不用灰色裸图标', () => {
-    expect(picker).toContain('bg-emerald-50 text-emerald-600')
-    expect(picker).toContain('ArrowUpRight')
-  })
-
-  it('批量勾选下拉：默认项在最前，然后是接口直发与 AI 自动发布', () => {
-    const order = ["label: '全部（存草稿）'", "label: '接口可直发'", "label: 'AI 自动发布'"].map(k =>
-      picker.indexOf(k),
-    )
-    expect(order.every(i => i > 0)).toBe(true)
-    expect([...order].sort((a, b) => a - b)).toEqual(order)
-    expect(picker).toContain('isDefault: true')
-  })
-
-  it('形态筛选是三个按钮，不再是下拉', () => {
-    expect(picker).toContain("{ key: 'all' as const, label: '综合' }")
-    expect(picker).toContain("{ key: 'graphic' as const, label: '图文' }")
-    expect(picker).toContain("{ key: 'news' as const, label: '资讯' }")
-    expect(picker).not.toContain('<option value="all">全部平台</option>')
-  })
-
-  it('「待接入」条已并入目标平台，不再单独出现', () => {
-    expect(picker).not.toContain('待接入 · 仅登记')
   })
 })
 

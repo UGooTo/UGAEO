@@ -135,7 +135,7 @@ export function ProjectWorkbench() {
     return (
       <div className="py-16 text-center text-sm text-muted-foreground">
         内容不存在或已删除。
-        <button className="ml-2 text-primary hover:underline" onClick={() => navigate('/')}>返回创作</button>
+        <button className="ml-2 text-primary hover:underline" onClick={() => navigate('/workspace')}>返回创作</button>
       </div>
     )
   }
@@ -428,7 +428,7 @@ export function ProjectWorkbench() {
   return (
     <div className="mx-auto w-full max-w-[1120px] space-y-4">
       <div className="flex items-center gap-2 text-xs">
-        <button className="uga-btn-ghost px-2 py-1" onClick={() => navigate('/')}>
+        <button className="uga-btn-ghost px-2 py-1" onClick={() => navigate('/workspace')}>
           <ArrowLeft className="h-3.5 w-3.5" /> 返回创作
         </button>
         <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{STATUS_LABEL[project.status]}</span>

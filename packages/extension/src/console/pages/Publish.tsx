@@ -162,7 +162,7 @@ export function PublishPage() {
           <button className="uga-btn-secondary px-2.5 py-1.5" onClick={() => void load()}>
             <RefreshCw className="h-3.5 w-3.5" /> 刷新
           </button>
-          <button className="uga-btn-primary px-2.5 py-1.5" onClick={() => navigate('/')}>
+          <button className="uga-btn-primary px-2.5 py-1.5" onClick={() => navigate('/workspace')}>
             <Send className="h-3.5 w-3.5" /> 去创作
           </button>
         </div>

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
+import { DashboardPage } from './pages/Dashboard'
 import { WorkspacePage } from './pages/Workspace'
 import { ProjectWorkbench } from './pages/ProjectWorkbench'
 import { PublishPage } from './pages/Publish'
@@ -41,15 +42,16 @@ export default function ConsoleApp() {
     <HashRouter>
       <Layout>
         <Routes>
-          <Route path="/" element={<WorkspacePage />} />
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/workspace" element={<WorkspacePage />} />
           <Route path="/project/:id" element={<ProjectWorkbench />} />
           <Route path="/knowledge" element={<KnowledgePage />} />
           <Route path="/publish" element={<PublishPage />} />
           <Route path="/growth" element={<GrowthPage />} />
           <Route path="/settings" element={<SettingsPage />} />
-          {/* v3 → v4 旧地址重定向：旧页面在后续里程碑替换，先保证绝不白屏 */}
+          {/* v3 → v4/v5 旧地址重定向：旧页面已清理，先保证绝不白屏 */}
           <Route path="/sync" element={<Navigate to="/publish" replace />} />
-          <Route path="/compose" element={<Navigate to="/" replace />} />
+          <Route path="/compose" element={<Navigate to="/workspace" replace />} />
           <Route path="/insights" element={<Navigate to="/growth" replace />} />
           <Route path="/history" element={<Navigate to="/publish" replace />} />
           <Route path="/failures" element={<Navigate to="/publish" replace />} />
