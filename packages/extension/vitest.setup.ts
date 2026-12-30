@@ -242,6 +242,7 @@ vi.mock('@ugaeo/core', async () => {
     readUsedRefIds: actual.readUsedRefIds,
     USED_REFS_OUTPUT_HINT: actual.USED_REFS_OUTPUT_HINT,
     KNOWLEDGE_PROMPT_GUARD: actual.KNOWLEDGE_PROMPT_GUARD,
+    scoreAeo: actual.scoreAeo,
   }
 })
 

@@ -1,0 +1,216 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowRight, GalleryHorizontal, Loader2, PenLine, Sparkles, Trash2 } from 'lucide-react'
+import type { ArticlePipelineResult, ContentGoal, ImageTextResult } from '@ugaeo/core'
+import { useConsoleStore } from '../lib/store'
+import { listProjects, newProject, removeProject, saveProject } from '../../lib/content/project-service'
+import type { ContentProject } from '@ugaeo/core'
+import { formatRelative } from '../lib/format'
+
+type Mode = 'article' | 'imagetext'
+
+const GOALS: Array<{ value: ContentGoal | ''; label: string }> = [
+  { value: '', label: '不指定目标' },
+  { value: 'lead', label: '获客询盘' },
+  { value: 'brand', label: '品牌认知' },
+  { value: 'traffic', label: '流量阅读' },
+  { value: 'trust', label: '建立信任' },
+]
+
+export function WorkspacePage() {
+  const navigate = useNavigate()
+  const setNotice = useConsoleStore(s => s.setNotice)
+  const [mode, setMode] = useState<Mode>('article')
+  const [topic, setTopic] = useState('')
+  const [audience, setAudience] = useState('')
+  const [goal, setGoal] = useState<ContentGoal | ''>('')
+  const [useKnowledge, setUseKnowledge] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [projects, setProjects] = useState<ContentProject[]>([])
+  const [ready, setReady] = useState(false)
+
+  const refresh = useCallback(async () => {
+    setProjects(await listProjects())
+    setReady(true)
+  }, [])
+
+  useEffect(() => {
+    refresh().catch(() => setReady(true))
+  }, [refresh])
+
+  const generate = async () => {
+    const text = topic.trim()
+    if (!text || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      if (mode === 'article') {
+        const response = await chrome.runtime.sendMessage({
+          type: 'AI_TASK',
+          payload: { type: 'illustrated', topic: text, audience: audience.trim() || undefined, useKnowledge },
+        })
+        if (!response?.ok) throw new Error(response?.error || '生成失败')
+        const result = response.data as ArticlePipelineResult
+        const project = await newProject({
+          type: 'article',
+          title: result.title || text,
+          goal: goal || undefined,
+          audience: audience.trim() || undefined,
+          tags: result.tags,
+          master: { markdown: result.markdown },
+        })
+        project.summary = result.summary
+        project.knowledgeRefs = (response.meta?.knowledgeRefs || []) as ContentProject['knowledgeRefs']
+        await saveProject(project)
+        navigate(`/project/${project.id}`)
+      } else {
+        const response = await chrome.runtime.sendMessage({
+          type: 'AI_TASK',
+          payload: { type: 'imagetext', topic: text, pages: 5, style: '清爽白底', audience: audience.trim() || undefined, useKnowledge },
+        })
+        if (!response?.ok) throw new Error(response?.error || '生成失败')
+        const result = response.data as ImageTextResult
+        const pages = result.pages.map((p, i) => ({ ...p, id: p.id || `p${i + 1}` }))
+        const project = await newProject({
+          type: 'imagetext',
+          title: result.title || text,
+          goal: goal || undefined,
+          audience: audience.trim() || undefined,
+          tags: result.tags,
+          master: {
+            imageText: {
+              title: result.title,
+              caption: result.caption,
+              tags: result.tags,
+              pages,
+              style: '清爽白底',
+              coverPrompt: result.coverPrompt,
+              updatedAt: Date.now(),
+            },
+          },
+        })
+        project.knowledgeRefs = (response.meta?.knowledgeRefs || []) as ContentProject['knowledgeRefs']
+        await saveProject(project)
+        navigate(`/project/${project.id}`)
+      }
+    } catch (err) {
+      setError((err as Error).message)
+      setNotice({ kind: 'error', text: (err as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async (project: ContentProject) => {
+    if (!window.confirm(`删除内容「${project.title || '未命名'}」？`)) return
+    await removeProject(project.id)
+    await refresh()
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[1080px] space-y-5">
+      <section className="uga-card p-5">
+        <div className="mb-3 flex flex-wrap gap-2">
+          {([
+            { id: 'article' as const, label: '长文', desc: '公众号 / 知乎 / 头条', icon: PenLine },
+            { id: 'imagetext' as const, label: '图文卡片', desc: '小红书 / 抖音图文', icon: GalleryHorizontal },
+          ]).map(item => {
+            const active = mode === item.id
+            const Icon = item.icon
+            return (
+              <button
+                key={item.id}
+                onClick={() => setMode(item.id)}
+                className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                  active ? 'border-emerald-600 bg-emerald-600 text-white' : 'bg-background hover:bg-muted/50'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span>
+                  <span className="block font-medium">{item.label}</span>
+                  <span className={`block text-[10px] ${active ? 'text-white/75' : 'text-muted-foreground'}`}>{item.desc}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
+        <textarea
+          className="uga-input min-h-28 text-sm"
+          placeholder="今天想写什么？可以是一个主题、一个客户常问的问题，或粘贴参考链接"
+          value={topic}
+          onChange={e => setTopic(e.target.value)}
+        />
+
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+          <input
+            className="uga-input w-44 text-xs"
+            placeholder="目标读者（可选）"
+            value={audience}
+            onChange={e => setAudience(e.target.value)}
+          />
+          <select className="uga-input w-36 text-xs" value={goal} onChange={e => setGoal(e.target.value as ContentGoal | '')}>
+            {GOALS.map(g => (
+              <option key={g.value} value={g.value}>{g.label}</option>
+            ))}
+          </select>
+          <label className="flex cursor-pointer items-center gap-1.5 text-muted-foreground">
+            <input type="checkbox" checked={useKnowledge} onChange={e => setUseKnowledge(e.target.checked)} />
+            参考我的知识库
+          </label>
+          <button
+            className="uga-btn-primary ml-auto px-4 py-2 text-xs"
+            disabled={busy || !topic.trim()}
+            onClick={() => void generate()}
+          >
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+            {busy ? '生成中…' : '生成'}
+          </button>
+        </div>
+        {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          生成会自动引用知识库里的品牌档案与相关资料；没有资料也能直接写。保存后自动进入知识库的「生成内容资产」。
+        </p>
+      </section>
+
+      <section>
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="text-sm font-medium">最近内容</h2>
+          <span className="text-[11px] text-muted-foreground">共 {projects.length} 篇</span>
+        </div>
+        {!ready ? (
+          <p className="py-8 text-center text-xs text-muted-foreground"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></p>
+        ) : projects.length === 0 ? (
+          <div className="uga-card p-8 text-center text-xs text-muted-foreground">
+            还没有内容。上面输入一个主题开始你的第一条内容。
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {projects.slice(0, 30).map(project => (
+              <div key={project.id} className="uga-card flex items-center gap-3 p-3 text-xs">
+                <span className={`rounded px-1.5 py-0.5 text-[10px] ${project.type === 'imagetext' ? 'bg-rose-50 text-rose-700' : 'bg-sky-50 text-sky-700'}`}>
+                  {project.type === 'imagetext' ? '图文' : '长文'}
+                </span>
+                <button
+                  className="min-w-0 flex-1 truncate text-left font-medium hover:text-primary"
+                  onClick={() => navigate(`/project/${project.id}`)}
+                >
+                  {project.title || '未命名内容'}
+                </button>
+                <span className="text-muted-foreground">{project.status}</span>
+                <span className="text-muted-foreground">{formatRelative(project.updatedAt)}</span>
+                <button className="text-primary hover:underline" onClick={() => navigate(`/project/${project.id}`)}>
+                  打开 <ArrowRight className="inline h-3 w-3" />
+                </button>
+                <button className="text-muted-foreground hover:text-red-600" onClick={() => void remove(project)} title="删除">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}

@@ -6,6 +6,13 @@
 
 ## Unreleased
 
+### M3 阶段进展：创作首页与内容工作台（第一阶段）
+- 新「创作」首页 `/`：一句话输入 + 长文/图文卡片切换 + 目标/受众/知识库开关 → 生成后保存为 `ContentProject` 并进入工作台；最近内容列表可打开/删除
+- 新内容工作台 `/project/:id`：标题/摘要/标签/正文（图文卡片逐页编辑）、规则版 **AI 采信分**（5 维 + 最多 3 条建议）、引用资料 chips、「保存」「基于此出新版」「去发布」（转成现有发布链路）；保存自动入知识库生成资产
+- 路由切换：`/` → Workspace、新增 `/project/:id`、`/knowledge` → Knowledge；旧 `/compose` 等继续重定向
+- 测试：新增 AI 采信评分单测（core 313 例；extension 283 例、account 5 例全过）
+- M3 后续：富文本/表单编辑器替换为受控组件、自动保存 debounce、AI 预演回答（M6）、发布引擎接管（M4）
+
 ### M2 阶段进展：本地知识库与 RAG 检索底座
 - `core/knowledge` 上线：结构感知切片（标题路径 / 表格 / 长文按句）、中文 bigram BM25、可选向量余弦 + RRF 融合、token 预算裁剪、K1..Kn 引用块、品牌档案压缩、防提示词注入上下文与 `usedRefIds` 解析
 - 扩展侧：IndexedDB 知识库仓库、品牌资料导入（hash 去重 / 自动切片）、内容项目保存自动入 `generated` 资产（仅作范例检索）、`retrieveForQuery` 检索桥接

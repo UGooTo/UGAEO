@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
-import { ComposePage } from './pages/Compose'
+import { WorkspacePage } from './pages/Workspace'
+import { ProjectWorkbench } from './pages/ProjectWorkbench'
 import { SyncPage } from './pages/Sync'
 import { InsightsPage } from './pages/Insights'
 import { PlaceholderPage } from './pages/Placeholder'
@@ -40,7 +41,8 @@ export default function ConsoleApp() {
     <HashRouter>
       <Layout>
         <Routes>
-          <Route path="/" element={<ComposePage />} />
+          <Route path="/" element={<WorkspacePage />} />
+          <Route path="/project/:id" element={<ProjectWorkbench />} />
           <Route path="/knowledge" element={<KnowledgePage />} />
           <Route path="/publish" element={<SyncPage />} />
           <Route path="/growth" element={<InsightsPage />} />
