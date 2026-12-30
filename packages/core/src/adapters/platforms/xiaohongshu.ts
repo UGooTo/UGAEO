@@ -31,6 +31,23 @@ export class XiaohongshuAdapter extends PagePublishAdapter {
   protected readonly pageConfig: PagePublishConfig = {
     editorUrlMatch: 'publish',
     editorUrl: 'https://creator.xiaohongshu.com/publish/publish?source=official',
+    /**
+     * 创作服务平台与主站登录不通用：在 www.xiaohongshu.com 登录后，
+     * creator.xiaohongshu.com 仍然会被 302 到 /login?redirectReason=401。
+     * 登录入口明确指向创作平台登录页。
+     */
+    loginUrl: 'https://creator.xiaohongshu.com/login',
+    loginHint: '小红书创作服务平台与主站 www.xiaohongshu.com 的登录不通用，请在创作平台登录页（creator.xiaohongshu.com）单独扫码或用手机号登录',
+    /**
+     * 实测登录态：创作平台只认自己的登录态，主站的 web_session 在创作平台
+     * 不算数。打开创作平台发布页，看最终是否被重定向到 /login 来判断。
+     */
+    authProbe: {
+      url: 'https://creator.xiaohongshu.com/publish/publish?source=official',
+      guestUrlHints: ['/login', 'redirectreason=401'],
+      authTexts: ['发布笔记', '笔记管理', '上传视频', '上传图文', '写长文', '退出登录'],
+      guestTexts: ['短信登录', '扫码登录', '登录即同意'],
+    },
 
     /**
      * 长文入口是两步：先点左侧「写长文」，再点「新的创作」。
@@ -103,9 +120,18 @@ export class XiaohongshuAdapter extends PagePublishAdapter {
     stepWaitMs: 2500,
   }
 
+  /**
+   * 只认创作平台自己的会话 Cookie。
+   *
+   * 以前把 `web_session` 也算进来，但主站登录后 `.xiaohongshu.com` 的
+   * web_session 同样存在，界面就会显示「已登录」—— 实际创作平台仍是访客，
+   * 发布时被踢到 /login。创作者中心 2026 年起不再下发
+   * `galaxy_creator_session_id`，改认 `access-token-creator.xiaohongshu.com`
+   * 与 `x-user-id-creator.xiaohongshu.com`（旧 Cookie 名保留兼容）。
+   */
   protected readonly sessionCookieNames = [
-    'web_session',
     'access-token-creator.xiaohongshu.com',
+    'x-user-id-creator.xiaohongshu.com',
     'galaxy_creator_session_id',
   ]
 }

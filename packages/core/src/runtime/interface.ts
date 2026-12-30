@@ -107,6 +107,13 @@ export interface RuntimeInterface {
      * 复用旧标签页会把上次的内容留在编辑器里，插入后变成两篇拼在一起。
      */
     remove?(tabId: number): Promise<void>
+    /**
+     * 把标签页切到前台（可选）
+     *
+     * 登录页必须让用户立刻看见才能操作：后台 tab 被 302 到登录页时，
+     * 用户只看到一条「请先登录」，切不到那个页面。
+     */
+    focus?(tabId: number): Promise<void>
   }
 
   /**

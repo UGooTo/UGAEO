@@ -269,6 +269,14 @@ export class ExtensionRuntime implements RuntimeInterface {
       await chrome.tabs.remove(tabId)
     },
 
+    async focus(tabId: number): Promise<void> {
+      const tab = await chrome.tabs.get(tabId)
+      await chrome.tabs.update(tabId, { active: true })
+      if (typeof tab.windowId === 'number') {
+        await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined)
+      }
+    },
+
     async executeScript<T, A extends unknown[]>(
       tabId: number,
       func: (...args: A) => T | Promise<T>,

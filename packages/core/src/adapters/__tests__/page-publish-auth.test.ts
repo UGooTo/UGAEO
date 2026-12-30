@@ -5,6 +5,7 @@ import { JiemianAdapter, TencentOmAdapter } from '../platforms/news-portals'
 import { BafangAdapter } from '../platforms/b2b-directory'
 import { BaiduZhidaoAdapter, JianshuAdapter } from '../platforms/content-communities'
 import { InfoqAdapter, IthomeAdapter, KuaidongAdapter } from '../platforms/submission-draft'
+import { XiaohongshuAdapter } from '../platforms/xiaohongshu'
 
 /** 只关心 cookie 查询的最小 runtime */
 function createRuntime(cookieMap: Record<string, Cookie[]>): {
@@ -435,6 +436,77 @@ describe('被动刷新不许开标签页', () => {
 
     expect(opened).toHaveLength(0)
     expect(auth.isAuthenticated).toBe(true)
+  })
+})
+
+describe('小红书：创作平台登录与主站不通用', () => {
+  it('只有主站的 web_session 时不能判成已登录（实测被踢到 /login）', async () => {
+    const { runtime, opened, removed } = createProbeRuntime({
+      finalUrl: 'https://creator.xiaohongshu.com/login?source=official&redirectReason=401&lastUrl=%252Fpublish%252Fpublish',
+      text: '短信登录 发送验证码 登录即同意',
+      cookies: {
+        'creator.xiaohongshu.com': [cookie('web_session', 'www-only', '.xiaohongshu.com', { httpOnly: true })],
+      },
+    })
+    const adapter = new XiaohongshuAdapter()
+    await adapter.init(runtime)
+
+    const auth = await adapter.checkAuth()
+
+    expect(auth.isAuthenticated).toBe(false)
+    expect(auth.error).toContain('creator.xiaohongshu.com')
+    // 提示必须说清主站登录不通用，否则用户会继续在 www 上反复登录
+    expect(auth.error).toContain('不通用')
+    expect(opened[0]).toContain('creator.xiaohongshu.com/publish/publish')
+    expect(removed).toEqual([7])
+  })
+
+  it('创作平台自己的 access-token Cookie 命中时直接判已登录，不开探针页', async () => {
+    const { runtime, opened } = createProbeRuntime({
+      finalUrl: 'https://creator.xiaohongshu.com/publish/publish?source=official',
+      cookies: {
+        'creator.xiaohongshu.com': [
+          cookie('access-token-creator.xiaohongshu.com', 'customer.creator.AT-xxx', '.xiaohongshu.com'),
+        ],
+      },
+    })
+    const adapter = new XiaohongshuAdapter()
+    await adapter.init(runtime)
+
+    expect((await adapter.checkAuth()).isAuthenticated).toBe(true)
+    expect(opened).toHaveLength(0)
+  })
+
+  it('新版创作者中心的 x-user-id-creator Cookie 也认', async () => {
+    const { runtime } = createProbeRuntime({
+      finalUrl: 'https://creator.xiaohongshu.com/publish/publish?source=official',
+      cookies: {
+        'creator.xiaohongshu.com': [
+          cookie('x-user-id-creator.xiaohongshu.com', '63d31df8', '.xiaohongshu.com'),
+        ],
+      },
+    })
+    const adapter = new XiaohongshuAdapter()
+    await adapter.init(runtime)
+
+    expect((await adapter.checkAuth()).isAuthenticated).toBe(true)
+  })
+
+  it('被动刷新（probe:false）只有 web_session 时返回待检测，不误报已登录', async () => {
+    const { runtime, opened } = createProbeRuntime({
+      finalUrl: 'https://creator.xiaohongshu.com/publish/publish',
+      cookies: {
+        'creator.xiaohongshu.com': [cookie('web_session', 'www-only', '.xiaohongshu.com', { httpOnly: true })],
+      },
+    })
+    const adapter = new XiaohongshuAdapter()
+    await adapter.init(runtime)
+
+    const auth = await adapter.checkAuth({ probe: false })
+
+    expect(auth.isAuthenticated).toBe(false)
+    expect(auth.needsProbe).toBe(true)
+    expect(opened).toHaveLength(0)
   })
 })
 

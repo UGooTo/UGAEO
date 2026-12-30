@@ -137,6 +137,14 @@ export interface PagePublishConfig {
    * 配了这里就一起查，错误提示里的地址也换成它 —— 用户照着点过去才能真的登录。
    */
   loginUrl?: string
+  /**
+   * 登录提示补充（可选）
+   *
+   * 有的平台登录入口和主站不通用（小红书：www.xiaohongshu.com 登录后
+   * creator.xiaohongshu.com 仍是未登录），这句会拼在「请先登录」后面，
+   * 直接告诉用户该去哪一页登录，避免在错误的地方反复尝试。
+   */
+  loginHint?: string
   /** 标题输入框候选选择器 */
   titleSelectors: string[]
   /** 正文编辑器候选选择器 */
@@ -1155,10 +1163,13 @@ export abstract class PagePublishAdapter extends CodeAdapter {
     const allowProbe = options.probe !== false
     const editorUrl = this.pageConfig.editorUrl
     const loginUrl = this.pageConfig.loginUrl ?? editorUrl
-    const failure = (): AuthResult => ({
-      isAuthenticated: false,
-      error: `未检测到${this.meta.name}登录态，请先在浏览器打开 ${new URL(loginUrl).origin} 完成登录，再点「重新检测」`,
-    })
+    const failure = (): AuthResult => {
+      const hint = this.pageConfig.loginHint ? `。${this.pageConfig.loginHint}` : ''
+      return {
+        isAuthenticated: false,
+        error: `未检测到${this.meta.name}登录态，请先在浏览器打开 ${new URL(loginUrl).origin} 完成登录，再点「重新检测」${hint}`,
+      }
+    }
 
     try {
       const targets = this.cookieTargets()
@@ -1446,8 +1457,13 @@ export abstract class PagePublishAdapter extends CodeAdapter {
 
         // 被踢到登录页：换入口也没用，直接让用户去登录
         if (result?.stage === 'needs_login') {
+          // 登录页原本在后台标签里打开，用户只看到报错、找不到要操作的页面；
+          // 切到前台，用户才能直接在那个页面上扫码 / 收验证码。
+          const focused = tabId !== undefined ? tabs.focus?.(tabId).catch(() => undefined) : undefined
+          if (focused) await focused
+          const hint = this.pageConfig.loginHint ? `。${this.pageConfig.loginHint}` : ''
           return this.createResult(false, {
-            error: result.message || `需要先登录${this.meta.name}，再重新同步`,
+            error: `${result.message || `需要先登录${this.meta.name}，再重新同步`}${hint}`,
             postUrl: result.finalUrl || entry.url,
             // 标记登录态已失效：上层据此把缓存的「已登录」改掉，
             // 免得界面一直显示已登录、用户反复点同步
@@ -1617,7 +1633,15 @@ export abstract class PagePublishAdapter extends CodeAdapter {
     if (!forceNew) {
       const pattern = `${new URL(url).origin}/*`
       const existing = await tabs.query(pattern)
-      const editorTab = existing.find(tab => (tab.url || '').includes(match))
+      const matchKey = match.toLowerCase()
+      const editorTab = existing.find(tab => {
+        const href = tab.url || ''
+        // 登录页不能复用：登录页地址的 lastUrl 查询参数里常常带着编辑器路径
+        // （小红书 /login?lastUrl=%2Fpublish...），只做 includes 会把登录页
+        // 当成「已经打开的编辑器」反复复用 —— 明明登录了也一直报被重定向。
+        if (this.isAuthPageUrl(href)) return false
+        return this.tabLocation(href).includes(matchKey)
+      })
       if (editorTab) {
         logger.debug('Reusing editor tab', editorTab.id)
         return { tabId: editorTab.id, created: false }
@@ -1629,6 +1653,33 @@ export abstract class PagePublishAdapter extends CodeAdapter {
     // 编辑器是 SPA，等它把表单渲染出来；重编辑器额外多等一会儿
     await this.delay(2000 + (this.pageConfig.extraWaitMs ?? 0))
     return { tabId: created.id, created: true }
+  }
+
+  /** 标签页地址去掉查询串：查询参数里常带跳转地址（lastUrl / redirect），不能参与匹配 */
+  private tabLocation(url: string): string {
+    try {
+      const parsed = new URL(url)
+      return `${parsed.origin}${parsed.pathname}${parsed.hash}`.toLowerCase()
+    } catch {
+      return url.toLowerCase()
+    }
+  }
+
+  /** 是否是登录 / 认证页：这类标签页绝不能被当成「已打开的编辑器」复用 */
+  private isAuthPageUrl(url: string): boolean {
+    try {
+      const parsed = new URL(url)
+      if (
+        /(?:\/login|\/sign_?in|\/signin|\/passport|\/sso(?:\/|$)|\/userAuth|login\.html|passport\.)/i.test(
+          parsed.pathname
+        )
+      ) {
+        return true
+      }
+      return /(?:^|[?&])(?:redirectreason=401|login=1|need_?login=1)(?:&|$)/i.test(parsed.search)
+    } catch {
+      return false
+    }
   }
 
   /**

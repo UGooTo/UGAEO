@@ -4,6 +4,7 @@ import { NeteaseAdapter, TencentOmAdapter } from '../platforms/news-portals'
 import { SmzdmAdapter } from '../platforms/content-communities'
 import { BafangAdapter, Huangye88Adapter } from '../platforms/b2b-directory'
 import { CnblogsAdapter } from '../platforms/cnblogs'
+import { XiaohongshuAdapter } from '../platforms/xiaohongshu'
 import type { InjectedPublishPayload, InjectedPublishResult } from '../page-publish'
 
 const article = {
@@ -19,10 +20,15 @@ const article = {
  * `steps` 按调用顺序依次返回注入结果；返回 `Error` 表示抛异常。
  * 记录每次都打开了哪些地址、注入了什么参数。
  */
-function createRuntime(steps: Array<Partial<InjectedPublishResult> | Error>) {
+function createRuntime(
+  steps: Array<Partial<InjectedPublishResult> | Error>,
+  opts: { existingTabs?: Array<{ id: number; url?: string }> } = {}
+) {
   const created: string[] = []
   const payloads: InjectedPublishPayload[] = []
   const removed: number[] = []
+  const tabIds: number[] = []
+  const focused: number[] = []
   let call = 0
 
   const runtime = {
@@ -32,7 +38,7 @@ function createRuntime(steps: Array<Partial<InjectedPublishResult> | Error>) {
     storage: { get: async () => null, set: async () => {}, remove: async () => {} },
     session: { get: async () => null, set: async () => {} },
     tabs: {
-      query: async () => [],
+      query: async () => opts.existingTabs ?? [],
       create: async (url: string) => {
         created.push(url)
         return { id: created.length }
@@ -41,7 +47,11 @@ function createRuntime(steps: Array<Partial<InjectedPublishResult> | Error>) {
       remove: async (tabId: number) => {
         removed.push(tabId)
       },
-      executeScript: async (_tabId: number, _func: unknown, args: unknown[]) => {
+      focus: async (tabId: number) => {
+        focused.push(tabId)
+      },
+      executeScript: async (tabId: number, _func: unknown, args: unknown[]) => {
+        tabIds.push(tabId)
         payloads.push(args[0] as InjectedPublishPayload)
         const step = steps[call++]
         if (step instanceof Error) throw step
@@ -50,13 +60,66 @@ function createRuntime(steps: Array<Partial<InjectedPublishResult> | Error>) {
     },
   } as unknown as RuntimeInterface
 
-  return { runtime, created, payloads, removed }
+  return { runtime, created, payloads, removed, tabIds, focused }
 }
 
 function noDelay<T extends { delay: (ms: number) => Promise<void> }>(adapter: T): T {
   adapter.delay = async () => {}
   return adapter
 }
+
+describe('登录页标签页不能被当成编辑器复用（小红书 lastUrl 陷阱）', () => {
+  const loginTabUrl =
+    'https://creator.xiaohongshu.com/login?source=official&redirectReason=401&lastUrl=%252Fpublish%252Fpublish%253Fsource%253Dofficial'
+
+  it('登录页 URL 的 lastUrl 里带 publish，也不能复用它', async () => {
+    const { runtime, created, tabIds } = createRuntime([{ ok: true, stage: 'filled' }], {
+      existingTabs: [{ id: 9, url: loginTabUrl }],
+    })
+    const adapter = noDelay(new XiaohongshuAdapter())
+    await adapter.init(runtime)
+
+    const result = await adapter.publish(article, { draftOnly: true })
+
+    expect(result.success).toBe(true)
+    // 必须新建发布页标签，而不是往登录页里注入
+    expect(created).toEqual(['https://creator.xiaohongshu.com/publish/publish?source=official'])
+    expect(tabIds).toEqual([1])
+  })
+
+  it('真正的发布页标签仍然复用，不重复开页', async () => {
+    const { runtime, created, tabIds } = createRuntime([{ ok: true, stage: 'filled' }], {
+      existingTabs: [{ id: 5, url: 'https://creator.xiaohongshu.com/publish/publish?source=official' }],
+    })
+    const adapter = noDelay(new XiaohongshuAdapter())
+    await adapter.init(runtime)
+
+    await adapter.publish(article, { draftOnly: true })
+
+    expect(created).toHaveLength(0)
+    expect(tabIds).toEqual([5])
+  })
+
+  it('被重定向到登录页时，把登录页切到前台并说清是创作平台要单独登录', async () => {
+    const { runtime, focused } = createRuntime([
+      {
+        ok: false,
+        stage: 'needs_login',
+        message: '打开编辑器时被重定向到登录页，请先在浏览器里登录该平台，再重新同步',
+        finalUrl: loginTabUrl,
+      },
+    ])
+    const adapter = noDelay(new XiaohongshuAdapter())
+    await adapter.init(runtime)
+
+    const result = await adapter.publish(article, { draftOnly: true })
+
+    expect(result.success).toBe(false)
+    expect(focused).toEqual([1])
+    expect(result.error).toContain('创作服务平台')
+    expect(result.error).toContain('不通用')
+  })
+})
 
 describe('多入口候选：地址改版后不再一次定生死', () => {
   it('主入口找不到标题框 → 换备用入口再注入一次', async () => {
