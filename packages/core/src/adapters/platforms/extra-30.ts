@@ -144,6 +144,13 @@ export class DouyinGraphicAdapter extends PagePublishAdapter {
       authTexts: LOGGED_IN_TEXTS,
     },
     extraWaitMs: 3500,
+    /** v4：图文卡片发布（默认落在上传页，先点「发布图文」） */
+    imageText: {
+      enabled: true,
+      entrySteps: [['发布图文', '图文']],
+      imageInputSelectors: ['input[type=file][accept*="image"]', 'input[type=file]'],
+      uploadWaitMs: 4500,
+    },
   }
 
   protected readonly sessionCookieNames: string[] = []

@@ -37,6 +37,10 @@ export interface Article {
    * 只对「立即发布」生效：草稿模式没有意义，还会把 AI 的痕迹留在半成品里。
    */
   platformBriefs?: Record<string, PlatformBrief>
+  /** v4：图文卡片发布使用（contentType='imagetext' 时走图集链路） */
+  contentType?: 'article' | 'imagetext'
+  /** v4：图文卡片的合成图片（dataURL），按页顺序上传 */
+  images?: string[]
 }
 
 /**

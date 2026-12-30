@@ -5,8 +5,8 @@ import { WorkspacePage } from './pages/Workspace'
 import { ProjectWorkbench } from './pages/ProjectWorkbench'
 import { SyncPage } from './pages/Sync'
 import { InsightsPage } from './pages/Insights'
-import { PlaceholderPage } from './pages/Placeholder'
 import { KnowledgePage } from './pages/Knowledge'
+import { SettingsPage } from './pages/Settings'
 import { ensureMigrated } from '../lib/db/migrations'
 import { flushTelemetry, trackEvent } from '../lib/account/telemetry'
 import { bindConsoleProgressListener, bindHandoffListener, useConsoleStore } from './lib/store'
@@ -46,16 +46,7 @@ export default function ConsoleApp() {
           <Route path="/knowledge" element={<KnowledgePage />} />
           <Route path="/publish" element={<SyncPage />} />
           <Route path="/growth" element={<InsightsPage />} />
-          <Route
-            path="/settings"
-            element={
-              <PlaceholderPage
-                title="设置"
-                milestone="M3 / M4"
-                desc="平台账号、平台分组、官方鱼骨API 与算力、数据备份将统一收进这里。"
-              />
-            }
-          />
+          <Route path="/settings" element={<SettingsPage />} />
           {/* v3 → v4 旧地址重定向：旧页面在后续里程碑替换，先保证绝不白屏 */}
           <Route path="/sync" element={<Navigate to="/publish" replace />} />
           <Route path="/compose" element={<Navigate to="/" replace />} />

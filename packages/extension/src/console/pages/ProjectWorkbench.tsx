@@ -5,6 +5,14 @@ import { scoreAeo, isLocalToolPlatform, type ContentProject } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { getProject, nextVersion, saveProject } from '../../lib/content/project-service'
 import type { Article } from '../lib/types'
+import { renderImageTextCards } from '../lib/card-render'
+import { getBrandProfile } from '../../lib/db/knowledge'
+import {
+  getPlatformPrefs,
+  listPresets,
+  resolvePresetPlatforms,
+  type PlatformPreset,
+} from '../../lib/db/presets'
 
 const STATUS_LABEL: Record<ContentProject['status'], string> = {
   draft: '草稿',
@@ -24,18 +32,36 @@ export function ProjectWorkbench() {
   const [project, setProject] = useState<ContentProject | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [renderingCards, setRenderingCards] = useState(false)
+  const [presets, setPresets] = useState<PlatformPreset[]>([])
+  const [selectedPlatformIds, setSelectedPlatformIds] = useState<string[]>([])
 
   useEffect(() => {
     let alive = true
+    let loaded: ContentProject | null = null
     getProject(id)
-      .then(p => {
+      .then(async p => {
+        loaded = p
         if (alive) setProject(p)
+        if (!p) return
+        const [presetList, prefs, brand] = await Promise.all([
+          listPresets(),
+          getPlatformPrefs(),
+          getBrandProfile(),
+        ])
+        if (!alive) return
+        setPresets(presetList)
+        const authed = useConsoleStore.getState().platforms.filter(x => x.isAuthenticated).map(x => x.id)
+        const resolved = resolvePresetPlatforms(presetList, prefs, authed, p.type)
+        setSelectedPlatformIds(resolved.platformIds)
+        void brand
       })
       .finally(() => {
         if (alive) setLoading(false)
       })
     return () => {
       alive = false
+      void loaded
     }
   }, [id])
 
@@ -83,29 +109,77 @@ export function ProjectWorkbench() {
   }
 
   const goPublish = async () => {
-    const saved = await save()
+    let saved = await save()
     if (!saved) return
+    let article: Article
     if (saved.type === 'imagetext') {
-      setNotice({ kind: 'info', text: '图文发布将在发布引擎升级后接入；当前可先复制卡片文案或通过导出使用' })
-      return
-    }
-    const article: Article = {
-      title: saved.title,
-      summary: saved.summary,
-      tags: saved.tags,
-      markdown: saved.master.markdown || '',
-      content: saved.master.markdown || '',
-      html: saved.master.html,
-      cover: saved.master.cover,
-      source: { platform: 'ai' },
+      const brand = await getBrandProfile().catch(() => null)
+      const draft = saved.master.imageText
+      if (!draft) return
+      setRenderingCards(true)
+      try {
+        const { draft: rendered } = await renderImageTextCards(draft, brand?.brandName || '')
+        saved = await saveProject({
+          ...saved,
+          master: { ...saved.master, imageText: rendered },
+        })
+        setProject(saved)
+      } finally {
+        setRenderingCards(false)
+      }
+      const images = (saved.master.imageText?.pages || []).map(p => p.cardImage || p.image).filter((x): x is string => !!x)
+      if (images.length === 0) {
+        setNotice({ kind: 'error', text: '卡片图合成失败：请检查浏览器是否允许 Canvas，或重新生成后再试' })
+        return
+      }
+      const caption = saved.master.imageText?.caption || ''
+      article = {
+        title: saved.title,
+        summary: caption,
+        tags: saved.tags,
+        markdown: caption,
+        content: caption,
+        contentType: 'imagetext',
+        images,
+        source: { platform: 'ai' },
+      }
+    } else {
+      article = {
+        title: saved.title,
+        summary: saved.summary,
+        tags: saved.tags,
+        markdown: saved.master.markdown || '',
+        content: saved.master.markdown || '',
+        html: saved.master.html,
+        cover: saved.master.cover,
+        source: { platform: 'ai' },
+      }
     }
     const store = useConsoleStore.getState()
     store.setArticle(article)
-    if (store.selectedPlatforms.length === 0) {
-      const ids = store.platforms.filter(p => p.isAuthenticated && !isLocalToolPlatform(p.id)).map(p => p.id)
-      if (ids.length) store.setSelected(ids)
-    }
+    const ids = selectedPlatformIds.length
+      ? selectedPlatformIds
+      : store.platforms.filter(p => p.isAuthenticated && !isLocalToolPlatform(p.id)).map(p => p.id)
+    if (ids.length) store.setSelected(ids)
     navigate('/publish')
+  }
+
+  const renderCards = async () => {
+    const draft = project.master.imageText
+    if (!draft) return
+    setRenderingCards(true)
+    try {
+      const brand = await getBrandProfile().catch(() => null)
+      const { draft: rendered, rendered: count } = await renderImageTextCards(draft, brand?.brandName || '')
+      const next = { ...project, master: { ...project.master, imageText: rendered } }
+      setProject(next)
+      await saveProject(next)
+      setNotice({ kind: 'ok', text: `已合成 ${count} 张卡片图` })
+    } catch (error) {
+      setNotice({ kind: 'error', text: `卡片图合成失败：${(error as Error).message}` })
+    } finally {
+      setRenderingCards(false)
+    }
   }
 
   const makeNext = async () => {
@@ -170,6 +244,13 @@ export function ProjectWorkbench() {
               />
             ) : (
               <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-muted-foreground">图文卡片（{project.master.imageText?.pages?.length || 0} 页）</span>
+                  <button className="uga-btn-secondary px-2.5 py-1 text-xs" onClick={() => void renderCards()} disabled={renderingCards}>
+                    {renderingCards ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                    生成卡片图
+                  </button>
+                </div>
                 <textarea
                   className="uga-input min-h-24 text-xs"
                   value={project.master.imageText?.caption || ''}
@@ -196,6 +277,9 @@ export function ProjectWorkbench() {
                         patchImageText({ pages })
                       }}
                     />
+                    {page.cardImage && (
+                      <img src={page.cardImage} alt={page.heading} className="sm:col-span-2 h-40 rounded-md border object-contain" />
+                    )}
                   </div>
                 ))}
               </div>
@@ -240,6 +324,37 @@ export function ProjectWorkbench() {
                 )}
               </>
             )}
+          </section>
+
+          <section className="uga-card p-4">
+            <h2 className="mb-2 text-sm font-medium">发布平台组</h2>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {presets.map(preset => {
+                const active = resolvePresetPlatforms(
+                  presets,
+                  { id: 'main', hiddenPlatformIds: [] },
+                  selectedPlatformIds,
+                  project.type
+                ).preset?.id === preset.id
+                return (
+                  <button
+                    key={preset.id}
+                    className={`rounded-md border px-2 py-1 text-[11px] ${active ? 'border-primary/50 bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/50'}`}
+                    onClick={async () => {
+                      const prefs = await getPlatformPrefs()
+                      const authed = useConsoleStore.getState().platforms.filter(x => x.isAuthenticated).map(x => x.id)
+                      const resolved = resolvePresetPlatforms(presets, prefs, authed, project.type)
+                      setSelectedPlatformIds(resolved.platformIds)
+                    }}
+                  >
+                    {preset.name}
+                  </button>
+                )
+              })}
+            </div>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              已选 {selectedPlatformIds.length} 个平台；在「设置 → 平台分组」可自定义推荐组与收纳平台。
+            </p>
           </section>
 
           <section className="uga-card p-4">

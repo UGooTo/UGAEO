@@ -113,6 +113,8 @@ export interface Article {
   imageCount?: number
   source?: { url?: string; platform?: string }
   platformContents?: Record<string, { html: string; markdown: string }>
+  contentType?: 'article' | 'imagetext'
+  images?: string[]
 }
 
 export interface ArticleSnapshot extends Article {

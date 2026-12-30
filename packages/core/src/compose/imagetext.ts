@@ -11,6 +11,7 @@
 import { extractJSON } from '../ai/client'
 import { buildKnowledgePrompt, readUsedRefIds, USED_REFS_OUTPUT_HINT } from '../knowledge/context'
 import type { RetrievedContext } from '../knowledge/types'
+export { layoutCardText, type CardTextLayout } from './card-layout'
 
 export interface ImageTextPage {
   id: string
@@ -24,6 +25,10 @@ export interface ImageTextPage {
   image?: string
   /** 图片生成失败时的原因，界面上要能看到而不是一直转圈 */
   imageError?: string
+  /** v4：合成后的文字卡片图（PNG dataURL，用于发布与导出） */
+  cardImage?: string
+  /** 合成时的输入 hash，未变化不重复合成 */
+  cardHash?: string
 }
 
 export interface ImageTextDraft {

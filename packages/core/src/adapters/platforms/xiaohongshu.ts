@@ -114,6 +114,13 @@ export class XiaohongshuAdapter extends PagePublishAdapter {
     /** 长文是纯文字，不强制图片；有图就顺手传 */
     requireImages: false,
 
+    /** v4：图文卡片发布（上传图文页签；发布走「发布笔记」） */
+    imageText: {
+      enabled: true,
+      entrySteps: [['上传图文', '上传图片', '图文']],
+      imageInputSelectors: ['input[type=file][accept*="image"]', 'input[type=file]'],
+      uploadWaitMs: 4500,
+    },
     /** 长文编辑器是重 SPA，模板和编辑器要好几秒才挂载 */
     extraWaitMs: 3000,
     waitMs: 20000,

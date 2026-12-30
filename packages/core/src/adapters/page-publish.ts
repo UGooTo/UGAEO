@@ -136,6 +136,16 @@ export interface PagePublishConfig {
    * 只按 editorUrl 查 Cookie 会漏，表现就是「明明登录了，扩展一直显示未登录」。
    * 配了这里就一起查，错误提示里的地址也换成它 —— 用户照着点过去才能真的登录。
    */
+  /**
+   * v4 图文卡片发布配置（可选）
+   * 仅在 Article.contentType==='imagetext' 时生效：入口文案与多图上传等待可按平台覆盖。
+   */
+  imageText?: {
+    enabled?: boolean
+    entrySteps?: string[][]
+    imageInputSelectors?: string[]
+    uploadWaitMs?: number
+  }
   loginUrl?: string
   /**
    * 登录提示补充（可选）
@@ -220,6 +230,9 @@ export interface InjectedPublishPayload {
   autoPublish: boolean
   waitMs: number
   stepWaitMs: number
+  imageText?: boolean
+  imageInputSelectors?: string[]
+  uploadWaitMs?: number
 }
 
 export type InjectedStage =
@@ -926,16 +939,25 @@ export async function injectedPublish(payload: InjectedPublishPayload): Promise<
   // ── 4. 图片 ──
   let imageCount = 0
   let fileInput: HTMLInputElement | null = null
-  for (const doc of collectDocs()) {
-    const found = doc.querySelector<HTMLInputElement>('input[type="file"][accept*="image"]')
-    if (found) {
-      fileInput = found
-      break
+  const fileSelectors = [...(payload.imageInputSelectors || []), 'input[type="file"][accept*="image"]', 'input[type="file"]']
+  for (const selector of fileSelectors) {
+    for (const doc of collectDocs()) {
+      let found: HTMLInputElement | null = null
+      try {
+        found = doc.querySelector<HTMLInputElement>(selector)
+      } catch {
+        found = null
+      }
+      if (found) {
+        fileInput = found
+        break
+      }
     }
+    if (fileInput) break
   }
   if (fileInput && payload.images.length > 0) {
     imageCount = await uploadImages(fileInput, payload.images)
-    await sleep(1500)
+    await sleep(payload.uploadWaitMs ?? 1500)
   }
   if (payload.requireImages && imageCount === 0) {
     return {
@@ -1414,7 +1436,16 @@ export abstract class PagePublishAdapter extends CodeAdapter {
     }
 
     const html = article.html || article.markdown || ''
-    const images = this.extractImages(html, article.cover)
+    const typedArticle = article as Article & { contentType?: 'article' | 'imagetext'; images?: string[] }
+    const isImageText = typedArticle.contentType === 'imagetext'
+    const imageTextImages = (typedArticle.images || []).filter(Boolean)
+    if (isImageText && imageTextImages.length === 0) {
+      return this.createResult(false, {
+        error: '图文发布需要卡片图片：请先在内容工作台点「生成卡片图」再发布',
+        postUrl: entries[0].url,
+      })
+    }
+    const images = isImageText ? imageTextImages : this.extractImages(html, article.cover)
 
     let lastFailure: InjectedPublishResult | null = null
     let lastError: string | null = null
@@ -1444,11 +1475,20 @@ export abstract class PagePublishAdapter extends CodeAdapter {
           publishTexts: this.pageConfig.publishTexts,
           draftTexts: this.pageConfig.draftTexts ?? [],
           confirmTexts: this.pageConfig.confirmTexts ?? [],
-          entrySteps: this.pageConfig.entrySteps ?? [],
-          prepareSteps: this.pageConfig.prepareSteps ?? [],
+          entrySteps: isImageText && this.pageConfig.imageText?.entrySteps
+            ? this.pageConfig.imageText.entrySteps
+            : (this.pageConfig.entrySteps ?? []),
+          prepareSteps: isImageText ? [] : (this.pageConfig.prepareSteps ?? []),
           entryTexts: this.pageConfig.entryTexts ?? [],
-          requireImages: this.pageConfig.requireImages ?? false,
+          requireImages: isImageText ? true : (this.pageConfig.requireImages ?? false),
           autoPublish,
+          ...(isImageText
+            ? {
+                imageText: true,
+                imageInputSelectors: this.pageConfig.imageText?.imageInputSelectors,
+                uploadWaitMs: this.pageConfig.imageText?.uploadWaitMs ?? 2500,
+              }
+            : {}),
           // 备用入口少等一会儿：前面已经用尽了主入口的等待时间，
           // 再各等 20 秒会让一次同步卡到分钟级
           waitMs: index === 0 ? (this.pageConfig.waitMs ?? 12000) : Math.min(this.pageConfig.waitMs ?? 12000, 8000),
