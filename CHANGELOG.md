@@ -6,6 +6,25 @@
 
 ## Unreleased
 
+### M5 归因 v2 + 增长页（完成）
+- 数据模型：`PublishJob` / `MetricSnapshotRecord` / `TouchRecord` / `Lead` / `Review`（core insights/types）；新增仓库 `lib/db/{jobs,metrics,leads,reviews}`
+- 归因（纯函数、零 AI）：`resolveLeadAttribution`（归因码精确 → 人工 → 平台+14 天时间窗+关键词推断 → 未知）、`keywordSet` / `jaccardSimilarity`
+- 增长聚合：`buildGrowthReport`（每项目×平台取最新快照、KPI、平台成功率、14 天趋势、来源计数）、`buildKnowledgeRoi`（资料引用 → 有效询盘/成交 + 资料缺口）；200 项目/2000 快照/500 线索性能测试 <150ms
+- 复盘：`buildReviewDigest`（确定性 digest + hash，数据没变不重复调 AI）；`leadExtract` / `weeklyReview` AI 任务（提示词 + JSON 白名单校验，动作类型仅 create_next / adjust_presets / experiment_title / add_knowledge / fix_platform / text）；`background/review-service` 落 `reviews` 并支持缓存
+- 采集三层：A 层 `lib/attribution/{fetchers,collector}`（从 `publishJobs` 取已发布目标，CSDN / 掘金 / 知乎写 `source:'api'`，20h 内不重复）；B 层 `lib/attribution/probes`（后台页面读数配置全部 `enabled:false`，真机验收后再开；含 `parseMetricText` / `matchProbeMetrics` 纯函数与串行 runner）；C 层工作台与增长页手动回填（`source:'manual'`）
+- 线索箱：`lib/attribution/lead-ai`（粘贴 → 归因码识别 → AI 抽取 → 联系方式规范化与去重 hash → 归属判定 → 落库；无 Key 降级保存原文）、`patchLead` 改状态/金额/人工改归属；线索箱含状态流转、归属修改、两条本地回复草稿（可复制、绝不自动发）
+- 后台：新增消息 `METRICS_SYNC_V2` / `REVIEW_GENERATE`，定时任务 `ugaeo_metrics_v2`（每日）、`ugaeo_weekly_review`（每周）
+- 增长页 `/growth`（替代旧 Insights 路由）：总览（KPI / 趋势切换 / 内容效果表 / 回填）、线索、复盘（执行动作：出一版 / 调平台分组 / 补资料 / 换标题角度）、资料回报（引用→询盘→成交 + 资料缺口）
+- 测试：新增 core 预检 / 归因 / 增长聚合 / digest / 线索复盘解析单测；extension 发布服务 / 线索 / 指标采集 / 复盘服务单测；**core 343 例、extension 308 例、account 5 例全过**；扩展构建通过
+
+### M4 完成：统一发布页 + 发布预检 + 项目级发布服务
+- `core/publish/preflight`（纯函数）：可发 / 需登录 / 无能力 / 不支持图文 / 未知平台 + 内容侧警告（AI 未配置、缺卡片图、标题为空或超长）
+- `lib/content/{article-builder,publish-service,preflight-service}`：项目 → Article（图文走 `contentType:'imagetext'` + 卡片图），发布模式先 AI 补齐平台标题/摘要/标签写入 variants（主稿 hash 未变复用），调 `SYNC_ARTICLE` 后落 `PublishJob`、推导项目状态（草稿成功=ready、仅草稿=ready、混合=partial）、登记归因码 `touches`
+- 工作台重构：右上「发布」打开 `PublishPreflightDrawer`（只存草稿 / AI 一键发布）、发布记录时间线（成功/失败/草稿、错误原因、打开链接）、效果数据手动回填
+- 新发布页 `/publish`：筛选（全部/待发/草稿/发布中/已发布/失败）、待处理与可继续发布计数、平台结果 pill、草稿完成后「发布这 N 篇草稿」、失败重试入口；删除旧 `Sync.tsx` 与 `PublishSources.tsx`（旧三来源入口彻底移除）
+- 路由：`/growth` → `GrowthPage`，`/publish` → `PublishPage`；`m0-baseline` 守卫测试改为盯新发布页
+- 余留到下一里程碑 / P1：卡片导出 PNG 包、小红书/抖音图文真机验收选择器、飞书/docx/pdf 专用导入器、图文发布更多平台配置（未实测平台一律由预检降级）
+
 ### M4 阶段进展：平台分组、设置页与通用图文发布（第一阶段）
 - 新增平台分组仓库 `lib/db/presets`（内置长文主力 / 图文卡片 / 全部已登录，支持自定义成员、默认推荐组、收纳平台）+ 单测
 - 新增控制台「设置」页：平台账号状态与去登录、平台分组管理、AI 与算力说明（内嵌官方鱼骨API 配置）、平台维护占位

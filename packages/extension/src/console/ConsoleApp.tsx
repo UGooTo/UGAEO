@@ -3,8 +3,8 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { WorkspacePage } from './pages/Workspace'
 import { ProjectWorkbench } from './pages/ProjectWorkbench'
-import { SyncPage } from './pages/Sync'
-import { InsightsPage } from './pages/Insights'
+import { PublishPage } from './pages/Publish'
+import { GrowthPage } from './pages/Growth'
 import { KnowledgePage } from './pages/Knowledge'
 import { SettingsPage } from './pages/Settings'
 import { ensureMigrated } from '../lib/db/migrations'
@@ -44,8 +44,8 @@ export default function ConsoleApp() {
           <Route path="/" element={<WorkspacePage />} />
           <Route path="/project/:id" element={<ProjectWorkbench />} />
           <Route path="/knowledge" element={<KnowledgePage />} />
-          <Route path="/publish" element={<SyncPage />} />
-          <Route path="/growth" element={<InsightsPage />} />
+          <Route path="/publish" element={<PublishPage />} />
+          <Route path="/growth" element={<GrowthPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           {/* v3 → v4 旧地址重定向：旧页面在后续里程碑替换，先保证绝不白屏 */}
           <Route path="/sync" element={<Navigate to="/publish" replace />} />

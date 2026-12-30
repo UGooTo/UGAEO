@@ -96,6 +96,8 @@ export type AITask =
       sections?: number
     } & AITaskBase)
   | ({ type: 'brandProfile'; sourceText: string } & AITaskBase)
+  | ({ type: 'leadExtract'; text: string; projectTitle?: string; platform?: string } & AITaskBase)
+  | ({ type: 'weeklyReview'; digest: string } & AITaskBase)
   | ({
       /** 图文（图片 + 文案）策划：标题 / 文案 / 话题 / 每页要点与画面描述 */
       type: 'imagetext'
@@ -497,6 +499,17 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
       case 'brandProfile': {
         const profile = await processor.generateBrandProfile(task.sourceText)
         return { ok: true, data: profile }
+      }
+      case 'leadExtract': {
+        const lead = await processor.extractLead(task.text, {
+          projectTitle: task.projectTitle,
+          platform: task.platform,
+        })
+        return { ok: true, data: lead }
+      }
+      case 'weeklyReview': {
+        const review = await processor.generateWeeklyReview(task.digest)
+        return { ok: true, data: review }
       }
       case 'imagetext': {
         if (!processor.generateImageText) {

@@ -243,6 +243,26 @@ vi.mock('@ugaeo/core', async () => {
     USED_REFS_OUTPUT_HINT: actual.USED_REFS_OUTPUT_HINT,
     KNOWLEDGE_PROMPT_GUARD: actual.KNOWLEDGE_PROMPT_GUARD,
     scoreAeo: actual.scoreAeo,
+    // v4 M4/M5 新增纯函数
+    preflightPublish: actual.preflightPublish,
+    IMAGE_TEXT_PLATFORMS: actual.IMAGE_TEXT_PLATFORMS,
+    resolveLeadAttribution: actual.resolveLeadAttribution,
+    keywordSet: actual.keywordSet,
+    jaccardSimilarity: actual.jaccardSimilarity,
+    leadDedupeKey: actual.leadDedupeKey,
+    readAttributionCode: actual.readAttributionCode,
+    normalizePhone: actual.normalizePhone,
+    normalizeWechat: actual.normalizeWechat,
+    normalizeEmail: actual.normalizeEmail,
+    parseLeadExtract: actual.parseLeadExtract,
+    parseWeeklyReview: actual.parseWeeklyReview,
+    buildGrowthReport: actual.buildGrowthReport,
+    buildKnowledgeRoi: actual.buildKnowledgeRoi,
+    buildReviewDigest: actual.buildReviewDigest,
+    publishedResultsOf: actual.publishedResultsOf,
+    isQualifiedLead: actual.isQualifiedLead,
+    leadExtractPrompt: actual.leadExtractPrompt,
+    weeklyReviewPrompt: actual.weeklyReviewPrompt,
   }
 })
 

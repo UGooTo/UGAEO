@@ -1,12 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CopyCheck, Loader2, Send, Sparkles } from 'lucide-react'
-import { scoreAeo, isLocalToolPlatform, type ContentProject } from '@ugaeo/core'
+import { ArrowLeft, CheckCircle2, CopyCheck, History, Loader2, Send, Sparkles, XCircle } from 'lucide-react'
+import { scoreAeo, type ContentProject, type MetricSnapshotRecord, type PublishJob } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { getProject, nextVersion, saveProject } from '../../lib/content/project-service'
-import type { Article } from '../lib/types'
+import { publishProject } from '../../lib/content/publish-service'
 import { renderImageTextCards } from '../lib/card-render'
 import { getBrandProfile } from '../../lib/db/knowledge'
+import { listJobsByProject } from '../../lib/db/jobs'
+import { listSnapshotsByProject, saveSnapshot } from '../../lib/db/metrics'
+import { getAISettings, isAIReady } from '../../lib/ai-settings'
+import { trackEvent } from '../../lib/account/telemetry'
+import { formatRelative } from '../lib/format'
+import { PublishPreflightDrawer } from '../components/PublishPreflightDrawer'
 import {
   getPlatformPrefs,
   listPresets,
@@ -25,45 +31,72 @@ const STATUS_LABEL: Record<ContentProject['status'], string> = {
   reviewed: '已复盘',
 }
 
+const SOURCE_LABEL: Record<string, string> = { api: '自动', page: '页面', manual: '手填' }
+
+const METRIC_FIELDS = ['views', 'likes', 'comments', 'collects', 'shares'] as const
+const METRIC_LABEL: Record<(typeof METRIC_FIELDS)[number], string> = {
+  views: '阅读',
+  likes: '点赞',
+  comments: '评论',
+  collects: '收藏',
+  shares: '转发',
+}
+
 export function ProjectWorkbench() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const setNotice = useConsoleStore(s => s.setNotice)
+  const platforms = useConsoleStore(s => s.platforms)
   const [project, setProject] = useState<ContentProject | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [renderingCards, setRenderingCards] = useState(false)
+  const [publishing, setPublishing] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const [presets, setPresets] = useState<PlatformPreset[]>([])
   const [selectedPlatformIds, setSelectedPlatformIds] = useState<string[]>([])
+  const [aiReady, setAiReady] = useState(false)
+  const [jobs, setJobs] = useState<PublishJob[]>([])
+  const [snapshots, setSnapshots] = useState<MetricSnapshotRecord[]>([])
+  const [backfillPlatform, setBackfillPlatform] = useState('')
+  const [backfillValues, setBackfillValues] = useState<Record<string, string>>({})
+
+  const refreshHistory = useCallback(async (projectId: string) => {
+    const [jobList, snapList] = await Promise.all([
+      listJobsByProject(projectId).catch(() => [] as PublishJob[]),
+      listSnapshotsByProject(projectId).catch(() => [] as MetricSnapshotRecord[]),
+    ])
+    setJobs(jobList)
+    setSnapshots(snapList)
+    setBackfillPlatform(prev => prev || jobList.flatMap(j => j.results || []).map(r => r.platform).find(Boolean) || '')
+  }, [])
 
   useEffect(() => {
     let alive = true
-    let loaded: ContentProject | null = null
     getProject(id)
       .then(async p => {
-        loaded = p
         if (alive) setProject(p)
         if (!p) return
-        const [presetList, prefs, brand] = await Promise.all([
-          listPresets(),
-          getPlatformPrefs(),
-          getBrandProfile(),
-        ])
+        const [presetList, prefs] = await Promise.all([listPresets(), getPlatformPrefs()])
         if (!alive) return
         setPresets(presetList)
         const authed = useConsoleStore.getState().platforms.filter(x => x.isAuthenticated).map(x => x.id)
         const resolved = resolvePresetPlatforms(presetList, prefs, authed, p.type)
         setSelectedPlatformIds(resolved.platformIds)
-        void brand
+        await refreshHistory(p.id)
       })
       .finally(() => {
         if (alive) setLoading(false)
       })
+    getAISettings()
+      .then(settings => {
+        if (alive) setAiReady(settings.enabled && isAIReady(settings))
+      })
+      .catch(() => {})
     return () => {
       alive = false
-      void loaded
     }
-  }, [id])
+  }, [id, refreshHistory])
 
   const aeo = useMemo(() => {
     if (!project) return null
@@ -108,77 +141,68 @@ export function ProjectWorkbench() {
     }
   }
 
-  const goPublish = async () => {
-    let saved = await save()
-    if (!saved) return
-    let article: Article
-    if (saved.type === 'imagetext') {
-      const brand = await getBrandProfile().catch(() => null)
-      const draft = saved.master.imageText
-      if (!draft) return
-      setRenderingCards(true)
-      try {
-        const { draft: rendered } = await renderImageTextCards(draft, brand?.brandName || '')
-        saved = await saveProject({
-          ...saved,
-          master: { ...saved.master, imageText: rendered },
-        })
-        setProject(saved)
-      } finally {
-        setRenderingCards(false)
-      }
-      const images = (saved.master.imageText?.pages || []).map(p => p.cardImage || p.image).filter((x): x is string => !!x)
-      if (images.length === 0) {
-        setNotice({ kind: 'error', text: '卡片图合成失败：请检查浏览器是否允许 Canvas，或重新生成后再试' })
-        return
-      }
-      const caption = saved.master.imageText?.caption || ''
-      article = {
-        title: saved.title,
-        summary: caption,
-        tags: saved.tags,
-        markdown: caption,
-        content: caption,
-        contentType: 'imagetext',
-        images,
-        source: { platform: 'ai' },
-      }
-    } else {
-      article = {
-        title: saved.title,
-        summary: saved.summary,
-        tags: saved.tags,
-        markdown: saved.master.markdown || '',
-        content: saved.master.markdown || '',
-        html: saved.master.html,
-        cover: saved.master.cover,
-        source: { platform: 'ai' },
-      }
-    }
-    const store = useConsoleStore.getState()
-    store.setArticle(article)
-    const ids = selectedPlatformIds.length
-      ? selectedPlatformIds
-      : store.platforms.filter(p => p.isAuthenticated && !isLocalToolPlatform(p.id)).map(p => p.id)
-    if (ids.length) store.setSelected(ids)
-    navigate('/publish')
-  }
-
-  const renderCards = async () => {
+  const renderCards = async (): Promise<ContentProject | null> => {
     const draft = project.master.imageText
-    if (!draft) return
+    if (!draft) return project
     setRenderingCards(true)
     try {
       const brand = await getBrandProfile().catch(() => null)
       const { draft: rendered, rendered: count } = await renderImageTextCards(draft, brand?.brandName || '')
-      const next = { ...project, master: { ...project.master, imageText: rendered } }
+      const next = await saveProject({ ...project, master: { ...project.master, imageText: rendered } })
       setProject(next)
-      await saveProject(next)
-      setNotice({ kind: 'ok', text: `已合成 ${count} 张卡片图` })
+      setNotice({ kind: 'ok', text: count ? `已合成 ${count} 张卡片图` : '卡片图已是最新' })
+      return next
     } catch (error) {
       setNotice({ kind: 'error', text: `卡片图合成失败：${(error as Error).message}` })
+      return null
     } finally {
       setRenderingCards(false)
+    }
+  }
+
+  const runPublish = async (mode: 'draft' | 'publish', platformIds: string[]) => {
+    let saved = await save()
+    if (!saved) return
+    if (saved.type === 'imagetext') {
+      const rendered = await renderCards()
+      if (!rendered) return
+      saved = rendered
+      const images = (saved.master.imageText?.pages || []).map(p => p.cardImage || p.image).filter(Boolean)
+      if (!images.length) {
+        setNotice({ kind: 'error', text: '卡片图合成失败：请检查浏览器是否允许 Canvas，或重新生成后再试' })
+        return
+      }
+    }
+    setPublishing(true)
+    trackEvent('publish_started', { mode, platform_count: platformIds.length }).catch(() => {})
+    try {
+      const result = await publishProject({
+        project: saved,
+        platformIds,
+        mode,
+        platforms: platforms.map(p => ({ id: p.id, name: p.name })),
+      })
+      setProject(result.project)
+      await refreshHistory(result.project.id)
+      setDrawerOpen(false)
+
+      if (result.error && !result.results.length) {
+        setNotice({ kind: 'error', text: `发布失败：${result.error}` })
+      } else {
+        const okCount = result.results.filter(r => r.success).length
+        const failCount = result.results.length - okCount
+        const draftOnly = result.results.filter(r => r.success && r.draftOnly !== false).length
+        const text =
+          mode === 'draft'
+            ? `已存为草稿：${okCount} 个平台${failCount ? `，${failCount} 个失败` : ''}`
+            : `发布完成：${okCount} 个平台${draftOnly ? `（其中 ${draftOnly} 个仅存草稿）` : ''}${failCount ? `，${failCount} 个失败` : ''}`
+        setNotice({ kind: failCount && !okCount ? 'error' : 'ok', text })
+        trackEvent('publish_completed', { mode, platform_count: platformIds.length, success: okCount, result: failCount ? 'partial' : 'ok' }).catch(() => {})
+      }
+    } catch (error) {
+      setNotice({ kind: 'error', text: `发布失败：${(error as Error).message}` })
+    } finally {
+      setPublishing(false)
     }
   }
 
@@ -190,6 +214,45 @@ export function ProjectWorkbench() {
     navigate(`/project/${next.id}`)
   }
 
+  const submitBackfill = async () => {
+    const platform = backfillPlatform.trim()
+    if (!platform) {
+      setNotice({ kind: 'error', text: '先选择一个平台' })
+      return
+    }
+    const metrics: Partial<Record<(typeof METRIC_FIELDS)[number], number>> = {}
+    for (const field of METRIC_FIELDS) {
+      const raw = (backfillValues[field] || '').trim()
+      if (!raw) continue
+      const num = Number(raw)
+      if (Number.isFinite(num) && num >= 0) metrics[field] = Math.round(num)
+    }
+    if (!Object.keys(metrics).length) {
+      setNotice({ kind: 'error', text: '至少填写一个数字（如阅读数）' })
+      return
+    }
+    const now = Date.now()
+    await saveSnapshot({
+      id: `snap-manual-${project.id}-${platform}-${now}`,
+      projectId: project.id,
+      platform,
+      at: now,
+      source: 'manual',
+      ...metrics,
+    })
+    setBackfillValues({})
+    await refreshHistory(project.id)
+    setNotice({ kind: 'ok', text: `已回填 ${platform} 的数据` })
+  }
+
+  const platformOptions = Array.from(
+    new Set([
+      ...jobs.flatMap(j => j.results || []).map(r => r.platform),
+      ...snapshots.map(s => s.platform),
+      ...selectedPlatformIds,
+    ])
+  )
+
   return (
     <div className="mx-auto w-full max-w-[1120px] space-y-4">
       <div className="flex items-center gap-2 text-xs">
@@ -198,6 +261,7 @@ export function ProjectWorkbench() {
         </button>
         <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{STATUS_LABEL[project.status]}</span>
         <span className="text-muted-foreground">v{project.version}</span>
+        {project.parentId && <span className="text-[10px] text-muted-foreground">迭代自上一版</span>}
         <div className="ml-auto flex items-center gap-2">
           <button className="uga-btn-secondary px-3 py-1.5" onClick={() => void save()} disabled={saving}>
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CopyCheck className="h-3.5 w-3.5" />}
@@ -206,8 +270,9 @@ export function ProjectWorkbench() {
           <button className="uga-btn-ghost px-3 py-1.5" onClick={() => void makeNext()}>
             基于此出新版
           </button>
-          <button className="uga-btn-primary px-3 py-1.5" onClick={() => void goPublish()}>
-            <Send className="h-3.5 w-3.5" /> 去发布
+          <button className="uga-btn-primary px-3 py-1.5" onClick={() => setDrawerOpen(true)} disabled={publishing || renderingCards}>
+            {publishing || renderingCards ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+            发布
           </button>
         </div>
       </div>
@@ -285,6 +350,109 @@ export function ProjectWorkbench() {
               </div>
             )}
           </section>
+
+          {/* 发布记录与效果回填（M5） */}
+          <section className="uga-card space-y-3 p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-1.5 text-sm font-medium">
+                <History className="h-4 w-4" /> 发布记录
+              </h2>
+              <button className="text-[11px] text-primary hover:underline" onClick={() => navigate('/publish')}>
+                查看全部
+              </button>
+            </div>
+            {jobs.length === 0 ? (
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                还没有发布记录。点右上角「发布」选择平台：可以只存草稿，也可以让 AI 生成各平台标题后一键发布。
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {jobs.map(job => (
+                  <div key={job.id} className="rounded-lg border p-2.5 text-[11px]">
+                    <div className="mb-1.5 flex items-center gap-2">
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">{job.kind === 'draft' ? '存草稿' : '发布'}</span>
+                      <span className="text-muted-foreground">{formatRelative(job.finishedAt || job.startedAt || Date.now())}</span>
+                      <span className="ml-auto text-muted-foreground">
+                        成功 {job.results.filter(r => r.success).length}/{job.results.length}
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      {job.results.map(result => (
+                        <div key={result.platform} className="flex items-start gap-1.5">
+                          {result.success ? (
+                            <CheckCircle2 className="mt-0.5 h-3 w-3 flex-shrink-0 text-emerald-600" />
+                          ) : (
+                            <XCircle className="mt-0.5 h-3 w-3 flex-shrink-0 text-red-600" />
+                          )}
+                          <span className="w-20 flex-shrink-0 truncate">{platforms.find(p => p.id === result.platform)?.name || result.platform}</span>
+                          <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                            {result.success
+                              ? result.draftOnly
+                                ? '已存草稿'
+                                : result.postUrl || '已发布'
+                              : result.error || result.message || '发布失败'}
+                          </span>
+                          {result.success && result.postUrl && !result.draftOnly && (
+                            <button
+                              className="flex-shrink-0 text-primary hover:underline"
+                              onClick={() => chrome.tabs.create({ url: result.postUrl! }).catch(() => {})}
+                            >
+                              打开
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="border-t pt-3">
+              <h3 className="mb-2 text-xs font-medium">效果数据回填</h3>
+              {snapshots.length > 0 && (
+                <div className="mb-2 space-y-1 text-[11px] text-muted-foreground">
+                  {snapshots.slice(-3).reverse().map(snap => (
+                    <div key={snap.id} className="flex items-center gap-2">
+                      <span className="w-20 truncate">{platforms.find(p => p.id === snap.platform)?.name || snap.platform}</span>
+                      <span>阅读 {snap.views ?? '—'} · 赞 {snap.likes ?? '—'} · 评 {snap.comments ?? '—'}</span>
+                      <span className="ml-auto rounded bg-muted px-1 text-[10px]">{SOURCE_LABEL[snap.source] || snap.source}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <select
+                  className="uga-input h-8 w-28 text-[11px]"
+                  value={backfillPlatform}
+                  onChange={e => setBackfillPlatform(e.target.value)}
+                >
+                  <option value="">选择平台</option>
+                  {platformOptions.map(pid => (
+                    <option key={pid} value={pid}>
+                      {platforms.find(p => p.id === pid)?.name || pid}
+                    </option>
+                  ))}
+                </select>
+                {METRIC_FIELDS.map(field => (
+                  <input
+                    key={field}
+                    className="uga-input h-8 w-16 text-[11px]"
+                    placeholder={METRIC_LABEL[field]}
+                    inputMode="numeric"
+                    value={backfillValues[field] || ''}
+                    onChange={e => setBackfillValues(prev => ({ ...prev, [field]: e.target.value }))}
+                  />
+                ))}
+                <button className="uga-btn-secondary h-8 px-2.5 text-[11px]" onClick={() => void submitBackfill()}>
+                  保存回填
+                </button>
+              </div>
+              <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted-foreground">
+                阅读/点赞可从各平台后台抄过来；CSDN、掘金、知乎会在增长页「刷新数据」时自动取数。
+              </p>
+            </div>
+          </section>
         </div>
 
         <div className="space-y-3">
@@ -353,7 +521,7 @@ export function ProjectWorkbench() {
               })}
             </div>
             <p className="text-[11px] leading-relaxed text-muted-foreground">
-              已选 {selectedPlatformIds.length} 个平台；在「设置 → 平台分组」可自定义推荐组与收纳平台。
+              已选 {selectedPlatformIds.length} 个平台；点「发布」会先做预检，在「设置 → 平台分组」可自定义推荐组与收纳平台。
             </p>
           </section>
 
@@ -375,10 +543,21 @@ export function ProjectWorkbench() {
           </section>
 
           <section className="uga-card p-4 text-[11px] leading-relaxed text-muted-foreground">
-            当前编辑会自动暂存；点「保存」写入知识库（生成内容资产）。下一里程碑将接入平台推荐组、预检与一键发布到草稿箱/直发。
+            当前编辑会自动暂存；点「保存」写入知识库（生成内容资产）。发布后到「增长」看效果、记线索、做复盘。
           </section>
         </div>
       </div>
+
+      <PublishPreflightDrawer
+        open={drawerOpen}
+        project={project}
+        platformIds={selectedPlatformIds.length ? selectedPlatformIds : platforms.filter(p => p.isAuthenticated).map(p => p.id)}
+        aiReady={aiReady}
+        busy={publishing || renderingCards}
+        onClose={() => setDrawerOpen(false)}
+        onPublish={(mode, ids) => void runPublish(mode, ids)}
+        onGenerateCards={() => void renderCards()}
+      />
     </div>
   )
 }

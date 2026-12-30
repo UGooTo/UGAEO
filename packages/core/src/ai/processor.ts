@@ -30,6 +30,8 @@ import {
   type ImageTextResult,
 } from '../compose/imagetext'
 import { brandProfilePrompt, parseBrandProfile } from './brand-profile'
+import { leadExtractPrompt, parseLeadExtract, type LeadExtractResult } from './lead'
+import { parseWeeklyReview, weeklyReviewPrompt, type WeeklyReviewParsed } from './weekly-review'
 import { buildKnowledgePrompt } from '../knowledge/context'
 import type { RetrievedContext } from '../knowledge/types'
 import type { BrandProfile } from '../knowledge/types'
@@ -265,6 +267,34 @@ export class OpenAIProcessor implements AIProcessor {
     const profile = parseBrandProfile(raw)
     if (!profile) throw new Error('AI 没有返回可用的品牌档案，请重试')
     return profile
+  }
+
+  /** v4 M5：从咨询文本抽取结构化线索（light 模型，maxTokens 600） */
+  async extractLead(text: string, context?: { projectTitle?: string; platform?: string }): Promise<LeadExtractResult> {
+    const raw = await this.client.chat(
+      [
+        { role: 'system', content: SYSTEM_EDITOR },
+        { role: 'user', content: leadExtractPrompt(text, context) },
+      ],
+      { temperature: 0.1, maxTokens: 600 }
+    )
+    const parsed = parseLeadExtract(raw)
+    if (!parsed) throw new Error('AI 没有返回可用的线索信息，可手工填写')
+    return parsed
+  }
+
+  /** v4 M5：周复盘（输入确定性 digest，输出结论与下一步动作） */
+  async generateWeeklyReview(digestText: string): Promise<WeeklyReviewParsed> {
+    const raw = await this.client.chat(
+      [
+        { role: 'system', content: SYSTEM_EDITOR },
+        { role: 'user', content: weeklyReviewPrompt(digestText) },
+      ],
+      { temperature: 0.3, maxTokens: 1600 }
+    )
+    const parsed = parseWeeklyReview(raw)
+    if (!parsed) throw new Error('AI 没有返回可用的复盘结果，请重试')
+    return parsed
   }
 
   /**

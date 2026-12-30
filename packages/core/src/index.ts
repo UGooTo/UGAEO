@@ -34,6 +34,9 @@ export * from './aeo'
 // 本地知识库模型与检索
 export * from './knowledge'
 
+// v4 发布前预检
+export * from './publish'
+
 // 更新检查（版本号比较）
 export * from './update'
 

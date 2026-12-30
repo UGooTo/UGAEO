@@ -101,3 +101,96 @@ export function interactionOf(s: MetricsSnapshot | undefined): number {
 export function isEffectiveTarget(t: PublishTarget): boolean {
   return t.urlKind === 'published'
 }
+
+
+// ---------------------------------------------------------------------------
+// v4：统一内容项目链路（PublishJob / 指标快照 / 线索 / 复盘）
+// 字段定义见 docs/产品迭代开发方案-v4-终极执行版.md §3.3
+// ---------------------------------------------------------------------------
+
+import type { SyncResult } from '../types'
+
+export type AttributionMethod = 'exact' | 'inferred' | 'manual' | 'unknown'
+export type AttributionConfidence = 'high' | 'medium' | 'low'
+export type LeadStage = 'new' | 'contacted' | 'qualified' | 'lost' | 'won'
+
+export interface PublishJob {
+  id: string
+  projectId: string
+  syncId: string
+  kind: 'draft' | 'publish' | 'publishDraft'
+  platforms: string[]
+  results: SyncResult[]
+  status: 'queued' | 'running' | 'completed' | 'failed'
+  scheduledAt?: number
+  startedAt?: number
+  finishedAt?: number
+}
+
+/** IndexedDB metricSnapshots 表的行；at 指这一条快照的采集时间 */
+export interface MetricSnapshotRecord extends MetricsSnapshot {
+  id: string
+  projectId: string
+  platform: string
+}
+
+/** 归因短链点击 / 扫码（P1 可选回传） */
+export interface TouchRecord {
+  id: string
+  projectId: string
+  platform?: string
+  code: string
+  url?: string
+  at: number
+  source?: string
+}
+
+export interface LeadContact {
+  name?: string
+  phone?: string
+  wechat?: string
+  email?: string
+}
+
+export interface Lead {
+  id: string
+  projectId?: string
+  platform?: string
+  channel: InquiryChannel
+  text?: string
+  contact?: LeadContact
+  intent?: string
+  product?: string
+  amount?: number
+  stage: LeadStage
+  code?: string
+  attribution: { method: AttributionMethod; confidence: AttributionConfidence; reason?: string }
+  dedupeHash?: string
+  createdAt: number
+  updatedAt: number
+}
+
+export interface ReviewAction {
+  id: string
+  type: 'create_next' | 'adjust_presets' | 'experiment_title' | 'add_knowledge' | 'fix_platform' | 'text'
+  title: string
+  reason: string
+  projectId?: string
+  platform?: string
+  payload?: Record<string, unknown>
+  done?: boolean
+}
+
+export interface Review {
+  id: string
+  createdAt: number
+  periodStart?: number
+  periodEnd: number
+  contentIds: string[]
+  kpi: Record<string, number>
+  digestHash?: string
+  digest?: unknown
+  aiSummary: string
+  findings: string[]
+  actions: ReviewAction[]
+}

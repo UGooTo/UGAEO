@@ -24,7 +24,7 @@ describe('特征开关默认值', () => {
 describe('M0 主界面收口', () => {
   const app = read('src/console/ConsoleApp.tsx')
   const layout = read('src/console/components/Layout.tsx')
-  const sync = read('src/console/pages/Sync.tsx')
+  const publish = read('src/console/pages/Publish.tsx')
   const aiSettings = read('src/console/components/AIModelSettings.tsx')
 
   it('ConsoleApp 不再挂载 AI 对话、个人中心与旧页面', () => {
@@ -48,9 +48,9 @@ describe('M0 主界面收口', () => {
     expect(layout).not.toContain("import { UserMenu }")
   })
 
-  it('同步页已移除「让 AI 定选题」入口', () => {
-    expect(sync).not.toContain('/ai-chat')
-    expect(sync).not.toContain('定选题')
+  it('发布页已移除「让 AI 定选题」入口', () => {
+    expect(publish).not.toContain('/ai-chat')
+    expect(publish).not.toContain('定选题')
   })
 
   it('AI 设置不再展示域名，统一显示官方鱼骨API', () => {

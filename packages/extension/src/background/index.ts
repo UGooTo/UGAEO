@@ -64,6 +64,11 @@ import {
   saveUpdateSettings,
 } from './update-service'
 import { syncAllMetrics } from './metrics-service'
+import { syncAllMetricsV2, collectTargets } from '../lib/attribution/collector'
+import { runPageProbes, ENABLED_PROBES } from '../lib/attribution/probes'
+import { generateWeeklyReview } from './review-service'
+import { listJobs as listPublishJobs } from '../lib/db/jobs'
+import { listProjects as listAllProjects } from '../lib/db/projects'
 import {
   addScheduledJob,
   cancelScheduledJob,
@@ -145,6 +150,8 @@ type MessageAction =
   | { type: 'UPDATE_SETTINGS_SET'; payload: { autoCheck?: boolean } }
   | { type: 'TELEMETRY_FLUSH' }
   | { type: 'AI_EMBED'; payload: { texts: string[]; model?: string } }
+  | { type: 'METRICS_SYNC_V2'; payload?: { force?: boolean } }
+  | { type: 'REVIEW_GENERATE'; payload?: { force?: boolean } }
 
 /**
  * 消息处理
@@ -786,6 +793,30 @@ async function handleMessage(message: MessageAction, sender?: chrome.runtime.Mes
         .catch(error => ({ ok: false, error: (error as Error).message }))
     }
 
+    case 'METRICS_SYNC_V2': {
+      // 增长页「刷新数据」：A 层公开接口 + B 层已验收的页面读数
+      try {
+        const result = await syncAllMetricsV2({ force: message.payload?.force === true })
+        let probes: unknown
+        if (ENABLED_PROBES.length) {
+          const [jobs, projects] = await Promise.all([listPublishJobs(), listAllProjects()])
+          const targets = collectTargets(jobs, new Map(projects.map(p => [p.id, p.title || ''])))
+          probes = await runPageProbes(targets).catch(() => undefined)
+        }
+        return { ok: true, data: { ...result, ...(probes ? { probes } : {}) } }
+      } catch (error) {
+        return { ok: false, error: (error as Error).message }
+      }
+    }
+
+    case 'REVIEW_GENERATE': {
+      // 增长页「生成复盘」
+      return await generateWeeklyReview({ force: message.payload?.force === true }).catch(error => ({
+        ok: false,
+        error: (error as Error).message,
+      }))
+    }
+
     case 'SCHEDULE_CREATE': {
       const { article, platforms, publishAt, draftOnlyByPlatform, kind, draftRefs, title } = message.payload
       if (!platforms?.length) {
@@ -1183,6 +1214,9 @@ chrome.alarms.create('remote_config_fetch', { periodInMinutes: 6 * 60 })
 chrome.alarms.create('ugaeo_update_check', { periodInMinutes: 48 * 60 })
 // 匿名统计上报：失败事件留在本地队列，每 5 分钟补发一次
 chrome.alarms.create('ugaeo_telemetry_flush', { periodInMinutes: 5 })
+// v4 M5：每天采集一次指标（A 层），每周自动做一次复盘（数据没变会走缓存）
+chrome.alarms.create('ugaeo_metrics_v2', { periodInMinutes: 24 * 60 })
+chrome.alarms.create('ugaeo_weekly_review', { periodInMinutes: 7 * 24 * 60 })
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'ugaeo_telemetry_flush') {
     flushTelemetry().catch(() => {})
@@ -1198,6 +1232,12 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   }
   if (alarm.name === 'insights_metrics_daily') {
     syncAllMetrics().catch(() => {})
+  }
+  if (alarm.name === 'ugaeo_metrics_v2') {
+    syncAllMetricsV2({ force: false }).catch(() => {})
+  }
+  if (alarm.name === 'ugaeo_weekly_review') {
+    generateWeeklyReview({}).catch(() => {})
   }
   // 定时发布任务
   handleScheduledAlarm(alarm.name)
