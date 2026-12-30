@@ -18,12 +18,20 @@ import {
   type ModelCatalog,
   type RewriteMode,
   resolveKnowledgeRefs,
+  resolveModel,
+  type AICallUsage,
+  type AIDefaultModels,
+  type AeoJudgeInput,
+  type AeoScore,
+  type AeoSimulateInput,
   type KnowledgeRef,
   type RetrievedContext,
 } from '@ugaeo/core'
+import { recordUsage } from '../lib/usage/ledger'
 import { queryFromText, retrieveForQuery } from '../lib/knowledge/search'
 import { getAISettings, toAIConfig, type AISettings } from '../lib/ai-settings'
 import { createLogger } from '../lib/logger'
+import { REMOTE_AI_DEFAULTS_KEY } from '../lib/remote-config'
 
 const logger = createLogger('AIService')
 
@@ -33,6 +41,8 @@ export interface AITaskBase {
   temperature?: number
   /** v4：是否使用本地知识库（默认 true） */
   useKnowledge?: boolean
+  /** v4 M6：关联的内容项目（算力账本按项目归集） */
+  projectId?: string
 }
 
 export type AITask =
@@ -98,6 +108,9 @@ export type AITask =
   | ({ type: 'brandProfile'; sourceText: string } & AITaskBase)
   | ({ type: 'leadExtract'; text: string; projectTitle?: string; platform?: string } & AITaskBase)
   | ({ type: 'weeklyReview'; digest: string } & AITaskBase)
+  | ({ type: 'aeoSimulate'; contentType: 'article' | 'imagetext'; title: string; summary?: string; body: string; brandName?: string } & AITaskBase)
+  | ({ type: 'judge'; contentType: 'article' | 'imagetext'; title: string; summary?: string; body: string; brandName?: string; ruleScore?: AeoScore } & AITaskBase)
+  | ({ type: 'revise'; content: string; title?: string; issues: Array<{ message: string; dim?: string }> } & AITaskBase)
   | ({
       /** 图文（图片 + 文案）策划：标题 / 文案 / 话题 / 每页要点与画面描述 */
       type: 'imagetext'
@@ -141,11 +154,49 @@ export interface AIResponse<T> {
   meta?: { knowledgeRefs?: KnowledgeRef[] }
 }
 
-function configFrom(settings: AISettings, task?: AITaskBase, fallbackModel?: string): AIConfig {
+async function readRemoteAIDefaults(): Promise<Partial<AIDefaultModels> | null> {
+  try {
+    const stored = await chrome.storage.local.get(REMOTE_AI_DEFAULTS_KEY)
+    const value = stored[REMOTE_AI_DEFAULTS_KEY]
+    return value && typeof value === 'object' ? (value as Partial<AIDefaultModels>) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 组装请求配置（M6：按任务轻重自动路由模型）
+ *
+ * 优先级：任务显式 model > 高级手动模型（文本）/ 手动生图模型（生图）> 路由结果。
+ */
+function configFrom(
+  settings: AISettings,
+  task?: AITaskBase,
+  opts: { taskType?: string; defaults?: Partial<AIDefaultModels> | null } = {}
+): AIConfig {
   const base = toAIConfig(settings)
+  const taskType = opts.taskType || 'chat'
+  let resolved: string
+  if (taskType === 'image' && settings.imageModel?.trim()) {
+    resolved = settings.imageModel.trim()
+  } else if (taskType === 'image' || taskType === 'embedding') {
+    resolved = resolveModel({
+      taskType,
+      tier: settings.modelTier,
+      defaults: opts.defaults,
+      override: taskType === 'image' ? settings.imageModel?.trim() || undefined : undefined,
+    })
+  } else {
+    resolved = resolveModel({
+      taskType,
+      tier: settings.modelTier,
+      defaults: opts.defaults,
+      override: settings.manualModel?.trim() || undefined,
+    })
+  }
   return {
     ...base,
-    model: task?.model || fallbackModel || base.model,
+    model: task?.model || resolved || base.model,
     temperature: task?.temperature ?? base.temperature,
   }
 }
@@ -158,10 +209,7 @@ function configFrom(settings: AISettings, task?: AITaskBase, fallbackModel?: str
 function ensureReady(settings: AISettings, kind: 'text' | 'image'): string | null {
   if (!settings.enabled) return 'AI 功能未开启，请到「设置 → 发布与智能 → AI 模型」中开启'
   if (!settings.apiKey?.trim()) return '尚未填写 API Key，请到「设置 → 发布与智能 → AI 模型」中添加'
-  if (kind === 'image' && !settings.imageModel?.trim()) {
-    return '尚未选择生图模型，请到「设置 → 发布与智能 → AI 模型 → 生图模型（AI 配图）」中选择'
-  }
-  if (kind === 'text' && !settings.model?.trim()) return '尚未选择文本模型'
+  // M6：模型由路由自动选择（高级才手动指定），这里只校验开关与 Key
   return null
 }
 
@@ -318,9 +366,25 @@ export async function runEmbed(input: { texts: string[]; model?: string }): Prom
   const settings = await getAISettings()
   const notReady = ensureReady(settings, 'text')
   if (notReady) return { ok: false, error: notReady }
+  const defaults = await readRemoteAIDefaults()
   try {
-    const client = new OpenAICompatibleClient(configFrom(settings))
+    const pending: Array<Promise<unknown>> = []
+    const config = configFrom(settings, undefined, { taskType: 'embedding', defaults })
+    config.onUsage = (usage: AICallUsage) => {
+      pending.push(
+        recordUsage({
+          taskType: 'embedding',
+          model: usage.model,
+          promptTokens: usage.promptTokens,
+          completionTokens: usage.completionTokens,
+          totalTokens: usage.totalTokens,
+          source: 'official',
+        }).catch(() => undefined)
+      )
+    }
+    const client = new OpenAICompatibleClient(config)
     const vectors = await client.embed(input.texts, { model: input.model })
+    await Promise.allSettled(pending)
     return { ok: true, data: vectors }
   } catch (error) {
     return { ok: false, error: (error as Error).message }
@@ -334,11 +398,27 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
   const settings = await getAISettings()
   const notReady = ensureReady(settings, task.type === 'image' ? 'image' : 'text')
   if (notReady) return { ok: false, error: notReady }
+  const defaults = await readRemoteAIDefaults()
+  const pendingUsage: Array<Promise<unknown>> = []
+  const usageCollector = (usage: AICallUsage) => {
+    pendingUsage.push(
+      recordUsage({
+        taskType: task.type,
+        model: usage.model,
+        promptTokens: usage.promptTokens,
+        completionTokens: usage.completionTokens,
+        totalTokens: usage.totalTokens,
+        ...(usage.images ? { imageCount: usage.images } : {}),
+        ...(task.projectId ? { projectId: task.projectId } : {}),
+        source: 'official',
+      }).catch(() => undefined)
+    )
+  }
 
   // 生图走独立接口（/images/generations），不经过 chat 处理器
   if (task.type === 'image') {
     try {
-      const client = new OpenAICompatibleClient(configFrom(settings, task, settings.imageModel))
+      const client = new OpenAICompatibleClient({ ...configFrom(settings, task, { taskType: 'image', defaults }), onUsage: usageCollector })
       const image = await client.generateImage(task.prompt, { size: task.size })
       const dataUrl = image.dataUrl ?? (image.url ? await downloadAsDataUrl(image.url) : '')
       if (!dataUrl) return { ok: false, error: '生图接口没有返回可用的图片' }
@@ -359,7 +439,7 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
   // 通用对话同样绕过 processor：那边是面向具体任务的固定提示词
   if (task.type === 'chat') {
     try {
-      const client = new OpenAICompatibleClient(configFrom(settings, task))
+      const client = new OpenAICompatibleClient({ ...configFrom(settings, task, { taskType: 'chat', defaults }), onUsage: usageCollector })
       const text = await client.chat(buildChatMessages(task), {
         maxTokens: task.maxTokens ?? 3000,
         // 长文生成不设 30 秒的话，接口默认超时会把还没写完的请求掐掉
@@ -407,7 +487,7 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
 
   let processor: OpenAIProcessor
   try {
-    processor = new OpenAIProcessor(configFrom(settings, task))
+    processor = new OpenAIProcessor({ ...configFrom(settings, task, { taskType: task.type, defaults }), onUsage: usageCollector })
   } catch (error) {
     return { ok: false, error: `AI 配置无效：${(error as Error).message}` }
   }
@@ -511,6 +591,38 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
         const review = await processor.generateWeeklyReview(task.digest)
         return { ok: true, data: review }
       }
+      case 'aeoSimulate': {
+        // 图文与长文统一用纯文本正文（图文由调用方拼成逐页文字），提示词只关心可引用性
+        const input: AeoSimulateInput = {
+          type: task.contentType,
+          title: task.title,
+          summary: task.summary,
+          markdown: task.body,
+          brandName: task.brandName,
+        }
+        const result = await processor.simulateAeo(input)
+        return { ok: true, data: result }
+      }
+      case 'judge': {
+        const input: AeoJudgeInput = {
+          type: task.contentType,
+          title: task.title,
+          summary: task.summary,
+          body: task.body,
+          brandName: task.brandName,
+          ruleScore: task.ruleScore,
+        }
+        const result = await processor.judgeAeo(input)
+        return { ok: true, data: result }
+      }
+      case 'revise': {
+        const markdown = await processor.reviseContent({
+          title: task.title,
+          content: task.content,
+          issues: task.issues,
+        })
+        return { ok: true, data: markdown }
+      }
       case 'imagetext': {
         if (!processor.generateImageText) {
           return { ok: false, error: '当前 AI 实现不支持图文策划' }
@@ -528,5 +640,7 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
   } catch (error) {
     logger.error('AI task failed:', task.type, error)
     return { ok: false, error: (error as Error).message }
+  } finally {
+    if (pendingUsage.length) await Promise.allSettled(pendingUsage)
   }
 }

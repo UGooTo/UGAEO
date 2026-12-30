@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, CopyCheck, History, Loader2, Send, Sparkles, XCircle } from 'lucide-react'
-import { scoreAeo, type ContentProject, type MetricSnapshotRecord, type PublishJob } from '@ugaeo/core'
+import {
+  mergeAeoJudgement,
+  scoreAeo,
+  type AeoJudgeResult,
+  type AeoScore,
+  type AeoSimulateResult,
+  type ContentProject,
+  type MetricSnapshotRecord,
+  type PublishJob,
+} from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { getProject, nextVersion, saveProject } from '../../lib/content/project-service'
 import { publishProject } from '../../lib/content/publish-service'
@@ -13,6 +22,8 @@ import { getAISettings, isAIReady } from '../../lib/ai-settings'
 import { trackEvent } from '../../lib/account/telemetry'
 import { formatRelative } from '../lib/format'
 import { PublishPreflightDrawer } from '../components/PublishPreflightDrawer'
+import { UsageMeter } from '../components/UsageMeter'
+import { recordPreferenceSample } from '../../lib/rsi/preferences'
 import {
   getPlatformPrefs,
   listPresets,
@@ -60,6 +71,10 @@ export function ProjectWorkbench() {
   const [snapshots, setSnapshots] = useState<MetricSnapshotRecord[]>([])
   const [backfillPlatform, setBackfillPlatform] = useState('')
   const [backfillValues, setBackfillValues] = useState<Record<string, string>>({})
+  const [brandName, setBrandName] = useState('')
+  const [aiJudgement, setAiJudgement] = useState<AeoJudgeResult | null>(null)
+  const [simulate, setSimulate] = useState<AeoSimulateResult | null>(null)
+  const [aeoBusy, setAeoBusy] = useState<'judge' | 'simulate' | 'fix' | null>(null)
 
   const refreshHistory = useCallback(async (projectId: string) => {
     const [jobList, snapList] = await Promise.all([
@@ -77,7 +92,8 @@ export function ProjectWorkbench() {
       .then(async p => {
         if (alive) setProject(p)
         if (!p) return
-        const [presetList, prefs] = await Promise.all([listPresets(), getPlatformPrefs()])
+        const [presetList, prefs, brand] = await Promise.all([listPresets(), getPlatformPrefs(), getBrandProfile().catch(() => null)])
+        if (brand?.brandName) setBrandName(brand.brandName)
         if (!alive) return
         setPresets(presetList)
         const authed = useConsoleStore.getState().platforms.filter(x => x.isAuthenticated).map(x => x.id)
@@ -98,7 +114,7 @@ export function ProjectWorkbench() {
     }
   }, [id, refreshHistory])
 
-  const aeo = useMemo(() => {
+  const ruleAeo = useMemo(() => {
     if (!project) return null
     return scoreAeo({
       type: project.type,
@@ -108,6 +124,7 @@ export function ProjectWorkbench() {
       imageText: project.master.imageText,
     })
   }, [project])
+  const aeo = useMemo<AeoScore | null>(() => (ruleAeo ? mergeAeoJudgement(ruleAeo, aiJudgement) : null), [ruleAeo, aiJudgement])
 
   if (loading) {
     return <p className="py-16 text-center text-xs text-muted-foreground"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></p>
@@ -212,6 +229,128 @@ export function ProjectWorkbench() {
     const next = await nextVersion(saved)
     setNotice({ kind: 'ok', text: `已创建第 ${next.version} 版，可修改后重新发布` })
     navigate(`/project/${next.id}`)
+  }
+
+  const aeoBody = (): string => {
+    if (project.type === 'imagetext' && project.master.imageText) {
+      const draft = project.master.imageText
+      return [draft.title, draft.caption, ...draft.pages.map((page, index) => `第${index + 1}页：${page.heading}｜${page.body}`)].join('\n')
+    }
+    return project.master.markdown || ''
+  }
+
+  const runJudge = async () => {
+    if (aeoBusy) return
+    setAeoBusy('judge')
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: 'AI_TASK',
+        payload: {
+          type: 'judge',
+          projectId: project.id,
+          contentType: project.type,
+          title: project.title,
+          summary: project.summary,
+          body: aeoBody(),
+          brandName: brandName || undefined,
+          ruleScore: ruleAeo || undefined,
+        },
+      })
+      if (!response?.ok) throw new Error(response?.error || 'AI 评审失败')
+      setAiJudgement(response.data as AeoJudgeResult)
+      setNotice({ kind: 'ok', text: 'AI 评审完成：分数与问题已合并显示' })
+    } catch (error) {
+      setNotice({ kind: 'error', text: `AI 评审失败：${(error as Error).message}` })
+    } finally {
+      setAeoBusy(null)
+    }
+  }
+
+  const runSimulate = async () => {
+    if (aeoBusy) return
+    setAeoBusy('simulate')
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: 'AI_TASK',
+        payload: {
+          type: 'aeoSimulate',
+          projectId: project.id,
+          contentType: project.type,
+          title: project.title,
+          summary: project.summary,
+          body: aeoBody(),
+          brandName: brandName || undefined,
+        },
+      })
+      if (!response?.ok) throw new Error(response?.error || 'AI 预演失败')
+      setSimulate(response.data as AeoSimulateResult)
+    } catch (error) {
+      setNotice({ kind: 'error', text: `AI 预演失败：${(error as Error).message}` })
+    } finally {
+      setAeoBusy(null)
+    }
+  }
+
+  const fixIssue = async (issue: AeoScore['issues'][number]) => {
+    if (aeoBusy) return
+    if (project.type === 'imagetext') {
+      setNotice({ kind: 'info', text: '图文卡片暂不支持自动修订，请按建议手动调整卡片文字' })
+      return
+    }
+    setAeoBusy('fix')
+    try {
+      const markdown = project.master.markdown || ''
+      if (issue.fix === 'add_summary' || issue.id === 'summary') {
+        const response = await chrome.runtime.sendMessage({
+          type: 'AI_TASK',
+          payload: { type: 'summary', content: markdown.slice(0, 6000), maxLength: 140, projectId: project.id },
+        })
+        if (!response?.ok) throw new Error(response?.error || '生成摘要失败')
+        const summary = String(response.data || '').trim()
+        if (!summary) throw new Error('AI 没有返回摘要')
+        await recordPreferenceSample({
+          taskType: 'summary',
+          projectId: project.id,
+          original: project.summary || '',
+          final: summary,
+          accepted: true,
+        }).catch(() => undefined)
+        const next = { ...project, summary }
+        const saved = await saveProject(next)
+        setProject(saved)
+        setAiJudgement(null)
+        setNotice({ kind: 'ok', text: '已补充摘要' })
+        return
+      }
+      const response = await chrome.runtime.sendMessage({
+        type: 'AI_TASK',
+        payload: {
+          type: 'revise',
+          projectId: project.id,
+          title: project.title,
+          content: markdown,
+          issues: [{ message: issue.message, dim: issue.dim }],
+        },
+      })
+      if (!response?.ok) throw new Error(response?.error || 'AI 修订失败')
+      const revised = String(response.data || '').trim()
+      if (!revised) throw new Error('AI 没有返回修订结果')
+      await recordPreferenceSample({
+        taskType: 'revise',
+        projectId: project.id,
+        original: markdown,
+        final: revised,
+        accepted: true,
+      }).catch(() => undefined)
+      const saved = await saveProject({ ...project, master: { ...project.master, markdown: revised } })
+      setProject(saved)
+      setAiJudgement(null)
+      setNotice({ kind: 'ok', text: '已按建议修订正文（可继续手动微调）' })
+    } catch (error) {
+      setNotice({ kind: 'error', text: `AI 修复失败：${(error as Error).message}` })
+    } finally {
+      setAeoBusy(null)
+    }
   }
 
   const submitBackfill = async () => {
@@ -458,7 +597,7 @@ export function ProjectWorkbench() {
         <div className="space-y-3">
           <section className="uga-card p-4">
             <h2 className="mb-2 flex items-center gap-1.5 text-sm font-medium">
-              <Sparkles className="h-3.5 w-3.5" /> AI 采信分
+              <Sparkles className="h-3.5 w-3.5" /> AI 采信分 {aiJudgement ? <span className="text-[10px] font-normal text-muted-foreground">含 AI 评审</span> : null}
             </h2>
             {aeo && (
               <>
@@ -486,9 +625,68 @@ export function ProjectWorkbench() {
                 {aeo.issues.length > 0 && (
                   <ul className="mt-3 space-y-1.5 text-[11px] text-amber-700">
                     {aeo.issues.map(issue => (
-                      <li key={issue.id}>· {issue.message}</li>
+                      <li key={issue.id} className="flex items-start gap-2">
+                        <span className="flex-1 leading-relaxed">· {issue.message}</span>
+                        <button
+                          className="flex-shrink-0 text-primary hover:underline disabled:opacity-50"
+                          disabled={aeoBusy !== null}
+                          onClick={() => void fixIssue(issue)}
+                          title={issue.fix === 'add_summary' ? '用 AI 补一段可直接摘录的摘要' : '按这条建议定向修订正文'}
+                        >
+                          {issue.fix === 'add_summary' ? '补摘要' : 'AI 修复'}
+                        </button>
+                      </li>
                     ))}
                   </ul>
+                )}
+                <div className="mt-3 flex gap-1.5">
+                  <button
+                    className="uga-btn-secondary flex-1 px-2 py-1.5 text-[11px]"
+                    disabled={aeoBusy !== null}
+                    onClick={() => void runJudge()}
+                  >
+                    {aeoBusy === 'judge' ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                    AI 评审
+                  </button>
+                  <button
+                    className="uga-btn-secondary flex-1 px-2 py-1.5 text-[11px]"
+                    disabled={aeoBusy !== null}
+                    onClick={() => void runSimulate()}
+                  >
+                    {aeoBusy === 'simulate' ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                    预演 AI 回答
+                  </button>
+                </div>
+                {simulate && (
+                  <div className="mt-3 space-y-2 border-t pt-3 text-[11px]">
+                    <p className="font-medium">
+                      预演 AI 回答 · 采信分 {simulate.score}
+                    </p>
+                    <ul className="space-y-1.5">
+                      {simulate.queries.map((query, index) => (
+                        <li key={index} className="rounded-lg border p-2">
+                          <p className="flex items-start gap-1.5">
+                            <span className={query.answered ? 'text-emerald-600' : 'text-amber-600'}>{query.answered ? '✓' : '✗'}</span>
+                            <span className="font-medium">{query.q}</span>
+                          </p>
+                          {query.answered && query.quote && (
+                            <p className="mt-1 text-muted-foreground">可引用：「{query.quote}」</p>
+                          )}
+                          {!query.answered && query.gap && <p className="mt-1 text-amber-700">缺口：{query.gap}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                    {simulate.suggestions.length > 0 && (
+                      <div>
+                        <p className="mb-1 font-medium">改进建议</p>
+                        <ul className="space-y-0.5 text-muted-foreground">
+                          {simulate.suggestions.map((suggestion, index) => (
+                            <li key={index}>· {suggestion}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
                 )}
               </>
             )}
@@ -540,6 +738,11 @@ export function ProjectWorkbench() {
                 ))}
               </div>
             )}
+          </section>
+
+          <section className="uga-card p-4">
+            <h2 className="mb-1.5 text-sm font-medium">本项目算力</h2>
+            <UsageMeter projectId={project.id} />
           </section>
 
           <section className="uga-card p-4 text-[11px] leading-relaxed text-muted-foreground">

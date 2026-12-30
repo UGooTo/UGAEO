@@ -196,8 +196,8 @@ export async function enrichVariants(
       : project.master.markdown || ''
 
   const [briefPlan, titlePlan] = await Promise.all([
-    planPublishBriefs({ title, bodyText, platforms: pending }).catch(() => null),
-    planTitleAdaptation({ title, bodyText, platforms: pending }).catch(() => null),
+    planPublishBriefs({ title, bodyText, platforms: pending, projectId: project.id }).catch(() => null),
+    planTitleAdaptation({ title, bodyText, platforms: pending, projectId: project.id }).catch(() => null),
   ])
 
   const variants: Record<string, PlatformVariant> = { ...(project.variants || {}) }

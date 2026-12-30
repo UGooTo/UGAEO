@@ -142,6 +142,13 @@ vi.mock('@ugaeo/core', async () => {
     titleFromBody: actual.titleFromBody,
     // AI 默认配置（设置页与发布设置都要用）
     DEFAULT_AI_BASE_URL: actual.DEFAULT_AI_BASE_URL,
+    AI_BASE_URL: actual.AI_BASE_URL,
+    REMOTE_CONFIG_URL: actual.REMOTE_CONFIG_URL,
+    OpenAIProcessor: actual.OpenAIProcessor,
+    OpenAICompatibleClient: actual.OpenAICompatibleClient,
+    htmlToMarkdown: actual.htmlToMarkdown,
+    normalizeBaseUrl: actual.normalizeBaseUrl,
+    splitModelCatalog: actual.splitModelCatalog,
     DEFAULT_AI_MODEL: actual.DEFAULT_AI_MODEL,
     // 归因短链站点
     TRACK_ORIGIN: actual.TRACK_ORIGIN,
@@ -263,6 +270,29 @@ vi.mock('@ugaeo/core', async () => {
     isQualifiedLead: actual.isQualifiedLead,
     leadExtractPrompt: actual.leadExtractPrompt,
     weeklyReviewPrompt: actual.weeklyReviewPrompt,
+    // v4 M6
+    DEFAULT_AI_MODELS: actual.DEFAULT_AI_MODELS,
+    DEFAULT_PROMOTION_THRESHOLDS: actual.DEFAULT_PROMOTION_THRESHOLDS,
+    DEFAULT_MODEL_PRICES: actual.DEFAULT_MODEL_PRICES,
+    complexityOfTask: actual.complexityOfTask,
+    applyTier: actual.applyTier,
+    resolveModel: actual.resolveModel,
+    describeRouting: actual.describeRouting,
+    estimateCost: actual.estimateCost,
+    findModelPrice: actual.findModelPrice,
+    summarizeUsage: actual.summarizeUsage,
+    isBudgetExceeded: actual.isBudgetExceeded,
+    mergeAeoJudgement: actual.mergeAeoJudgement,
+    aeoSimulatePrompt: actual.aeoSimulatePrompt,
+    parseAeoSimulate: actual.parseAeoSimulate,
+    aeoJudgePrompt: actual.aeoJudgePrompt,
+    parseAeoJudge: actual.parseAeoJudge,
+    aeoRevisePrompt: actual.aeoRevisePrompt,
+    rewardScore: actual.rewardScore,
+    checkGuardrails: actual.checkGuardrails,
+    decidePromotion: actual.decidePromotion,
+    buildPolicyRulesFromItems: actual.buildPolicyRulesFromItems,
+    mergeActivePolicyRules: actual.mergeActivePolicyRules,
   }
 })
 

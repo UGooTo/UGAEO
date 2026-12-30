@@ -6,6 +6,16 @@
 
 ## Unreleased
 
+### M6 官方 API 封装 + 算力账本 + RSI + AEO 深化（完成）
+- 模型路由：新增 `core/ai/router.ts`（light/standard/deep/image/embedding 任务分级 + economy/balanced/quality 档位调节 + 手动模型覆盖）、`pricing.ts`（内置元/百万 token 价格表 + 前缀匹配 + 远程覆盖）、`usage.ts`（UsageRecord / summarizeUsage / isBudgetExceeded）；`describeRouting` 供设置页展示
+- 客户端用量：`OpenAICompatibleClient.chatWithUsage`（解析 prompt/completion/total tokens，缺失标 estimated）、`chat()` 委托保持零改动；`embed` 与 `generateImage` 也回调 usage；`AIConfig.onUsage` 回调接入后台
+- 后台：`ai-service` 全部任务走 `resolveModel`（远程 `aiDefaults` 可覆盖；高级手动模型/生图模型优先），每个 AI 任务成功后写一条 `usageLedger`（含 taskType/model/tokens/估算费用/projectId），`finally` 等待记账落库；`publish-brief` / `title-strategy` 透传 projectId
+- 本地账本与官方接口：`lib/usage/ledger.ts`（recordUsage 估算费用、attachRecentUsageToProject 生成后挂项目、getUsageSummary）、`lib/usage/official.ts`（`GET /ugaeo/usage` 契约、24h 缓存、404/失败静默退回「本机统计」）
+- 设置页：`AIModelSettings` 重做为只填 Key + 测试连接 + 高级折叠（档位/手动模型/自动修订开关），界面不展示接口地址；新增「算力账本」Tab（`UsageMeter`：本月 tokens/估算费用/调用次数、按任务 Top5、最近 20 条、官方用量接口状态、预算提醒线、省钱机制说明）与「经验库」Tab（`PlaybookPanel`：候选/启用/停用、策略晋级/启用/回滚、关闭注入、重置、用已启用经验生成候选策略）；工作台侧栏显示本项目算力
+- AEO 深化：`core/aeo/simulate.ts`（AI 预演回答：3~5 个真实问题是否可引用 + 缺口 + 建议）、`core/aeo/judge.ts`（AI 评审 5 维 + ≤3 条问题 + 修订提示词 + `mergeAeoJudgement` 合并规则与 AI 判定）；`OpenAIProcessor.simulateAeo / judgeAeo / reviseContent`；后台任务 `aeoSimulate` / `judge` / `revise`；工作台采信分面板新增「AI 评审」「预演 AI 回答」与每条问题一键「补摘要 / AI 修复」（修复写入 `preferenceSamples`）；生成后自动修订开关（默认关闭，最多 1 轮）
+- RSI（受控自我改进）：`core/rsi`（types / reward 奖励函数与护栏 / policy 晋级门槛 `decidePromotion`、规则拼装与 active 合并 / digest 复用）；扩展 `lib/rsi/{service,preferences}`：周复盘发现写入候选经验与候选策略（不直接注入）、`getInjectionRules` 只注入 active 经验与策略规则（可整体关闭）、`activatePolicy` 同范围旧版自动退休可回滚、偏好样本上限 500 清理最旧；知识检索 `search.ts` 已合并 active 经验与策略规则
+- 测试：新增 core `router-pricing` / `simulate-judge` / `rsi` 单测；extension `usage` / `rsi-service` / `ai-usage` 集成测试；**core 368 例、extension 324 例、account 5 例全过**；typecheck 与扩展构建通过；控制台源码不再出现接口域名原文
+
 ### M5 归因 v2 + 增长页（完成）
 - 数据模型：`PublishJob` / `MetricSnapshotRecord` / `TouchRecord` / `Lead` / `Review`（core insights/types）；新增仓库 `lib/db/{jobs,metrics,leads,reviews}`
 - 归因（纯函数、零 AI）：`resolveLeadAttribution`（归因码精确 → 人工 → 平台+14 天时间窗+关键词推断 → 未知）、`keywordSet` / `jaccardSimilarity`

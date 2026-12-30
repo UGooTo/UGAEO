@@ -8,6 +8,7 @@ import {
   DEFAULT_AI_MODEL,
   isAIConfigured as coreIsAIConfigured,
   type AIConfig,
+  type ModelTier,
 } from '@ugaeo/core'
 
 export const AI_SETTINGS_KEY = 'aiSettings'
@@ -37,6 +38,14 @@ export interface AISettings {
   imageModels: string[]
   temperature: number
   features: AIFeatureToggles
+  /** v4 M6：模型档位（economy / balanced / quality），按任务轻重自动路由 */
+  modelTier: ModelTier
+  /** v4 M6：高级里手动指定的文本模型（留空则自动路由） */
+  manualModel?: string
+  /** v4 M6：本月算力费用提醒阈值（元，仅提醒不阻断；0 表示关闭） */
+  monthlyBudgetAlert?: number
+  /** v4 M6：生成后按规则建议自动修订一次（默认关闭，省算力） */
+  autoRevise?: boolean
 }
 
 export const DEFAULT_AI_SETTINGS: AISettings = {
@@ -54,6 +63,10 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
     tags: true,
     adapt: true,
   },
+  modelTier: 'balanced',
+  manualModel: '',
+  monthlyBudgetAlert: 0,
+  autoRevise: false,
 }
 
 function normalize(raw: Partial<AISettings> | undefined): AISettings {
@@ -68,6 +81,13 @@ function normalize(raw: Partial<AISettings> | undefined): AISettings {
     // 旧版本没有生图模型字段，读出来必须是空串而不是 undefined（界面上会显示成 "undefined"）
     imageModel: typeof raw.imageModel === 'string' ? raw.imageModel : '',
     imageModels: Array.isArray(raw.imageModels) ? raw.imageModels : [],
+    modelTier: raw.modelTier === 'economy' || raw.modelTier === 'quality' ? raw.modelTier : 'balanced',
+    manualModel: typeof raw.manualModel === 'string' ? raw.manualModel : '',
+    monthlyBudgetAlert:
+      typeof raw.monthlyBudgetAlert === 'number' && Number.isFinite(raw.monthlyBudgetAlert) && raw.monthlyBudgetAlert > 0
+        ? raw.monthlyBudgetAlert
+        : 0,
+    autoRevise: raw.autoRevise === true,
   }
 }
 

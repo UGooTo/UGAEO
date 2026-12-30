@@ -12,6 +12,7 @@ import { listLeads } from '../lib/db/leads'
 import { listJobs } from '../lib/db/jobs'
 import { listReviews, saveReview } from '../lib/db/reviews'
 import { runAITask } from './ai-service'
+import { createCandidatePolicyFromItems, saveCandidateFindings } from '../lib/rsi/service'
 
 export interface GenerateReviewOptions {
   force?: boolean
@@ -79,5 +80,15 @@ export async function generateWeeklyReview(options: GenerateReviewOptions = {}):
     actions,
   }
   await saveReview(review)
+
+  // RSI L3：关键发现先落成候选经验 + 候选策略（status:'candidate'，不会直接注入生成）
+  try {
+    const items = await saveCandidateFindings(parsed.findings, now)
+    if (items.length) {
+      await createCandidatePolicyFromItems(items, `来自 ${new Date(now).toLocaleDateString('zh-CN')} 周复盘`, now)
+    }
+  } catch {
+    // 候选写入失败不影响复盘本身
+  }
   return { ok: true, review }
 }

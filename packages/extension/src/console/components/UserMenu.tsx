@@ -427,7 +427,7 @@ function AccountDialog({
                 ) : (
                   <>
                     <p className="mb-1.5 text-[10.5px] text-muted-foreground">
-                      UG·AEO 算力平台 <span className="font-mono">api.ugooto-ai.com</span>
+                      UG·AEO 算力平台 <span className="font-mono">官方鱼骨API</span>
                     </p>
                     <input
                       className="uga-input font-mono text-xs"

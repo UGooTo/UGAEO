@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, GalleryHorizontal, Loader2, PenLine, Sparkles, Trash2 } from 'lucide-react'
-import type { ArticlePipelineResult, ContentGoal, ImageTextResult } from '@ugaeo/core'
+import { scoreAeo, type ArticlePipelineResult, type ContentGoal, type ImageTextResult } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { listProjects, newProject, removeProject, saveProject } from '../../lib/content/project-service'
 import type { ContentProject } from '@ugaeo/core'
 import { formatRelative } from '../lib/format'
+import { attachRecentUsageToProject } from '../../lib/usage/ledger'
+import { getAISettings, isAIReady } from '../../lib/ai-settings'
+import { recordPreferenceSample } from '../../lib/rsi/preferences'
 
 type Mode = 'article' | 'imagetext'
 
@@ -44,6 +47,7 @@ export function WorkspacePage() {
     if (!text || busy) return
     setBusy(true)
     setError('')
+    const startedAt = Date.now()
     try {
       if (mode === 'article') {
         const response = await chrome.runtime.sendMessage({
@@ -62,8 +66,43 @@ export function WorkspacePage() {
         })
         project.summary = result.summary
         project.knowledgeRefs = (response.meta?.knowledgeRefs || []) as ContentProject['knowledgeRefs']
-        await saveProject(project)
-        navigate(`/project/${project.id}`)
+        let saved = await saveProject(project)
+        // 可选：生成后按规则建议自动修订一次（默认关闭，省算力）
+        try {
+          const settings = await getAISettings()
+          if (settings.autoRevise && isAIReady(settings)) {
+            const original = saved.master.markdown || ''
+            const ruleScore = scoreAeo({ type: 'article', title: saved.title, summary: saved.summary, markdown: original })
+            if (ruleScore.issues.length) {
+              const reviseResponse = await chrome.runtime.sendMessage({
+                type: 'AI_TASK',
+                payload: {
+                  type: 'revise',
+                  projectId: saved.id,
+                  title: saved.title,
+                  content: original,
+                  issues: ruleScore.issues.map(issue => ({ message: issue.message, dim: issue.dim })),
+                },
+              })
+              const revised = reviseResponse?.ok ? String(reviseResponse.data || '').trim() : ''
+              if (revised) {
+                saved = await saveProject({ ...saved, master: { ...saved.master, markdown: revised } })
+                await recordPreferenceSample({
+                  taskType: 'revise',
+                  projectId: saved.id,
+                  original,
+                  final: revised,
+                  accepted: true,
+                }).catch(() => undefined)
+                setNotice({ kind: 'info', text: '已按规则建议自动修订 1 轮（可在工作台继续微调）' })
+              }
+            }
+          }
+        } catch {
+          // 自动修订失败不影响已生成的内容
+        }
+        await attachRecentUsageToProject(saved.id, startedAt).catch(() => 0)
+        navigate(`/project/${saved.id}`)
       } else {
         const response = await chrome.runtime.sendMessage({
           type: 'AI_TASK',
@@ -92,6 +131,7 @@ export function WorkspacePage() {
         })
         project.knowledgeRefs = (response.meta?.knowledgeRefs || []) as ContentProject['knowledgeRefs']
         await saveProject(project)
+        await attachRecentUsageToProject(project.id, startedAt).catch(() => 0)
         navigate(`/project/${project.id}`)
       }
     } catch (err) {

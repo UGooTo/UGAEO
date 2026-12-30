@@ -26,6 +26,20 @@ export interface AIConfig {
   temperature?: number
   /** 单次请求超时（毫秒），默认 90s */
   timeout?: number
+  /** v4 M6：每次调用后用到的 token / 张数回调（供本地算力账本记账） */
+  onUsage?: (usage: AICallUsage) => void
+}
+
+/** 一次模型调用的用量（chat / embedding / image） */
+export interface AICallUsage {
+  kind: 'chat' | 'image' | 'embedding'
+  model: string
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  /** 响应未返回 usage 时为 true（token 按估算或 0 记） */
+  estimated: boolean
+  images?: number
 }
 
 export interface ChatMessage {
@@ -67,6 +81,8 @@ export interface GeneratedImage {
   /** 部分模型会返回改写后的提示词 */
   revisedPrompt?: string
   model: string
+  /** v4 M6：出图张数（记账用） */
+  usage?: { images: number }
 }
 
 /** AI 请求错误，带可读的中文提示 */
@@ -155,6 +171,7 @@ async function readErrorBody(response: Response): Promise<string> {
  * OpenAI 兼容客户端
  */
 export class OpenAICompatibleClient {
+  private onUsage?: (usage: AICallUsage) => void
   private readonly baseUrl: string
   private readonly apiKey: string
   private readonly defaultModel: string
@@ -167,6 +184,15 @@ export class OpenAICompatibleClient {
     this.defaultModel = config.model || DEFAULT_AI_MODEL
     this.temperature = config.temperature ?? 0.7
     this.timeout = config.timeout ?? 90_000
+    this.onUsage = config.onUsage
+  }
+
+  private notifyUsage(usage: AICallUsage): void {
+    try {
+      this.onUsage?.(usage)
+    } catch {
+      // 记账失败不影响主流程
+    }
   }
 
   private headers(): Record<string, string> {
@@ -238,11 +264,18 @@ export class OpenAICompatibleClient {
   }
 
   /**
-   * 对话补全（非流式）
+   * 对话补全（非流式）并返回用量（M6）
+   *
+   * usage 解析 OpenAI 兼容字段 prompt_tokens / completion_tokens / total_tokens；
+   * 网关没返回 usage 时字段记 0 并标 estimated=true，同时通知 onUsage 记账。
    */
-  async chat(messages: ChatMessage[], options: ChatOptions = {}): Promise<string> {
+  async chatWithUsage(
+    messages: ChatMessage[],
+    options: ChatOptions = {}
+  ): Promise<{ text: string; usage: AICallUsage }> {
+    const model = options.model || this.defaultModel
     const body = {
-      model: options.model || this.defaultModel,
+      model,
       messages,
       temperature: options.temperature ?? this.temperature,
       ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
@@ -266,6 +299,7 @@ export class OpenAICompatibleClient {
 
     const data = (await response.json()) as {
       choices?: Array<{ message?: { content?: string | null }; text?: string }>
+      usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
       error?: { message?: string }
     }
 
@@ -277,7 +311,26 @@ export class OpenAICompatibleClient {
     if (!content.trim()) {
       throw new AIError('模型返回了空内容，请更换模型或稍后重试')
     }
-    return content
+
+    const promptTokens = Math.max(0, Math.round(data.usage?.prompt_tokens || 0))
+    const completionTokens = Math.max(0, Math.round(data.usage?.completion_tokens || 0))
+    const totalTokens = Math.max(0, Math.round(data.usage?.total_tokens || promptTokens + completionTokens))
+    const usage: AICallUsage = {
+      kind: 'chat',
+      model,
+      promptTokens,
+      completionTokens,
+      totalTokens,
+      estimated: !data.usage,
+    }
+    this.notifyUsage(usage)
+    return { text: content, usage }
+  }
+
+  /** 对话补全（仅返回文本，保持旧调用方零改动） */
+  async chat(messages: ChatMessage[], options: ChatOptions = {}): Promise<string> {
+    const { text } = await this.chatWithUsage(messages, options)
+    return text
   }
 
   /**
@@ -313,6 +366,18 @@ export class OpenAICompatibleClient {
     if (ordered.length !== texts.length || ordered.some(v => !v.length)) {
       throw new AIError('向量接口返回结果不完整')
     }
+    const usageRaw = (payload as { usage?: { prompt_tokens?: number; total_tokens?: number } }).usage
+    const chars = texts.reduce((sum, t) => sum + t.length, 0)
+    const promptTokens = Math.max(0, Math.round(usageRaw?.prompt_tokens || Math.ceil(chars / 3)))
+    const model = options.model || 'text-embedding-3-small'
+    this.notifyUsage({
+      kind: 'embedding',
+      model,
+      promptTokens,
+      completionTokens: 0,
+      totalTokens: Math.max(promptTokens, Math.round(usageRaw?.total_tokens || 0)),
+      estimated: !usageRaw?.prompt_tokens,
+    })
     return ordered
   }
 
@@ -373,11 +438,21 @@ export class OpenAICompatibleClient {
 
     const first = payload.data?.[0] ?? payload.images?.[0]
     const b64 = first?.b64_json?.trim()
+    const images = Math.max(1, options.n ?? 1)
+    this.notifyUsage({
+      kind: 'image',
+      model,
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      estimated: true,
+      images,
+    })
     if (b64) {
-      return { dataUrl: base64ToDataUrl(b64), revisedPrompt: first?.revised_prompt, model }
+      return { dataUrl: base64ToDataUrl(b64), revisedPrompt: first?.revised_prompt, model, usage: { images } }
     }
     if (first?.url) {
-      return { url: first.url, revisedPrompt: first?.revised_prompt, model }
+      return { url: first.url, revisedPrompt: first?.revised_prompt, model, usage: { images } }
     }
     throw new AIError('生图接口没有返回图片，请确认所选模型支持 /images/generations')
   }

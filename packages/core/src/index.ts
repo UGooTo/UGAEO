@@ -37,6 +37,9 @@ export * from './knowledge'
 // v4 发布前预检
 export * from './publish'
 
+// v4 RSI（受控递归自我改进）
+export * from './rsi'
+
 // 更新检查（版本号比较）
 export * from './update'
 

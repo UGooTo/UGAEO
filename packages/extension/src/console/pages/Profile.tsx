@@ -987,7 +987,7 @@ export function CredentialCard() {
         <KeyRound className="h-4 w-4 text-emerald-600" /> AI 凭据 · 鱼骨 AI 算力站
       </h3>
       <p className="mb-3 text-[13px] text-muted-foreground">
-        在鱼骨 AI 算力站（api.ugooto-ai.com）创建 Key 后填这里，只存本机与你的账号服务
+        在官方鱼骨API 创建 Key 后填这里，只存本机
       </p>
       {credential?.apiKey ? (
         <>

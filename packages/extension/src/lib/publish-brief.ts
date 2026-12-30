@@ -57,6 +57,7 @@ async function requestBrief(params: {
   tagCount: number
   summaryMax: number
   styleHint: string
+  projectId?: string
 }): Promise<PlatformBrief | null> {
   const call = chrome.runtime
     .sendMessage({
@@ -71,6 +72,7 @@ async function requestBrief(params: {
         tagCount: params.tagCount,
         summaryMax: params.summaryMax,
         styleHint: params.styleHint,
+        ...(params.projectId ? { projectId: params.projectId } : {}),
       },
     })
     .catch(() => null)
@@ -114,6 +116,7 @@ export async function planPublishBriefs(params: {
   bodyText: string
   platforms: { id: string; name: string }[]
   useAI?: boolean
+  projectId?: string
 }): Promise<BriefPlan> {
   const settings = await getAISettings()
   const aiReady = params.useAI !== false && isAIReady(settings) && settings.features.title
@@ -152,6 +155,7 @@ export async function planPublishBriefs(params: {
         tagCount: tagCountFor(platform.id),
         summaryMax: summaryMaxFor(platform.id),
         styleHint: platformStyleHint(platform.id, platform.name),
+        projectId: params.projectId,
       })
       if (!brief) continue
       briefs[platform.id] = brief

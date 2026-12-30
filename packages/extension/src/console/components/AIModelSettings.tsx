@@ -1,20 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
-import {
-  AlertCircle,
-  CheckCircle2,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  Image as ImageIcon,
-  KeyRound,
-  Loader2,
-  RefreshCw,
-  Server,
-  Type,
-} from 'lucide-react'
-import { pickDefaultModel, type ModelCatalog } from '@ugaeo/core'
-import { Switch3D } from '../../components/switch-3d'
-import { OFFICIAL_SITE_URL, openOfficialTokenPage } from '../../lib/official-site'
+import { useEffect, useState } from 'react'
+import { CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, PlugZap, Sparkles } from 'lucide-react'
+import { describeRouting } from '@ugaeo/core'
 import {
   DEFAULT_AI_SETTINGS,
   getAISettings,
@@ -22,320 +8,242 @@ import {
   saveAISettings,
   type AISettings,
 } from '../../lib/ai-settings'
-
-type Message = { type: 'ok' | 'error'; text: string } | null
+import { OFFICIAL_SITE_URL, openOfficialTokenPage } from '../../lib/official-site'
 
 interface Props {
-  /** 从编辑器的「去设置」进来时高亮对应模型那一栏 */
   focus?: 'text' | 'image'
 }
 
 /**
- * AI 模型配置表单（不含弹窗外壳）
+ * 官方鱼骨API 配置（v4 M6）
  *
- * 同一份表单出现在三个地方：控制台弹窗、AI 创作页内嵌、扩展弹窗的设置抽屉，
- * 改的都是 chrome.storage 里的 `aiSettings`，所以在哪改都一样。
- *
- * 文本模型与生图模型分开选：官方鱼骨 API 上这两类模型不通用，一个下拉搞不定。
+ * 用户只需要填自己的 API Key：请求地址固定、模型按任务自动路由（高级里才开放档位与手动模型）。
+ * 界面不显示接口地址，统一叫「官方鱼骨API」。
  */
 export function AIModelSettings({ focus }: Props) {
   const [settings, setSettings] = useState<AISettings>({ ...DEFAULT_AI_SETTINGS })
-  const [busy, setBusy] = useState<'library' | 'test' | null>(null)
-  const [message, setMessage] = useState<Message>(null)
-  const [showKey, setShowKey] = useState(false)
-  const [customText, setCustomText] = useState(false)
-  const [customImage, setCustomImage] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [showKey, setShowKey] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'info'; text: string } | null>(null)
 
-  const load = useCallback(() => {
+  useEffect(() => {
     getAISettings()
       .then(next => {
         setSettings(next)
         setLoaded(true)
-        // 列表为空时直接给输入框，省一次点击
-        setCustomText(prev => (next.models.length === 0 ? true : prev))
-        setCustomImage(prev => (next.imageModels.length === 0 ? true : prev))
       })
-      .catch(() => setSettings({ ...DEFAULT_AI_SETTINGS }))
-  }, [])
-
-  useEffect(() => {
-    load()
-    // 在扩展弹窗里改了配置，这一页要跟着变（否则两边显示不一致）
+      .catch(() => setLoaded(true))
     const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area === 'local' && changes.aiSettings) {
-        const next = changes.aiSettings.newValue as AISettings | undefined
-        if (next) setSettings(prev => ({ ...prev, ...next }))
-      }
+      if (area !== 'local' || !changes.aiSettings) return
+      const next = changes.aiSettings.newValue as Partial<AISettings> | undefined
+      if (next) setSettings(prev => ({ ...prev, ...next }))
     }
     chrome.storage.onChanged.addListener(onChanged)
     return () => chrome.storage.onChanged.removeListener(onChanged)
-  }, [load])
-
-  const update = useCallback((patch: Partial<AISettings>) => {
-    setSettings(prev => ({ ...prev, ...patch }))
-    // 立即落盘：这个表单随时可能被切走，攒着再存容易丢
-    saveAISettings(patch).catch(() => {})
-    setMessage(null)
   }, [])
 
-  const fetchLibrary = async () => {
-    setBusy('library')
-    setMessage(null)
+  const update = async (patch: Partial<AISettings>) => {
+    setSettings(prev => ({ ...prev, ...patch }))
     try {
-      const response = await chrome.runtime.sendMessage({
-        type: 'AI_LIST_MODEL_LIBRARY',
-        payload: { baseUrl: settings.baseUrl, apiKey: settings.apiKey },
-      })
-      if (!response?.ok) throw new Error(response?.error || '拉取失败')
-      const catalog = response.data as ModelCatalog
-
-      const patch: Partial<AISettings> = {
-        models: catalog.chat,
-        imageModels: catalog.image,
-      }
-      if (!catalog.chat.includes(settings.model)) {
-        patch.model = pickDefaultModel(catalog.chat, 'chat') || settings.model
-      }
-      if (!catalog.image.includes(settings.imageModel)) {
-        patch.imageModel = pickDefaultModel(catalog.image, 'image') || settings.imageModel
-      }
-      setSettings(prev => ({ ...prev, ...patch }))
-      await saveAISettings(patch)
-
-      if (catalog.chat.length) setCustomText(false)
-      if (catalog.image.length) setCustomImage(false)
-
-      const how = catalog.metaAvailable ? '按网关能力声明分类' : '网关未给能力声明，按名称识别'
-      setMessage({
-        type: 'ok',
-        text: `已拉取 ${catalog.total} 个模型 · 文本 ${catalog.chat.length} / 生图 ${catalog.image.length}（${how}）`,
-      })
-      if (catalog.image.length === 0) setCustomImage(true)
+      const saved = await saveAISettings(patch)
+      setSettings(saved)
     } catch (error) {
-      setMessage({ type: 'error', text: (error as Error).message })
-    } finally {
-      setBusy(null)
+      setMessage({ kind: 'error', text: `保存失败：${(error as Error).message}` })
     }
   }
 
-  const testText = async () => {
-    setBusy('test')
+  const test = async () => {
+    if (testing) return
+    if (!settings.apiKey?.trim()) {
+      setMessage({ kind: 'error', text: '先填入你的 API Key' })
+      return
+    }
+    setTesting(true)
     setMessage(null)
     try {
       const response = await chrome.runtime.sendMessage({
         type: 'AI_TEST',
-        payload: { baseUrl: settings.baseUrl, apiKey: settings.apiKey, model: settings.model },
+        payload: { baseUrl: settings.baseUrl, apiKey: settings.apiKey, model: settings.manualModel?.trim() || settings.model },
       })
-      if (!response?.ok) throw new Error(response?.error || '测试失败')
-      setMessage({
-        type: 'ok',
-        text: `文本模型连通正常 · ${response.data.model} · ${response.data.latency}ms`,
-      })
+      if (response?.ok) {
+        setMessage({ kind: 'ok', text: `官方鱼骨API · 已连接${response.data?.model ? `（${response.data.model}）` : ''}` })
+      } else {
+        setMessage({ kind: 'error', text: response?.error || '连接失败，请检查 Key 是否有效' })
+      }
     } catch (error) {
-      setMessage({ type: 'error', text: (error as Error).message })
+      setMessage({ kind: 'error', text: (error as Error).message })
     } finally {
-      setBusy(null)
+      setTesting(false)
     }
   }
 
-  const ring = (active: boolean) => (active ? 'ring-1 ring-primary' : '')
+  const routing = describeRouting(settings.modelTier)
+  const ready = settings.enabled && !!settings.apiKey?.trim()
 
   return (
-    <div className="space-y-4">
-      {/* 总开关 */}
-      <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 p-3">
-        <div className="min-w-0">
-          <p className="text-sm font-medium">启用 AI 能力</p>
-          <p className="text-xs leading-relaxed text-muted-foreground">标题、摘要、成稿与配图</p>
-        </div>
-        <Switch3D
-          checked={settings.enabled}
-          onChange={next => {
-            update({ enabled: next })
-            // 还没填 Key 才把人送到官方取 Key 页；已经配好就别打扰
-            if (next && !settings.apiKey.trim()) openOfficialTokenPage()
-          }}
-          label="启用 AI 能力"
-        />
-      </div>
-
-      {/* 官方站点引导：先把 Key 拿到手，再谈下面的地址与模型。网址不单独展示，整卡可点 */}
+    <div className="space-y-4 text-xs">
       <a
         href={OFFICIAL_SITE_URL}
         target="_blank"
         rel="noreferrer"
         className="group flex items-start gap-2.5 rounded-lg border border-primary/25 bg-primary/[0.04] p-3 transition-colors hover:border-primary/50 hover:bg-primary/[0.08]"
       >
-        <Server className="mt-0.5 h-4 w-4 flex-shrink-0 text-primary" />
+        <Sparkles className="mt-0.5 h-4 w-4 flex-shrink-0 text-violet-500" />
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1 text-xs font-medium">
             官方鱼骨API（最适配本插件）
             <ExternalLink className="h-3 w-3 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
           </p>
           <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
-            先获取自己的 API Key，复制后填到下方「API Key」。接入已固定，模型库最全。
+            先获取自己的 API Key，复制后填到下方「API Key」。接入已固定，模型按任务自动选择。
           </p>
         </div>
       </a>
 
-      {/* 官方接口地址不展示也不可改，统一显示封装后的名字 */}
-      <div className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
-        <Server className="h-3.5 w-3.5" />
-        官方鱼骨API · 固定接入，无需填写地址
+      <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2.5">
+        <div>
+          <p className="flex items-center gap-1.5 font-medium">
+            <Sparkles className="h-3.5 w-3.5 text-violet-500" /> 官方鱼骨API
+            {ready && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />}
+          </p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {ready ? '已配置 · 模型按任务自动选择' : '填入你的 API Key 即可使用 AI 全部能力'}
+          </p>
+        </div>
+        <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={settings.enabled}
+            onChange={e => void update({ enabled: e.target.checked })}
+          />
+          启用 AI 能力
+        </label>
       </div>
 
-      <div>
-        <label className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground">
-          <KeyRound className="h-3 w-3" />
-          API Key
-        </label>
-        <div className="relative">
-          <input
-            className="uga-input pr-8 font-mono text-xs"
-            type={showKey ? 'text' : 'password'}
-            value={settings.apiKey}
-            onChange={e => update({ apiKey: e.target.value })}
-            placeholder="sk-..."
-          />
-          <button
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            onClick={() => setShowKey(v => !v)}
-            aria-label={showKey ? '隐藏 Key' : '显示 Key'}
-          >
-            {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+      <div className="space-y-1.5">
+        <label className="text-[11px] font-medium">API Key</label>
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1">
+            <input
+              className="uga-input w-full pr-8 text-xs"
+              type={showKey ? 'text' : 'password'}
+              placeholder="粘贴你在鱼骨算力平台创建的 Key"
+              value={settings.apiKey}
+              onChange={e => void update({ apiKey: e.target.value.trim() })}
+              autoComplete="off"
+            />
+            <button
+              type="button"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              onClick={() => setShowKey(prev => !prev)}
+              title={showKey ? '隐藏' : '显示'}
+            >
+              {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+          <button className="uga-btn-secondary flex-shrink-0 px-2.5 py-1.5" onClick={() => void test()} disabled={testing || !loaded}>
+            {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlugZap className="h-3.5 w-3.5" />}
+            测试连接
           </button>
         </div>
-        <p className="mt-1 text-[11px] text-muted-foreground">
-          {settings.apiKey ? `当前 ${maskApiKey(settings.apiKey)}` : '仅保存在本机浏览器，不会上传到任何服务器'}
-        </p>
-      </div>
-
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-muted-foreground">模型</span>
-        <button
-          className="flex items-center gap-1 text-[11px] text-primary hover:underline disabled:opacity-50"
-          onClick={fetchLibrary}
-          disabled={busy !== null || !settings.apiKey}
-        >
-          {busy === 'library' ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
-          ) : (
-            <RefreshCw className="h-3 w-3" />
-          )}
-          拉取模型库
-        </button>
-      </div>
-
-      {/* 文本模型 */}
-      <div className={`rounded-lg border p-3 ${ring(focus === 'text')}`}>
-        <div className="mb-1.5 flex items-center gap-1.5">
-          <Type className="h-3.5 w-3.5 text-muted-foreground" />
-          <span className="text-xs font-medium">文本模型（排版 / 文案 / 识图）</span>
-          {settings.models.length > 0 && (
-            <button
-              className="ml-auto text-[11px] text-primary hover:underline"
-              onClick={() => setCustomText(v => !v)}
-            >
-              {customText ? '从列表选' : '手动输入'}
-            </button>
-          )}
+        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+          <span>{settings.apiKey ? `已保存：${maskApiKey(settings.apiKey)}` : 'Key 只保存在本机浏览器，不会上传'}</span>
+          <button className="flex items-center gap-1 text-primary hover:underline" onClick={() => openOfficialTokenPage()}>
+            去官方平台取 Key <ExternalLink className="h-3 w-3" />
+          </button>
         </div>
-        {customText || settings.models.length === 0 ? (
-          <input
-            className="uga-input font-mono text-xs"
-            value={settings.model}
-            onChange={e => update({ model: e.target.value })}
-            placeholder="deepseek-v4.1-flash"
-          />
-        ) : (
-          <select
-            className="uga-input text-xs"
-            value={settings.model}
-            onChange={e => update({ model: e.target.value })}
-          >
-            {!settings.models.includes(settings.model) && settings.model && (
-              <option value={settings.model}>{settings.model}（自定义）</option>
-            )}
-            {settings.models.map(model => (
-              <option key={model} value={model}>
-                {model}
-              </option>
-            ))}
-          </select>
-        )}
-        <p className="mt-1 text-[11px] text-muted-foreground">
-          用于标题优化、摘要、标签、一键成稿与平台适配
-        </p>
       </div>
-
-      {/* 生图模型 */}
-      <div className={`rounded-lg border p-3 ${ring(focus === 'image')}`}>
-        <div className="mb-1.5 flex items-center gap-1.5">
-          <ImageIcon className="h-3.5 w-3.5 text-muted-foreground" />
-          <span className="text-xs font-medium">生图模型（AI 配图）</span>
-          {settings.imageModels.length > 0 && (
-            <button
-              className="ml-auto text-[11px] text-primary hover:underline"
-              onClick={() => setCustomImage(v => !v)}
-            >
-              {customImage ? '从列表选' : '手动输入'}
-            </button>
-          )}
-        </div>
-        {customImage || settings.imageModels.length === 0 ? (
-          <input
-            className="uga-input font-mono text-xs"
-            value={settings.imageModel}
-            onChange={e => update({ imageModel: e.target.value })}
-            placeholder="doubao-seedream-4-0-250828"
-          />
-        ) : (
-          <select
-            className="uga-input text-xs"
-            value={settings.imageModel}
-            onChange={e => update({ imageModel: e.target.value })}
-          >
-            <option value="">未选择（AI 配图不可用）</option>
-            {!settings.imageModels.includes(settings.imageModel) && settings.imageModel && (
-              <option value={settings.imageModel}>{settings.imageModel}（自定义）</option>
-            )}
-            {settings.imageModels.map(model => (
-              <option key={model} value={model}>
-                {model}
-              </option>
-            ))}
-          </select>
-        )}
-        <p className="mt-1 text-[11px] text-muted-foreground">
-          「AI 配图」用这个模型；不选则配图功能不可用
-        </p>
-      </div>
-
-      <button
-        className="w-full rounded-lg bg-muted py-2 text-xs font-medium transition-colors hover:bg-muted/70 disabled:opacity-50"
-        onClick={testText}
-        disabled={busy !== null || !settings.apiKey || !settings.model || !loaded}
-      >
-        {busy === 'test' ? '测试中…' : '测试文本模型连接'}
-      </button>
 
       {message && (
-        <div
-          className={`flex items-start gap-1.5 rounded p-2 text-[11px] ${
-            message.type === 'ok'
-              ? 'bg-green-50 text-green-700 dark:bg-green-950/30 dark:text-green-400'
-              : 'bg-red-50 text-red-600 dark:bg-red-950/30 dark:text-red-400'
+        <p
+          className={`rounded-md px-2.5 py-1.5 text-[11px] ${
+            message.kind === 'ok'
+              ? 'bg-emerald-50 text-emerald-700'
+              : message.kind === 'error'
+                ? 'bg-red-50 text-red-700'
+                : 'bg-muted text-muted-foreground'
           }`}
         >
-          {message.type === 'ok' ? (
-            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-          ) : (
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-          )}
-          <span className="leading-relaxed">{message.text}</span>
-        </div>
+          {message.text}
+        </p>
       )}
+
+      <div className="rounded-lg border">
+        <button
+          className="flex w-full items-center justify-between px-3 py-2 text-[11px] font-medium"
+          onClick={() => setAdvancedOpen(prev => !prev)}
+        >
+          <span>高级（模型档位与手动指定 — 不推荐修改）</span>
+          <span className="text-muted-foreground">{advancedOpen ? '收起' : '展开'}</span>
+        </button>
+        {advancedOpen && (
+          <div className="space-y-3 border-t px-3 py-3">
+            <div>
+              <p className="mb-1 text-[11px] text-muted-foreground">模型档位</p>
+              <div className="flex gap-1.5">
+                {([
+                  ['economy', '省算力'],
+                  ['balanced', '均衡（推荐）'],
+                  ['quality', '高质量'],
+                ] as const).map(([tier, label]) => (
+                  <button
+                    key={tier}
+                    className={`rounded-md border px-2 py-1 text-[11px] ${
+                      settings.modelTier === tier ? 'border-primary/50 bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/50'
+                    }`}
+                    onClick={() => void update({ modelTier: tier })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted-foreground">
+                当前路由：短任务 {routing.light} · 常规 {routing.standard} · 长文/复盘 {routing.deep} · 生图 {routing.image} · 向量 {routing.embedding}
+              </p>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div>
+                <p className="mb-1 text-[11px] text-muted-foreground">手动指定文本模型（留空自动）</p>
+                <input
+                  className="uga-input w-full text-[11px]"
+                  placeholder="例如 gpt-4o-mini"
+                  value={settings.manualModel || ''}
+                  onChange={e => void update({ manualModel: e.target.value.trim() })}
+                  autoComplete="off"
+                />
+              </div>
+              <div>
+                <p className="mb-1 text-[11px] text-muted-foreground">
+                  手动指定生图模型（留空用默认{settings.imageModel ? '' : ` ${routing.image}`}）
+                </p>
+                <input
+                  className="uga-input w-full text-[11px]"
+                  placeholder={focus === 'image' ? '例如 gpt-image-1' : '留空自动'}
+                  value={settings.imageModel || ''}
+                  onChange={e => void update({ imageModel: e.target.value.trim() })}
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+            <label className="flex cursor-pointer items-start gap-1.5 text-[11px] text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={settings.autoRevise === true}
+                onChange={e => void update({ autoRevise: e.target.checked })}
+                className="mt-0.5"
+              />
+              <span>
+                生成后自动修订（按规则建议最多修订 1 轮，约多花 1 次调用；默认关闭）
+              </span>
+            </label>
+            <p className="text-[10.5px] leading-relaxed text-muted-foreground">
+              省钱建议：保持「均衡」即可。标题、摘要、标签等短任务会自动用轻模型，长文与周复盘才用大模型；知识库只注入相关片段。
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

@@ -15,14 +15,15 @@ import {
   listGeneratedDocs,
 } from '../db/knowledge'
 import { dbGetAll } from '../db/db'
+import { getInjectionRules } from '../rsi/service'
 import { embedQuery } from './embeddings'
 
 export async function retrieveForQuery(query: RetrievalQuery): Promise<RetrievalResult> {
-  const [sources, brand, docs, playbooks] = await Promise.all([
+  const [sources, brand, docs, injection] = await Promise.all([
     listBrandSources(),
     getBrandProfile(),
     listGeneratedDocs(),
-    dbGetAll<Record<string, unknown>>('playbookItems'),
+    getInjectionRules(query.platform).catch(() => ({ items: [], policyRules: [] as string[] })),
   ])
 
   // 范例：按主题从生成内容里挑 1~2 篇（只取标题+摘要，不注入全文）
@@ -46,16 +47,22 @@ export async function retrieveForQuery(query: RetrievalQuery): Promise<Retrieval
       .slice(0, 2)
   }
 
-  const playbook = (playbooks as Array<{ id?: string; kind?: string; platform?: string; status?: string; text?: string; evidence?: { score?: number } }>)
-    .filter(p => typeof p.id === 'string' && typeof p.text === 'string' && p.status === 'active')
-    .map(p => ({
-      id: p.id as string,
-      kind: String(p.kind || 'expression'),
-      platform: p.platform,
+  // 经验库：只注入 active 条目 + active 策略规则（candidate 不进入生成；可整体关闭）
+  const playbook = [
+    ...injection.items.map(item => ({
+      id: item.id,
+      kind: String(item.kind || 'expression'),
+      ...(item.platform ? { platform: item.platform } : {}),
       status: 'active',
-      text: p.text as string,
-      evidence: p.evidence,
-    }))
+      text: item.text,
+    })),
+    ...injection.policyRules.map((text, index) => ({
+      id: `policy-${index + 1}`,
+      kind: 'policy',
+      status: 'active',
+      text,
+    })),
+  ]
 
   // 只有资料库里存在向量时才请求查询向量（没有则零成本走 BM25）
   let queryEmbedding: number[] | undefined

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BookOpen, KeyRound, Loader2, Plus, RefreshCw, Save, Trash2, Users } from 'lucide-react'
+import { BookMarked, BookOpen, Coins, KeyRound, Loader2, Plus, RefreshCw, Save, Trash2, Users } from 'lucide-react'
 import { isLocalToolPlatform } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import {
@@ -12,13 +12,18 @@ import {
   type PlatformPreset,
 } from '../../lib/db/presets'
 import { AIModelSettings } from '../components/AIModelSettings'
+import { UsageMeter } from '../components/UsageMeter'
+import { PlaybookPanel } from '../components/PlaybookPanel'
+import { getAISettings, saveAISettings } from '../../lib/ai-settings'
 
-type Tab = 'platforms' | 'groups' | 'ai' | 'maintenance'
+type Tab = 'platforms' | 'groups' | 'ai' | 'usage' | 'playbook' | 'maintenance'
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof Users }> = [
   { id: 'platforms', label: '平台账号', icon: Users },
   { id: 'groups', label: '平台分组', icon: BookOpen },
-  { id: 'ai', label: 'AI 与算力', icon: KeyRound },
+  { id: 'ai', label: 'AI 设置', icon: KeyRound },
+  { id: 'usage', label: '算力账本', icon: Coins },
+  { id: 'playbook', label: '经验库', icon: BookMarked },
   { id: 'maintenance', label: '平台维护', icon: RefreshCw },
 ]
 
@@ -29,6 +34,8 @@ export function SettingsPage() {
   const [prefs, setPrefs] = useState<PlatformPrefs>({ id: 'main', hiddenPlatformIds: [] })
   const [ready, setReady] = useState(false)
   const [newName, setNewName] = useState('')
+  const [budgetAlert, setBudgetAlert] = useState(0)
+  const [budgetSaved, setBudgetSaved] = useState(false)
 
   const reload = useCallback(async () => {
     const [list, stored] = await Promise.all([listPresets(), getPlatformPrefs()])
@@ -39,7 +46,20 @@ export function SettingsPage() {
 
   useEffect(() => {
     reload().catch(() => setReady(true))
+    getAISettings()
+      .then(settings => setBudgetAlert(settings.monthlyBudgetAlert || 0))
+      .catch(() => {})
   }, [reload])
+
+  const saveBudget = async () => {
+    const value = Number(budgetAlert)
+    const next = Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : 0
+    await saveAISettings({ monthlyBudgetAlert: next })
+    setBudgetAlert(next)
+    setBudgetSaved(true)
+    setNotice({ kind: 'ok', text: next > 0 ? `已设置本月提醒线 ¥${next}（仅提醒，不自动停用）` : '已关闭算力预算提醒' })
+    setTimeout(() => setBudgetSaved(false), 1500)
+  }
 
   const selectable = platforms.filter(p => !isLocalToolPlatform(p.id))
 
@@ -248,6 +268,45 @@ export function SettingsPage() {
           </section>
         </div>
       )}
+
+      {tab === 'usage' && (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <section className="uga-card p-5">
+            <UsageMeter showOfficial />
+          </section>
+          <section className="uga-card space-y-3 p-5 text-xs">
+            <h2 className="text-sm font-medium">算力预算提醒</h2>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              本月估算费用达到提醒线时，在设置页与工作台显示提醒。只提醒，不会自动停止你的创作与发布。
+            </p>
+            <div className="flex items-center gap-2">
+              <input
+                className="uga-input w-28 text-xs"
+                type="number"
+                min={0}
+                step={1}
+                placeholder="例如 50"
+                value={budgetAlert || ''}
+                onChange={e => setBudgetAlert(Number(e.target.value) || 0)}
+              />
+              <span className="text-[11px] text-muted-foreground">元 / 月</span>
+              <button className="uga-btn-secondary px-3 py-1.5 text-[11px]" onClick={() => void saveBudget()}>
+                {budgetSaved ? '已保存' : '保存提醒线'}
+              </button>
+            </div>
+            <div className="rounded-lg border bg-muted/30 p-3 text-[11px] leading-relaxed text-muted-foreground">
+              <p className="font-medium text-foreground">省钱机制（自动生效）</p>
+              <p className="mt-1">· 按任务轻重自动选模型：标题/摘要/标签用轻模型，长文与周复盘用大模型；</p>
+              <p>· 知识库只注入相关片段（≤1400 token），没有资料不注入；</p>
+              <p>· 周复盘数据没变时走缓存，不重复调用 AI；</p>
+              <p>· 平台适配版本主稿没变就复用，不重复生成；</p>
+              <p>· 指标采集、归因、聚合全部为纯函数，不消耗算力。</p>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {tab === 'playbook' && <PlaybookPanel />}
 
       {tab === 'maintenance' && (
         <section className="uga-card p-5">

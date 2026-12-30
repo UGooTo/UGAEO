@@ -1,4 +1,4 @@
-import { REMOTE_CONFIG_URL } from '@ugaeo/core'
+import { REMOTE_CONFIG_URL, type AIDefaultModels, type ModelPrice, type ModelTier } from '@ugaeo/core'
 import { createLogger } from './logger'
 
 const logger = createLogger('RemoteConfig')
@@ -7,6 +7,8 @@ const CONFIG_URL = REMOTE_CONFIG_URL
 const STORAGE_KEY_BANNERS = 'remoteBanners'
 const STORAGE_KEY_LAST_FETCH = 'remoteBanners_lastFetch'
 const STORAGE_KEY_DISMISSED = 'dismissedBanners'
+export const REMOTE_AI_DEFAULTS_KEY = 'remoteAiDefaults'
+export const REMOTE_AI_PRICES_KEY = 'remoteAiPrices'
 const CHECK_INTERVAL_HOURS = 6
 
 export interface RemoteBanner {
@@ -25,6 +27,10 @@ export interface RemoteBanner {
 
 interface RemoteConfig {
   banners?: RemoteBanner[]
+  /** v4 M6：远程覆盖的默认模型（light/standard/deep/image/embedding） */
+  aiDefaults?: Partial<AIDefaultModels>
+  /** v4 M6：远程覆盖的模型价格表（元/百万 token） */
+  aiPrices?: Record<string, ModelPrice>
 }
 
 // ── Version matching ──
@@ -68,9 +74,13 @@ export async function fetchRemoteConfig(): Promise<void> {
       .filter(b => !b.targetVersion || matchVersion(b.targetVersion, version))
       .sort((a, b) => (b.priority || 0) - (a.priority || 0))
 
+    const extra: Record<string, unknown> = {}
+    if (config.aiDefaults && typeof config.aiDefaults === 'object') extra[REMOTE_AI_DEFAULTS_KEY] = config.aiDefaults
+    if (config.aiPrices && typeof config.aiPrices === 'object') extra[REMOTE_AI_PRICES_KEY] = config.aiPrices
     await chrome.storage.local.set({
       [STORAGE_KEY_BANNERS]: validBanners,
       [STORAGE_KEY_LAST_FETCH]: Date.now(),
+      ...extra,
     })
     logger.debug('Config updated:', validBanners.length, 'banners')
   } catch (e) {

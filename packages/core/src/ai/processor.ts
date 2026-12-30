@@ -32,6 +32,8 @@ import {
 import { brandProfilePrompt, parseBrandProfile } from './brand-profile'
 import { leadExtractPrompt, parseLeadExtract, type LeadExtractResult } from './lead'
 import { parseWeeklyReview, weeklyReviewPrompt, type WeeklyReviewParsed } from './weekly-review'
+import { aeoSimulatePrompt, parseAeoSimulate, type AeoSimulateInput, type AeoSimulateResult } from '../aeo/simulate'
+import { aeoJudgePrompt, aeoRevisePrompt, parseAeoJudge, type AeoJudgeInput, type AeoJudgeResult } from '../aeo/judge'
 import { buildKnowledgePrompt } from '../knowledge/context'
 import type { RetrievedContext } from '../knowledge/types'
 import type { BrandProfile } from '../knowledge/types'
@@ -295,6 +297,48 @@ export class OpenAIProcessor implements AIProcessor {
     const parsed = parseWeeklyReview(raw)
     if (!parsed) throw new Error('AI 没有返回可用的复盘结果，请重试')
     return parsed
+  }
+
+  /** v4 M6：AI 预演回答（模拟用户向 AI 搜索提问，检查内容能否被直接引用） */
+  async simulateAeo(input: AeoSimulateInput): Promise<AeoSimulateResult> {
+    const raw = await this.client.chat(
+      [
+        { role: 'system', content: SYSTEM_EDITOR },
+        { role: 'user', content: aeoSimulatePrompt(input) },
+      ],
+      { temperature: 0.4, maxTokens: 1200 }
+    )
+    const parsed = parseAeoSimulate(raw)
+    if (!parsed) throw new Error('AI 没有返回可用的预演结果，请重试')
+    return parsed
+  }
+
+  /** v4 M6：AI 采信评审（light 模型，输出 5 维分与 ≤3 条问题） */
+  async judgeAeo(input: AeoJudgeInput): Promise<AeoJudgeResult> {
+    const raw = await this.client.chat(
+      [
+        { role: 'system', content: SYSTEM_EDITOR },
+        { role: 'user', content: aeoJudgePrompt(input) },
+      ],
+      { temperature: 0.2, maxTokens: 900 }
+    )
+    const parsed = parseAeoJudge(raw)
+    if (!parsed) throw new Error('AI 没有返回可用的评审结果，请重试')
+    return parsed
+  }
+
+  /** v4 M6：定向修订（只改问题处，输出完整正文） */
+  async reviseContent(input: { title?: string; content: string; issues: Array<{ message: string; dim?: string }> }): Promise<string> {
+    const raw = await this.client.chat(
+      [
+        { role: 'system', content: SYSTEM_EDITOR },
+        { role: 'user', content: aeoRevisePrompt(input) },
+      ],
+      { temperature: 0.3, maxTokens: 4000 }
+    )
+    const trimmed = raw.trim()
+    const fenced = /^```(?:markdown|md)?\s*([\s\S]*?)```$/i.exec(trimmed)
+    return (fenced ? fenced[1] : trimmed).trim()
   }
 
   /**

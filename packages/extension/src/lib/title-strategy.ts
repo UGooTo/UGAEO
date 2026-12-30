@@ -55,14 +55,16 @@ interface PlanParams {
   platforms: { id: string; name: string }[]
   /** 传 false 强制只走规则（用于「关掉 AI」的场景 / 测试） */
   useAI?: boolean
+  /** v4 M6：算力账本按项目归集 */
+  projectId?: string
 }
 
 /** 调一次模型的标题任务，超时或失败返回 null */
-async function aiTitle(original: string, platformName: string, maxLen: number): Promise<string | null> {
+async function aiTitle(original: string, platformName: string, maxLen: number, projectId?: string): Promise<string | null> {
   const call = chrome.runtime
     .sendMessage({
       type: 'AI_TASK',
-      payload: { type: 'title', title: original, platform: platformName, maxLen },
+      payload: { type: 'title', title: original, platform: platformName, maxLen, ...(projectId ? { projectId } : {}) },
     })
     .catch(() => null)
 
@@ -141,7 +143,7 @@ export async function planTitleAdaptation(params: PlanParams): Promise<TitlePlan
     const worker = async () => {
       while (cursor < queue.length) {
         const target = queue[cursor++]
-        const better = await aiTitle(target.item.original, target.item.platformName, target.maxLen)
+        const better = await aiTitle(target.item.original, target.item.platformName, target.maxLen, params.projectId)
         if (!better) continue
         target.item.adapted = better
         target.item.action = 'ai'
