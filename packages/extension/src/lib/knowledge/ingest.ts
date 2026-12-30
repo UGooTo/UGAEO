@@ -14,6 +14,7 @@ import {
   type KnowledgeDoc,
 } from '@ugaeo/core'
 import { dbGet } from '../db/db'
+import { embedDocChunks } from './embeddings'
 import {
   deleteDocWithChunks,
   findBrandDocByHash,
@@ -72,6 +73,8 @@ export async function ingestBrandDoc(
   }
   const chunks = buildChunks(doc)
   await replaceDocWithChunks(doc, chunks)
+  // 可选向量化：后台异步补，失败自动只用 BM25
+  void embedDocChunks(doc.id).catch(() => 0)
   return { doc, chunks: chunks.length, duplicate: false }
 }
 

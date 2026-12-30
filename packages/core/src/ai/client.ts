@@ -281,6 +281,42 @@ export class OpenAICompatibleClient {
   }
 
   /**
+   * 文本向量（OpenAI 兼容 POST /embeddings）
+   *
+   * 用于知识库混合检索；网关不支持时由调用方降级回 BM25，不抛给用户。
+   */
+  async embed(input: string[], options: { model?: string; timeout?: number } = {}): Promise<number[][]> {
+    const texts = input.map(t => (t || '').trim()).filter(Boolean)
+    if (!texts.length) return []
+    const response = await this.fetchWithTimeout(
+      buildUrl(this.baseUrl, '/embeddings'),
+      {
+        method: 'POST',
+        headers: this.headers(),
+        body: JSON.stringify({ model: options.model || 'text-embedding-3-small', input: texts }),
+      },
+      options.timeout ?? 30_000
+    )
+    if (!response.ok) {
+      throw new AIError(describeHttpError(response.status, await readErrorBody(response)), response.status)
+    }
+    const payload = (await response.json()) as {
+      data?: Array<{ embedding?: number[]; index?: number }>
+      error?: { message?: string }
+    }
+    if (payload.error?.message) throw new AIError(payload.error.message)
+    const rows = payload.data || []
+    const ordered = rows
+      .slice()
+      .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+      .map(row => (Array.isArray(row.embedding) ? row.embedding : []))
+    if (ordered.length !== texts.length || ordered.some(v => !v.length)) {
+      throw new AIError('向量接口返回结果不完整')
+    }
+    return ordered
+  }
+
+  /**
    * 文生图（OpenAI 兼容 POST /images/generations）
    *
    * 中转站之间差异很大，这里做三件保命的事：

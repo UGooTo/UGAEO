@@ -30,6 +30,8 @@ import {
   type ImageTextResult,
 } from '../compose/imagetext'
 import { brandProfilePrompt, parseBrandProfile } from './brand-profile'
+import { buildKnowledgePrompt } from '../knowledge/context'
+import type { RetrievedContext } from '../knowledge/types'
 import type { BrandProfile } from '../knowledge/types'
 import {
   SYSTEM_EDITOR,
@@ -44,6 +46,11 @@ import {
 } from './prompts'
 
 const MAX_PROMPT_CHARS = 24_000
+
+function withKnowledge(prompt: string, knowledge?: RetrievedContext): string {
+  const extra = buildKnowledgePrompt(knowledge)
+  return extra ? `${prompt}\n\n${extra}` : prompt
+}
 
 /**
  * 去掉 HTML 标签，压缩空白
@@ -92,12 +99,12 @@ export class OpenAIProcessor implements AIProcessor {
     })
   }
 
-  async optimizeTitle(title: string, platform: string, maxLen?: number): Promise<string[]> {
+  async optimizeTitle(title: string, platform: string, maxLen?: number, knowledge?: RetrievedContext): Promise<string[]> {
     try {
       const raw = await this.client.chat(
         [
           { role: 'system', content: SYSTEM_EDITOR },
-          { role: 'user', content: titlePrompt(title, platform, 5, maxLen) },
+          { role: 'user', content: withKnowledge(titlePrompt(title, platform, 5, maxLen), knowledge) },
         ],
         { temperature: 0.9, maxTokens: 800 }
       )
@@ -110,12 +117,12 @@ export class OpenAIProcessor implements AIProcessor {
     }
   }
 
-  async generateSummary(content: string, maxLength = 200): Promise<string> {
+  async generateSummary(content: string, maxLength = 200, knowledge?: RetrievedContext): Promise<string> {
     try {
       const raw = await this.client.chat(
         [
           { role: 'system', content: SYSTEM_EDITOR },
-          { role: 'user', content: summaryPrompt(truncate(htmlToPlainText(content), 6000), maxLength) },
+          { role: 'user', content: withKnowledge(summaryPrompt(truncate(htmlToPlainText(content), 6000), maxLength), knowledge) },
         ],
         { temperature: 0.4, maxTokens: 500 }
       )
@@ -128,11 +135,11 @@ export class OpenAIProcessor implements AIProcessor {
     }
   }
 
-  async suggestTags(content: string, platform: string): Promise<string[]> {
+  async suggestTags(content: string, platform: string, knowledge?: RetrievedContext): Promise<string[]> {
     const raw = await this.client.chat(
       [
         { role: 'system', content: SYSTEM_EDITOR },
-        { role: 'user', content: tagsPrompt(truncate(htmlToPlainText(content), 6000), platform) },
+        { role: 'user', content: withKnowledge(tagsPrompt(truncate(htmlToPlainText(content), 6000), platform), knowledge) },
       ],
       { temperature: 0.3, maxTokens: 400 }
     )
@@ -154,17 +161,17 @@ export class OpenAIProcessor implements AIProcessor {
    * 为什么合并成一次：分开问三次要等三个来回，同步一整轮会明显变慢；
    * 而且标题和标签分开生成经常互相打架（标题说 A，标签全是 B）。
    */
-  async planPublish(input: PublishBriefInput): Promise<PublishBrief | null> {
+  async planPublish(input: PublishBriefInput, knowledge?: RetrievedContext): Promise<PublishBrief | null> {
     try {
       const raw = await this.client.chat(
         [
           { role: 'system', content: SYSTEM_EDITOR },
           {
             role: 'user',
-            content: publishBriefPrompt({
+            content: withKnowledge(publishBriefPrompt({
               ...input,
               content: truncate(input.content, 8000),
-            }),
+            }), knowledge),
           },
         ],
         { temperature: 0.6, maxTokens: 700 }
@@ -268,7 +275,8 @@ export class OpenAIProcessor implements AIProcessor {
     content: string,
     sourcePlatform: string,
     targetPlatform: string,
-    options: AdaptOptions = {}
+    options: AdaptOptions = {},
+    knowledge?: RetrievedContext
   ): Promise<string> {
     // 全文改写必须完整，超长文章直接拒绝，避免产出被截断的版本
     if (content.length > MAX_PROMPT_CHARS) {
@@ -281,13 +289,13 @@ export class OpenAIProcessor implements AIProcessor {
         { role: 'system', content: SYSTEM_EDITOR },
         {
           role: 'user',
-          content: adaptPrompt({
+          content: withKnowledge(adaptPrompt({
             title: options.title || '',
             content: truncate(content),
             platformId: targetPlatform,
             platformName: options.platformName || targetPlatform,
             sourcePlatform: options.sourcePlatform || sourcePlatform,
-          }),
+          }), knowledge),
         },
       ],
       { temperature: 0.6, maxTokens: 4096 }
@@ -304,7 +312,8 @@ export class OpenAIProcessor implements AIProcessor {
   async rewriteContent(
     content: string,
     mode: RewriteMode = 'polish',
-    options: { title?: string } = {}
+    options: { title?: string } = {},
+    knowledge?: RetrievedContext
   ): Promise<string> {
     if (content.length > MAX_PROMPT_CHARS) {
       throw new Error(
@@ -316,7 +325,7 @@ export class OpenAIProcessor implements AIProcessor {
     const raw = await this.client.chat(
       [
         { role: 'system', content: SYSTEM_EDITOR },
-        { role: 'user', content: rewritePrompt({ mode, content, title: options.title }) },
+        { role: 'user', content: withKnowledge(rewritePrompt({ mode, content, title: options.title }), knowledge) },
       ],
       { temperature: spec.temperature, maxTokens: 4096 }
     )

@@ -310,6 +310,22 @@ export function buildChatMessages(task: {
 }
 
 /**
+ * 文本向量（供知识库检索使用；无 Key 或网关不支持时返回错误，调用方降级 BM25）
+ */
+export async function runEmbed(input: { texts: string[]; model?: string }): Promise<AIResponse<number[][]>> {
+  const settings = await getAISettings()
+  const notReady = ensureReady(settings, 'text')
+  if (notReady) return { ok: false, error: notReady }
+  try {
+    const client = new OpenAICompatibleClient(configFrom(settings))
+    const vectors = await client.embed(input.texts, { model: input.model })
+    return { ok: true, data: vectors }
+  } catch (error) {
+    return { ok: false, error: (error as Error).message }
+  }
+}
+
+/**
  * 执行 AI 任务
  */
 export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
@@ -363,6 +379,11 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
     if (task.type === 'illustrated') queryText = [task.topic, task.audience].filter(Boolean).join(' ')
     else if (task.type === 'imagetext') queryText = [task.topic, task.audience].filter(Boolean).join(' ')
     else if (task.type === 'draft') queryText = [task.prompt, task.title].filter(Boolean).join(' ')
+    else if (task.type === 'title') queryText = [task.title, task.platform].join(' ')
+    else if (task.type === 'summary' || task.type === 'tags') queryText = task.content.slice(0, 1200)
+    else if (task.type === 'adapt') queryText = [task.title, task.content.slice(0, 800)].filter(Boolean).join(' ')
+    else if (task.type === 'rewrite') queryText = [task.title, task.content.slice(0, 800)].filter(Boolean).join(' ')
+    else if (task.type === 'brief') queryText = [task.title, task.content.slice(0, 800)].filter(Boolean).join(' ')
     if (queryText.trim()) {
       try {
         const result = await retrieveForQuery(
@@ -392,16 +413,19 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
   try {
     switch (task.type) {
       case 'title': {
-        const titles = await processor.optimizeTitle(task.title, task.platform, task.maxLen)
-        return { ok: true, data: titles }
+        const titles = await processor.optimizeTitle(task.title, task.platform, task.maxLen, knowledge)
+        const meta = metaFor()
+        return { ok: true, data: titles, ...(meta ? { meta } : {}) }
       }
       case 'summary': {
-        const summary = await processor.generateSummary(task.content, task.maxLength ?? 200)
-        return { ok: true, data: summary }
+        const summary = await processor.generateSummary(task.content, task.maxLength ?? 200, knowledge)
+        const meta = metaFor()
+        return { ok: true, data: summary, ...(meta ? { meta } : {}) }
       }
       case 'tags': {
-        const tags = await processor.suggestTags(task.content, task.platform)
-        return { ok: true, data: tags }
+        const tags = await processor.suggestTags(task.content, task.platform, knowledge)
+        const meta = metaFor()
+        return { ok: true, data: tags, ...(meta ? { meta } : {}) }
       }
       case 'brief': {
         if (!processor.planPublish) {
@@ -416,9 +440,10 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
           tagCount: task.tagCount,
           summaryMax: task.summaryMax,
           styleHint: task.styleHint,
-        })
+        }, knowledge)
         if (!brief) return { ok: false, error: 'AI 未能生成发布计划' }
-        return { ok: true, data: brief }
+        const meta = metaFor()
+        return { ok: true, data: brief, ...(meta ? { meta } : {}) }
       }
       case 'adapt': {
         // 优先使用 Markdown 原文；只有 HTML 时先转换，保证模型看到的是结构化文本
@@ -428,16 +453,19 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
           content,
           task.sourcePlatform || 'unknown',
           task.targetPlatform,
-          { title: task.title, platformName: task.targetPlatformName }
+          { title: task.title, platformName: task.targetPlatformName },
+          knowledge
         )
-        return { ok: true, data: markdown }
+        const meta = metaFor()
+        return { ok: true, data: markdown, ...(meta ? { meta } : {}) }
       }
       case 'rewrite': {
         // 与 adapt 一样，统一让模型看到 Markdown，避免 HTML 噪声影响改写质量
         const looksLikeHtml = /<\/?(p|div|section|h[1-6]|ul|ol|li|img|br|pre|table)\b/i.test(task.content)
         const content = looksLikeHtml ? htmlToMarkdown(task.content) : task.content
-        const rewritten = await processor.rewriteContent(content, task.mode, { title: task.title })
-        return { ok: true, data: rewritten }
+        const rewritten = await processor.rewriteContent(content, task.mode, { title: task.title }, knowledge)
+        const meta = metaFor()
+        return { ok: true, data: rewritten, ...(meta ? { meta } : {}) }
       }
       case 'draft': {
         if (!processor.generateDraft) {

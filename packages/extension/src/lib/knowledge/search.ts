@@ -15,6 +15,7 @@ import {
   listGeneratedDocs,
 } from '../db/knowledge'
 import { dbGetAll } from '../db/db'
+import { embedQuery } from './embeddings'
 
 export async function retrieveForQuery(query: RetrievalQuery): Promise<RetrievalResult> {
   const [sources, brand, docs, playbooks] = await Promise.all([
@@ -56,12 +57,19 @@ export async function retrieveForQuery(query: RetrievalQuery): Promise<Retrieval
       evidence: p.evidence,
     }))
 
+  // 只有资料库里存在向量时才请求查询向量（没有则零成本走 BM25）
+  let queryEmbedding: number[] | undefined
+  if (sources.some(item => item.chunk.embedding?.length)) {
+    queryEmbedding = await embedQuery(query.text)
+  }
+
   return retrieveKnowledge({
     query,
     sources,
     brand: brand || undefined,
     playbook,
     exemplars,
+    ...(queryEmbedding ? { queryEmbedding } : {}),
   })
 }
 

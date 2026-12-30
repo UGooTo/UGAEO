@@ -55,7 +55,7 @@ import {
   BADGE_COLORS,
   type ActiveSyncState,
 } from './sync-service'
-import { runAITask, listModels, listModelLibrary, testConnection, type AITask } from './ai-service'
+import { runAITask, runEmbed, listModels, listModelLibrary, testConnection, type AITask } from './ai-service'
 import {
   autoCheckForUpdate,
   checkForUpdate,
@@ -144,6 +144,7 @@ type MessageAction =
   | { type: 'UPDATE_SETTINGS_GET' }
   | { type: 'UPDATE_SETTINGS_SET'; payload: { autoCheck?: boolean } }
   | { type: 'TELEMETRY_FLUSH' }
+  | { type: 'AI_EMBED'; payload: { texts: string[]; model?: string } }
 
 /**
  * 消息处理
@@ -753,6 +754,10 @@ async function handleMessage(message: MessageAction, sender?: chrome.runtime.Mes
 
     case 'AI_TASK': {
       return await runAITask(message.payload)
+    }
+
+    case 'AI_EMBED': {
+      return await runEmbed(message.payload)
     }
 
     case 'UPDATE_CHECK': {
