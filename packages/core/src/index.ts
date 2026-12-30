@@ -25,6 +25,15 @@ export * from './accounts'
 // 创作：带图文章流水线 / 图文（图片+文案）模型与体检
 export * from './compose'
 
+// v4 内容项目（统一内容主对象与状态机）
+export * from './content'
+
+// AI 搜索采信（AEO）评分模型
+export * from './aeo'
+
+// 本地知识库模型与检索
+export * from './knowledge'
+
 // 更新检查（版本号比较）
 export * from './update'
 

@@ -5,6 +5,8 @@ import { ComposePage } from './pages/Compose'
 import { SyncPage } from './pages/Sync'
 import { InsightsPage } from './pages/Insights'
 import { PlaceholderPage } from './pages/Placeholder'
+import { ensureMigrated } from '../lib/db/migrations'
+import { flushTelemetry, trackEvent } from '../lib/account/telemetry'
 import { bindConsoleProgressListener, bindHandoffListener, useConsoleStore } from './lib/store'
 
 export default function ConsoleApp() {
@@ -14,7 +16,15 @@ export default function ConsoleApp() {
   useEffect(() => {
     bindConsoleProgressListener()
     bindHandoffListener()
-    boot().catch(() => {})
+    // 先把旧存储迁移成 ContentProject / PublishJob（失败也继续启动，下次重试）
+    ensureMigrated()
+      .catch(() => undefined)
+      .finally(() => {
+        boot().catch(() => {})
+        trackEvent('app_open', { version: chrome.runtime.getManifest?.()?.version })
+          .then(() => flushTelemetry())
+          .catch(() => {})
+      })
   }, [boot])
 
   // 后台可能在别的标签页完成同步，定期刷新记录

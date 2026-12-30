@@ -14,6 +14,14 @@
 - AI 设置固定走官方鱼骨 API：读取/保存时强制 `baseUrl` 为官方地址，界面不再展示域名，统一显示「官方鱼骨API」
 - 测试：新增 `m0-baseline.test.ts`、`ai-settings` 固定地址用例，更新导航守卫（extension 266 例、core 286 例全过）
 
+### M1 数据底座与匿名统计服务
+- 新增 `@ugaeo/core` 内容项目模型：`ContentProject` / 状态机（`PROJECT_TRANSITIONS`、`canTransition`、`deriveStatusFromJob`）/ 工厂（`createProject`、`createNextVersion`、`projectContentHash`）与知识库类型
+- 新增 IndexedDB 封装 `lib/db`（`ugaeo-db` v1，18 个对象仓库与全部索引一次建好）与 `projects` 仓库、`lib/content/project-service`
+- 新增 v3 → v4 迁移 `ensureMigrated()`：旧 `pendingArticle` / `aiArticleDraft` / `imageTextDraft` / `syncHistory` / `articleSnapshots` / `contentPerf` / `inquiries` / `reviewRounds` 全部并入统一项目、发布任务、指标快照、线索与复盘；幂等、保留旧键、失败重试
+- 新增匿名安装标识 `installId` 与事件队列 `account/telemetry`（白名单 props、失败保留重试、可关闭），控制台启动与后台安装/启动/定时上报接入
+- 新增 `services/account` 轻服务（Fastify + PostgreSQL）：遥测采集接口、管理统计接口、完整 SQL schema、Dockerfile 与 README；根脚本 `typecheck/test` 纳入该包
+- 测试：core 294 例、extension 280 例、account 5 例全过（新增迁移、项目服务、遥测、内容模型测试）
+
 ## v2.12.0 (2026-12-06)
 
 这一版把「创作」和「发布」真正接成一条线：AI 创作拆成文章与图文两种模式，发布页改成三条并行来源，

@@ -220,6 +220,13 @@ vi.mock('@ugaeo/core', async () => {
     compareVersions: actual.compareVersions,
     normalizeVersion: actual.normalizeVersion,
     isNewerVersion: actual.isNewerVersion,
+    // v4 内容项目（状态机 / 工厂）
+    PROJECT_TRANSITIONS: actual.PROJECT_TRANSITIONS,
+    canTransition: actual.canTransition,
+    deriveStatusFromJob: actual.deriveStatusFromJob,
+    createProject: actual.createProject,
+    createNextVersion: actual.createNextVersion,
+    projectContentHash: actual.projectContentHash,
   }
 })
 

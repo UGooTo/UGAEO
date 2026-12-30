@@ -43,6 +43,9 @@ import { publishDraftRefs } from './publish-drafts'
 import { getPublishSettings, resolveDraftOnlyMap } from '../lib/publish-settings'
 import { checkForUpdates, isUpdateDismissed } from '../lib/version-check'
 import { fetchRemoteConfig, fetchConfigIfNeeded } from '../lib/remote-config'
+import { ensureMigrated } from '../lib/db/migrations'
+import { getInstallId } from '../lib/account/install'
+import { flushTelemetry, trackEvent } from '../lib/account/telemetry'
 import {
   performSync,
   generateSyncId,
@@ -140,6 +143,7 @@ type MessageAction =
   | { type: 'UPDATE_CHECK'; payload?: { force?: boolean } }
   | { type: 'UPDATE_SETTINGS_GET' }
   | { type: 'UPDATE_SETTINGS_SET'; payload: { autoCheck?: boolean } }
+  | { type: 'TELEMETRY_FLUSH' }
 
 /**
  * 消息处理
@@ -765,6 +769,11 @@ async function handleMessage(message: MessageAction, sender?: chrome.runtime.Mes
       return { ok: true, data: await getUpdateSettings() }
     }
 
+    case 'TELEMETRY_FLUSH': {
+      const result = await flushTelemetry()
+      return { ok: result.ok, data: result }
+    }
+
     case 'METRICS_SYNC': {
       // 效果页「刷新数据」：只跑支持自动取数的平台，失败不影响其它平台
       return await syncAllMetrics()
@@ -1046,6 +1055,15 @@ chrome.runtime.onInstalled.addListener(async details => {
   // 追踪安装/更新
   trackInstall(details.reason, details.previousVersion).catch(() => {})
 
+  // v4：准备匿名统计标识 + 迁移旧存储（失败不阻塞安装流程）
+  ensureMigrated().catch(() => {})
+  getInstallId()
+    .then(() => {
+      if (details.reason === 'install') trackEvent('install', { reason: details.reason })
+      return flushTelemetry()
+    })
+    .catch(() => {})
+
   // 拉取远程配置
   fetchRemoteConfig().catch(() => {})
 
@@ -1142,10 +1160,13 @@ async function preCheckPlatformsAuth() {
 chrome.runtime.onStartup.addListener(() => {
   logger.info(' Browser started, pre-checking auth...')
   preCheckPlatformsAuth()
+  ensureMigrated().catch(() => {})
+  getInstallId().then(() => flushTelemetry()).catch(() => {})
 })
 
 // Service Worker 激活时也预检查（首次加载或唤醒）
 preCheckPlatformsAuth()
+ensureMigrated().catch(() => {})
 
 // 设置每日增长指标追踪
 chrome.alarms.create('daily_growth_metrics', { periodInMinutes: 24 * 60 })
@@ -1155,7 +1176,12 @@ chrome.alarms.create('insights_metrics_daily', { periodInMinutes: 24 * 60 })
 chrome.alarms.create('remote_config_fetch', { periodInMinutes: 6 * 60 })
 // 更新检查：48 小时一次（用户指定，避免频繁打扰；GitHub 限流 60/h/IP 更不是问题）
 chrome.alarms.create('ugaeo_update_check', { periodInMinutes: 48 * 60 })
+// 匿名统计上报：失败事件留在本地队列，每 5 分钟补发一次
+chrome.alarms.create('ugaeo_telemetry_flush', { periodInMinutes: 5 })
 chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === 'ugaeo_telemetry_flush') {
+    flushTelemetry().catch(() => {})
+  }
   if (alarm.name === 'daily_growth_metrics') {
     trackGrowthMetrics().catch(() => {})
   }
