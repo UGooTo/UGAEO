@@ -13,6 +13,8 @@ interface Props {
   onClose: () => void
   onPublish: (mode: 'draft' | 'publish', platformIds: string[]) => void
   onGenerateCards?: () => void
+  /** 图文未接入的平台：导出 PNG 图片包 + 文案兜底 */
+  onExportPack?: () => void
 }
 
 /**
@@ -30,6 +32,7 @@ export function PublishPreflightDrawer({
   onClose,
   onPublish,
   onGenerateCards,
+  onExportPack,
 }: Props) {
   const platforms = useConsoleStore(s => s.platforms)
   const refreshPlatforms = useConsoleStore(s => s.refreshPlatforms)
@@ -101,6 +104,11 @@ export function PublishPreflightDrawer({
                   </div>
                 ))}
               </div>
+              {preflight.blocked.some(item => item.reason === 'image_text_unsupported') && onExportPack && (
+                <button className="uga-btn-secondary mt-2 w-full px-2.5 py-2 text-[11px]" onClick={onExportPack}>
+                  导出 PNG 图片包 + 文案（手动上传到这些平台）
+                </button>
+              )}
             </section>
           )}
 

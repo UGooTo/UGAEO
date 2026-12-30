@@ -4,6 +4,7 @@ import type { BrandDocKind, BrandProfile, KnowledgeDoc } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { deleteKnowledgeDoc, getBrandProfile, listKnowledgeDocs, saveBrandProfile } from '../../lib/db/knowledge'
 import { ingestBrandDoc } from '../../lib/knowledge/ingest'
+import { extractFileText } from '../../lib/knowledge/file-import'
 
 const KINDS: Array<{ value: BrandDocKind; label: string }> = [
   { value: 'company', label: '企业介绍' },
@@ -124,19 +125,12 @@ export function KnowledgePage() {
     setImporting(true)
     try {
       for (const file of Array.from(files).slice(0, 10)) {
-        if (file.size > 2 * 1024 * 1024) {
-          setNotice({ kind: 'error', text: `${file.name} 超过 2MB，已跳过` })
-          continue
+        try {
+          const extracted = await extractFileText(file)
+          await importText(extracted.title, extracted.text, 'file')
+        } catch (err) {
+          setNotice({ kind: 'error', text: `导入失败：${(err as Error).message}` })
         }
-        let text = await file.text()
-        if (/\.html?$/i.test(file.name)) {
-          text = text
-            .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, '')
-            .replace(/<\/(p|div|section|h[1-6]|li|tr)>/gi, '\n')
-            .replace(/<br\s*\/?>/gi, '\n')
-            .replace(/<[^>]+>/g, '')
-        }
-        await importText(file.name.replace(/\.[^.]+$/, ''), text, 'file')
       }
     } catch (error) {
       setNotice({ kind: 'error', text: `导入失败：${(error as Error).message}` })
@@ -297,13 +291,13 @@ export function KnowledgePage() {
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-medium">导入资料 <span className="font-normal text-muted-foreground">· 已有 {brandDocs.length} 篇 / {docs.filter(d => d.namespace === 'brand').reduce((sum, d) => sum + d.rawText.length, 0)} 字</span></h2>
           <div className="flex items-center gap-1.5">
-            <label className="uga-btn-secondary cursor-pointer px-2.5 py-1 text-xs" title="支持 .md / .txt / .html 文件，最多 2MB">
+            <label className="uga-btn-secondary cursor-pointer px-2.5 py-1 text-xs" title="支持 .md / .txt / .html / .docx / .pdf，单文件最多 10MB">
               {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}
               上传文件
               <input
                 type="file"
                 className="hidden"
-                accept=".md,.markdown,.txt,.html,.htm"
+                accept=".md,.markdown,.txt,.html,.htm,.docx,.pdf"
                 multiple
                 onChange={e => {
                   void importFiles(e.target.files).finally(() => {

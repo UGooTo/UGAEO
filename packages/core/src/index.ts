@@ -40,6 +40,9 @@ export * from './publish'
 // v4 RSI（受控递归自我改进）
 export * from './rsi'
 
+// v4 .ugaeo 导出/导入包
+export * from './package'
+
 // 更新检查（版本号比较）
 export * from './update'
 

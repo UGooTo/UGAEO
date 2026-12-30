@@ -12,6 +12,7 @@ import { extractJSON } from '../ai/client'
 import { buildKnowledgePrompt, readUsedRefIds, USED_REFS_OUTPUT_HINT } from '../knowledge/context'
 import type { RetrievedContext } from '../knowledge/types'
 export { layoutCardText, type CardTextLayout } from './card-layout'
+export * from './image-pack'
 
 export interface ImageTextPage {
   id: string

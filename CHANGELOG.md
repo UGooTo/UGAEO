@@ -6,6 +6,15 @@
 
 ## Unreleased
 
+### P1 补齐：`.ugaeo` 备份迁移包、docx/pdf 导入、图文 PNG 图片包（完成）
+- `.ugaeo` 包（方案 §10）：`core/package` 新增 `buildPackage / inspectPackage / computeChecksum`，zip 容器含 `manifest.json` + `data/{playbook,knowledge,presets,projects,leads}.json`；schema/版本校验、sha256 checksum 校验、可选口令加密（PBKDF2-SHA256 15 万次 + AES-GCM 256，manifest 记 kdf）；敏感字段（apiKey/accountSession/cookies/attributionToken）永不进包
+- 扩展侧 `lib/package/{io,apply}`：从 IndexedDB 收集勾选 section 导出（知识库只含 brand 资料 + 品牌档案，generated 不重复导出）、文件名 `ugaeo-backup-YYYYMMDD-HHmm.ugaeo`；导入预览（新增/更新/跳过/冲突）、合并（同 id 取较新；项目同 id 冲突保留本地并把导入另存 `id-imported-*` 且重映射 jobs/snapshots；知识文档更新由 rawText 重建切片；prefs 合并收纳并集）或覆盖（清空对应 store）、导入前快照（保留 5 份/7 天）与「撤销本次导入」整表恢复
+- 设置页新增「数据与备份」Tab（`BackupPanel`）：导出勾选范围与可选密码、导入解析/口令/预览/冲突列表/模式选择/二次确认、快照列表与撤销
+- 文档导入 P1：`core/knowledge/importers`（docx 用 JSZip 读 `word/document.xml` 保留段落/制表符/实体，html 去脚本样式）；`lib/knowledge/{file-import,pdf}` 统一支持 `.md/.txt/.html/.docx/.pdf`（pdfjs-dist 动态加载、扫描件/加密 PDF 给可读提示、旧版 `.doc` 提示另存 docx、单文件上限 10MB）；知识库页文件选择器已支持 docx/pdf
+- 图文兜底：`core/compose/image-pack` 把卡片图打 zip（`01.png… + caption.txt + 说明.txt`）；工作台新增「导出图片包」按钮；预检抽屉对「不支持图文卡片」的平台给出「导出 PNG 图片包 + 文案（手动上传）」兜底
+- 测试：core 新增 importers / image-pack / package archive 单测（共 378 例）；extension 新增 package-io（导出/清库/导入/冲突重映射/加密/覆盖/撤销）与 file-import 单测（共 336 例）；account 17 例；typecheck 与构建通过（pdfjs 独立分包 507KB，按需加载不占首屏）
+- 注：小红书/抖音图文的真实账号选择器验收需在有登录态的真机执行（本环境无账号），未接入一键图文的平台已由预检降级到导出图片包 + 手动上传
+
 ### M7 自研 UG 通行证（完成）
 - 账号服务 `services/account` 升级为自研轻账号：OIDC 发现与 JWKS、授权码 + PKCE(S256)（`/oauth/auth` → `/login` → `/oauth/auth/continue` → `/oauth/token` → `/userinfo` / `/revoke`）、refresh token 30 天且每次旋转、access token 15 分钟 HS256
 - 登录方式：邮箱 6 位验证码（10 分钟有效、加盐哈希入库、5 次/小时/邮箱 + IP 限流、错误 5 次锁定、`DEV_OTP_PRINT` 开发直出 devCode、SMTP 发信）、Passkey（`@simplewebauthn/server` 注册/登录 options/verify，challenge 内存一次性、counter 写回）

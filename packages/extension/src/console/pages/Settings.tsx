@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BookMarked, BookOpen, Coins, KeyRound, Loader2, Plus, RefreshCw, Save, ShieldCheck, Trash2, Users } from 'lucide-react'
+import { Archive, BookMarked, BookOpen, Coins, KeyRound, Loader2, Plus, RefreshCw, Save, ShieldCheck, Trash2, Users } from 'lucide-react'
 import { isLocalToolPlatform } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import {
@@ -16,9 +16,10 @@ import { UsageMeter } from '../components/UsageMeter'
 import { PlaybookPanel } from '../components/PlaybookPanel'
 import { getAISettings, saveAISettings } from '../../lib/ai-settings'
 import { AccountPanel } from '../components/AccountPanel'
+import { BackupPanel } from '../components/BackupPanel'
 import { ACCOUNT_ENABLED } from '../../lib/feature-flags'
 
-type Tab = 'platforms' | 'groups' | 'account' | 'ai' | 'usage' | 'playbook' | 'maintenance'
+type Tab = 'platforms' | 'groups' | 'account' | 'ai' | 'usage' | 'playbook' | 'backup' | 'maintenance'
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof Users }> = [
   { id: 'platforms', label: '平台账号', icon: Users },
@@ -27,6 +28,7 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof Users }> = [
   { id: 'ai', label: 'AI 设置', icon: KeyRound },
   { id: 'usage', label: '算力账本', icon: Coins },
   { id: 'playbook', label: '经验库', icon: BookMarked },
+  { id: 'backup', label: '数据与备份', icon: Archive },
   { id: 'maintenance', label: '平台维护', icon: RefreshCw },
 ]
 
@@ -312,6 +314,8 @@ export function SettingsPage() {
       )}
 
       {tab === 'playbook' && <PlaybookPanel />}
+
+      {tab === 'backup' && <BackupPanel />}
 
       {tab === 'maintenance' && (
         <section className="uga-card p-5">

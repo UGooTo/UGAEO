@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, CopyCheck, History, Loader2, Send, Sparkles, XCircle } from 'lucide-react'
 import {
+  buildImagePackZip,
   mergeAeoJudgement,
   scoreAeo,
   type AeoJudgeResult,
@@ -23,6 +24,7 @@ import { trackEvent } from '../../lib/account/telemetry'
 import { formatRelative } from '../lib/format'
 import { PublishPreflightDrawer } from '../components/PublishPreflightDrawer'
 import { UsageMeter } from '../components/UsageMeter'
+import { downloadBytes } from '../../lib/package/io'
 import { recordPreferenceSample } from '../../lib/rsi/preferences'
 import {
   getPlatformPrefs,
@@ -220,6 +222,37 @@ export function ProjectWorkbench() {
       setNotice({ kind: 'error', text: `发布失败：${(error as Error).message}` })
     } finally {
       setPublishing(false)
+    }
+  }
+
+  const exportPack = async () => {
+    if (project.type !== 'imagetext' || renderingCards) return
+    let current = project
+    const draft = current.master.imageText
+    if (!draft) return
+    const collectImages = () =>
+      (current.master.imageText?.pages || [])
+        .map(page => page.cardImage || page.image)
+        .filter((src): src is string => !!src && src.startsWith('data:'))
+    let images = collectImages()
+    if (images.length === 0) {
+      const rendered = await renderCards()
+      if (!rendered) return
+      current = rendered
+      images = collectImages()
+    }
+    try {
+      const bytes = await buildImagePackZip({
+        title: current.title || draft.title,
+        caption: draft.caption || '',
+        tags: draft.tags,
+        images,
+      })
+      const safeName = (current.title || '图文').replace(/[\\/:*?"<>|]/g, '_').slice(0, 40)
+      downloadBytes(bytes, `${safeName}-图文卡片.zip`)
+      setNotice({ kind: 'ok', text: `已导出图片包（${images.length} 张卡片图 + caption.txt）` })
+    } catch (error) {
+      setNotice({ kind: 'error', text: `导出图片包失败：${(error as Error).message}` })
     }
   }
 
@@ -450,10 +483,15 @@ export function ProjectWorkbench() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">图文卡片（{project.master.imageText?.pages?.length || 0} 页）</span>
-                  <button className="uga-btn-secondary px-2.5 py-1 text-xs" onClick={() => void renderCards()} disabled={renderingCards}>
-                    {renderingCards ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                    生成卡片图
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button className="uga-btn-secondary px-2.5 py-1 text-xs" onClick={() => void renderCards()} disabled={renderingCards}>
+                      {renderingCards ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                      生成卡片图
+                    </button>
+                    <button className="uga-btn-ghost px-2.5 py-1 text-xs" onClick={() => void exportPack()} disabled={renderingCards}>
+                      导出图片包
+                    </button>
+                  </div>
                 </div>
                 <textarea
                   className="uga-input min-h-24 text-xs"
@@ -760,6 +798,7 @@ export function ProjectWorkbench() {
         onClose={() => setDrawerOpen(false)}
         onPublish={(mode, ids) => void runPublish(mode, ids)}
         onGenerateCards={() => void renderCards()}
+        onExportPack={() => void exportPack()}
       />
     </div>
   )

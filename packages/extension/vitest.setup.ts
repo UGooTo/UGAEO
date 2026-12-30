@@ -293,6 +293,14 @@ vi.mock('@ugaeo/core', async () => {
     decidePromotion: actual.decidePromotion,
     buildPolicyRulesFromItems: actual.buildPolicyRulesFromItems,
     mergeActivePolicyRules: actual.mergeActivePolicyRules,
+    // v4 P1：图片包 / 文档导入 / .ugaeo 包
+    PackageError: actual.PackageError,
+    buildPackage: actual.buildPackage,
+    inspectPackage: actual.inspectPackage,
+    computeChecksum: actual.computeChecksum,
+    buildImagePackZip: actual.buildImagePackZip,
+    extractDocxText: actual.extractDocxText,
+    htmlDocumentToText: actual.htmlDocumentToText,
   }
 })
 
