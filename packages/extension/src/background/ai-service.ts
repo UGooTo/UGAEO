@@ -95,6 +95,7 @@ export type AITask =
       tone?: ArticleTone
       sections?: number
     } & AITaskBase)
+  | ({ type: 'brandProfile'; sourceText: string } & AITaskBase)
   | ({
       /** 图文（图片 + 文案）策划：标题 / 文案 / 话题 / 每页要点与画面描述 */
       type: 'imagetext'
@@ -464,6 +465,10 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
         })
         const meta = metaFor(result.usedRefIds)
         return { ok: true, data: result, ...(meta ? { meta } : {}) }
+      }
+      case 'brandProfile': {
+        const profile = await processor.generateBrandProfile(task.sourceText)
+        return { ok: true, data: profile }
       }
       case 'imagetext': {
         if (!processor.generateImageText) {

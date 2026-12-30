@@ -29,6 +29,8 @@ import {
   type ImageTextInput,
   type ImageTextResult,
 } from '../compose/imagetext'
+import { brandProfilePrompt, parseBrandProfile } from './brand-profile'
+import type { BrandProfile } from '../knowledge/types'
 import {
   SYSTEM_EDITOR,
   REWRITE_MODES,
@@ -242,6 +244,20 @@ export class OpenAIProcessor implements AIProcessor {
       throw new Error('AI 没有返回可用的图文方案，请重试或换一个主题')
     }
     return result
+  }
+
+  /** v4：从品牌原始资料整理品牌档案（草稿，由用户确认保存） */
+  async generateBrandProfile(sourceText: string): Promise<Partial<BrandProfile>> {
+    const raw = await this.client.chat(
+      [
+        { role: 'system', content: SYSTEM_EDITOR },
+        { role: 'user', content: brandProfilePrompt(sourceText) },
+      ],
+      { temperature: 0.2, maxTokens: 2000 }
+    )
+    const profile = parseBrandProfile(raw)
+    if (!profile) throw new Error('AI 没有返回可用的品牌档案，请重试')
+    return profile
   }
 
   /**

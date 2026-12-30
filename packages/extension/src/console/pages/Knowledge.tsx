@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BookOpen, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { BookOpen, FileUp, Globe, Loader2, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import type { BrandDocKind, BrandProfile, KnowledgeDoc } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { deleteKnowledgeDoc, getBrandProfile, listKnowledgeDocs, saveBrandProfile } from '../../lib/db/knowledge'
@@ -44,7 +44,7 @@ function joinList(list?: string[]): string {
  * 资料只存在本地 IndexedDB；生成时由后台检索注入，不在本页调用模型。
  */
 export function KnowledgePage() {
-  const { setNotice } = useConsoleStore()
+  const { setNotice, extractFromActiveTab } = useConsoleStore()
   const [docs, setDocs] = useState<KnowledgeDoc[]>([])
   const [profile, setProfile] = useState<BrandProfile>({ ...EMPTY_PROFILE })
   const [ready, setReady] = useState(false)
@@ -53,6 +53,8 @@ export function KnowledgePage() {
   const [raw, setRaw] = useState('')
   const [busy, setBusy] = useState(false)
   const [savingProfile, setSavingProfile] = useState(false)
+  const [organizing, setOrganizing] = useState(false)
+  const [importing, setImporting] = useState(false)
 
   const refresh = useCallback(async () => {
     const [list, stored] = await Promise.all([listKnowledgeDocs(), getBrandProfile()])
@@ -108,6 +110,84 @@ export function KnowledgePage() {
     }
   }
 
+  const importText = async (titleText: string, text: string, sourceType: KnowledgeDoc['sourceType'], sourceUrl?: string) => {
+    const result = await ingestBrandDoc({ title: titleText, rawText: text, kind, sourceType, sourceUrl })
+    setNotice({
+      kind: 'ok',
+      text: result.duplicate ? '内容与已有资料完全相同，已跳过' : `已入库：${result.chunks} 个切片`,
+    })
+    await refresh()
+  }
+
+  const importFiles = async (files: FileList | null) => {
+    if (!files?.length) return
+    setImporting(true)
+    try {
+      for (const file of Array.from(files).slice(0, 10)) {
+        if (file.size > 2 * 1024 * 1024) {
+          setNotice({ kind: 'error', text: `${file.name} 超过 2MB，已跳过` })
+          continue
+        }
+        let text = await file.text()
+        if (/\.html?$/i.test(file.name)) {
+          text = text
+            .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, '')
+            .replace(/<\/(p|div|section|h[1-6]|li|tr)>/gi, '\n')
+            .replace(/<br\s*\/?>/gi, '\n')
+            .replace(/<[^>]+>/g, '')
+        }
+        await importText(file.name.replace(/\.[^.]+$/, ''), text, 'file')
+      }
+    } catch (error) {
+      setNotice({ kind: 'error', text: `导入失败：${(error as Error).message}` })
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const importCurrentPage = async () => {
+    setImporting(true)
+    try {
+      const ok = await extractFromActiveTab()
+      const current = useConsoleStore.getState().article
+      if (!ok || !current) {
+        setNotice({ kind: 'error', text: '当前页面没有提取到可用正文，请先打开文章页或改用粘贴' })
+        return
+      }
+      const text = [current.title, current.summary, current.markdown || current.content || current.html || '']
+        .filter(Boolean)
+        .join('\n\n')
+      await importText(current.title || '当前页面', text, 'url', current.source?.url)
+    } catch (error) {
+      setNotice({ kind: 'error', text: `提取失败：${(error as Error).message}` })
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const organizeProfile = async () => {
+    const sourceText = docs.filter(d => d.namespace === 'brand').map(d => d.rawText).join('\n\n').slice(0, 12000)
+    if (!sourceText.trim()) {
+      setNotice({ kind: 'info', text: '先导入至少一篇品牌资料，再让 AI 整理品牌档案' })
+      return
+    }
+    setOrganizing(true)
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: 'AI_TASK',
+        payload: { type: 'brandProfile', sourceText },
+      })
+      if (!response?.ok) throw new Error(response?.error || 'AI 整理失败')
+      const draft = response.data as Partial<BrandProfile>
+      setProfile(prev => ({ ...prev, ...draft, updatedAt: Date.now() }))
+      setNotice({ kind: 'ok', text: '已生成品牌档案草稿，请检查修改后点「保存品牌档案」' })
+    } catch (error) {
+      setNotice({ kind: 'error', text: (error as Error).message })
+    } finally {
+      setOrganizing(false)
+    }
+  }
+
   const brandDocs = docs.filter(d => d.namespace === 'brand')
   const generated = docs.filter(d => d.namespace === 'generated')
 
@@ -118,10 +198,21 @@ export function KnowledgePage() {
           <h2 className="flex items-center gap-1.5 text-sm font-medium">
             <BookOpen className="h-4 w-4" /> 品牌档案
           </h2>
-          <button className="uga-btn-primary px-3 py-1.5 text-xs" onClick={() => void saveProfile()} disabled={savingProfile}>
-            {savingProfile ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-            保存品牌档案
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              className="uga-btn-secondary px-3 py-1.5 text-xs"
+              onClick={() => void organizeProfile()}
+              disabled={organizing || brandDocs.length === 0}
+              title="用已导入的品牌资料整理档案草稿，确认后保存"
+            >
+              {organizing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              AI 整理品牌档案
+            </button>
+            <button className="uga-btn-primary px-3 py-1.5 text-xs" onClick={() => void saveProfile()} disabled={savingProfile}>
+              {savingProfile ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              保存品牌档案
+            </button>
+          </div>
         </div>
         <p className="mb-3 text-[11px] text-muted-foreground">
           每次生成都会优先使用这里的品牌事实，避免 AI 写错产品名、乱编承诺。
@@ -205,9 +296,30 @@ export function KnowledgePage() {
       <section className="uga-card p-5">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-medium">导入资料 <span className="font-normal text-muted-foreground">· 已有 {brandDocs.length} 篇 / {docs.filter(d => d.namespace === 'brand').reduce((sum, d) => sum + d.rawText.length, 0)} 字</span></h2>
-          <button className="uga-btn-ghost px-2 py-1 text-xs" onClick={() => void refresh()} title="刷新">
-            <RefreshCw className="h-3.5 w-3.5" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <label className="uga-btn-secondary cursor-pointer px-2.5 py-1 text-xs" title="支持 .md / .txt / .html 文件，最多 2MB">
+              {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}
+              上传文件
+              <input
+                type="file"
+                className="hidden"
+                accept=".md,.markdown,.txt,.html,.htm"
+                multiple
+                onChange={e => {
+                  void importFiles(e.target.files).finally(() => {
+                    e.target.value = ''
+                  })
+                }}
+              />
+            </label>
+            <button className="uga-btn-secondary px-2.5 py-1 text-xs" onClick={() => void importCurrentPage()} disabled={importing}>
+              <Globe className="h-3.5 w-3.5" />
+              当前页面
+            </button>
+            <button className="uga-btn-ghost px-2 py-1 text-xs" onClick={() => void refresh()} title="刷新">
+              <RefreshCw className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
           <div className="space-y-2">

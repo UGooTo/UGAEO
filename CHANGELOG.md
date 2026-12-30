@@ -11,8 +11,9 @@
 - 扩展侧：IndexedDB 知识库仓库、品牌资料导入（hash 去重 / 自动切片）、内容项目保存自动入 `generated` 资产（仅作范例检索）、`retrieveForQuery` 检索桥接
 - 控制台「知识库」页上线：品牌档案编辑、资料粘贴入库、资料列表与生成内容资产
 - 生成注入：文章流水线 / 图文策划 / 一键成稿三个任务的提示词接入知识上下文并返回 `meta.knowledgeRefs`（无资料时不注入）
-- 测试：core 308 例、extension 283 例、account 5 例全过；扩展构建通过
-- 本阶段未完成（继续 M2 剩余工作包）：AI 自动整理品牌档案任务、文件 / 当前页 / 飞书 / docx / pdf 导入器、embedding 接口与向量入库、标题/摘要/改写/发布计划的任务级注入、工作台引用资料展示与知识 ROI
+- 测试：core 311 例、extension 283 例、account 5 例全过；扩展构建通过
+- M2 阶段二：新增品牌档案 AI 整理任务（`brandProfile` 提示词 / 处理器 / 后台路由 / 知识库页按钮，生成草稿需用户确认保存）；知识库页支持 `.md/.txt/.html` 文件上传、当前页面提取导入（飞书提取可先进入待同步文章后导入）；补品牌档案解析单测（core 311 例）
+- 本阶段未完成（继续 M2 剩余工作包）：飞书 / docx / pdf 专用导入器、embedding 接口与向量入库、标题/摘要/改写/发布计划的任务级注入、工作台引用资料展示与知识 ROI
 
 ### M1 数据底座与匿名统计服务
 - 新增 `@ugaeo/core` 内容项目模型：`ContentProject` / 状态机（`PROJECT_TRANSITIONS`、`canTransition`、`deriveStatusFromJob`）/ 工厂（`createProject`、`createNextVersion`、`projectContentHash`）与知识库类型
