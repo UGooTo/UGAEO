@@ -61,6 +61,8 @@ function normalize(raw: Partial<AISettings> | undefined): AISettings {
   return {
     ...DEFAULT_AI_SETTINGS,
     ...raw,
+    // 地址固定走官方鱼骨 API：旧版本存过的其它地址一律拉回官方，前端也不提供修改入口
+    baseUrl: DEFAULT_AI_BASE_URL,
     features: { ...DEFAULT_AI_SETTINGS.features, ...(raw.features || {}) },
     models: Array.isArray(raw.models) ? raw.models : [],
     // 旧版本没有生图模型字段，读出来必须是空串而不是 undefined（界面上会显示成 "undefined"）
@@ -100,7 +102,8 @@ export async function saveAISettings(patch: Partial<AISettings>): Promise<AISett
 export function toAIConfig(settings: AISettings): AIConfig {
   return {
     provider: 'openai',
-    baseUrl: settings.baseUrl,
+    // 无论调用方传什么，请求永远发往官方鱼骨 API
+    baseUrl: DEFAULT_AI_BASE_URL,
     apiKey: settings.apiKey,
     model: settings.model,
     temperature: settings.temperature,

@@ -36,7 +36,7 @@ interface Props {
  * 同一份表单出现在三个地方：控制台弹窗、AI 创作页内嵌、扩展弹窗的设置抽屉，
  * 改的都是 chrome.storage 里的 `aiSettings`，所以在哪改都一样。
  *
- * 文本模型与生图模型分开选：中转站上这两类模型不通用，一个下拉搞不定。
+ * 文本模型与生图模型分开选：官方鱼骨 API 上这两类模型不通用，一个下拉搞不定。
  */
 export function AIModelSettings({ focus }: Props) {
   const [settings, setSettings] = useState<AISettings>({ ...DEFAULT_AI_SETTINGS })
@@ -147,7 +147,7 @@ export function AIModelSettings({ focus }: Props) {
       <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 p-3">
         <div className="min-w-0">
           <p className="text-sm font-medium">启用 AI 能力</p>
-          <p className="text-xs leading-relaxed text-muted-foreground">标题、摘要、成稿、对话与配图</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">标题、摘要、成稿与配图</p>
         </div>
         <Switch3D
           checked={settings.enabled}
@@ -170,19 +170,20 @@ export function AIModelSettings({ focus }: Props) {
         <Server className="mt-0.5 h-4 w-4 flex-shrink-0 text-primary" />
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1 text-xs font-medium">
-            官方 API 站点（最适配本插件）
+            官方鱼骨API（最适配本插件）
             <ExternalLink className="h-3 w-3 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
           </p>
           <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
-            先注册账号，再在控制台创建 Key，复制后填到下方「API Key」。默认中转站就是它，模型库也最全。
+            先获取自己的 API Key，复制后填到下方「API Key」。接入已固定，模型库最全。
           </p>
         </div>
       </a>
 
-      {/* API 地址不再让用户填：固定走官方中转站，少一个能配错的地方 */}
-      <p className="rounded-md bg-muted/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
-        请求地址固定为 <span className="font-mono">api.ugooto-ai.com/v1</span>，无需填写
-      </p>
+      {/* 官方接口地址不展示也不可改，统一显示封装后的名字 */}
+      <div className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+        <Server className="h-3.5 w-3.5" />
+        官方鱼骨API · 固定接入，无需填写地址
+      </div>
 
       <div>
         <label className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground">
@@ -264,7 +265,7 @@ export function AIModelSettings({ focus }: Props) {
           </select>
         )}
         <p className="mt-1 text-[11px] text-muted-foreground">
-          用于标题优化、摘要、标签、一键成稿、AI 对话与平台适配
+          用于标题优化、摘要、标签、一键成稿与平台适配
         </p>
       </div>
 
@@ -307,7 +308,7 @@ export function AIModelSettings({ focus }: Props) {
           </select>
         )}
         <p className="mt-1 text-[11px] text-muted-foreground">
-          「AI 配图」与 AI 对话的生图模式用这个模型，走 /images/generations；不选则配图功能不可用
+          「AI 配图」用这个模型；不选则配图功能不可用
         </p>
       </div>
 

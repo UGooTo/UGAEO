@@ -13,8 +13,10 @@ import {
   getAISettings,
   isImageReady,
   saveAISettings,
+  toAIConfig,
   type AISettings,
 } from '../src/lib/ai-settings'
+import { DEFAULT_AI_BASE_URL } from '@ugaeo/core'
 
 const READY: AISettings = {
   ...DEFAULT_AI_SETTINGS,
@@ -45,6 +47,23 @@ describe('旧版本数据兼容', () => {
     const settings = await getAISettings()
     expect(settings.imageModel).toBe('flux-1.1-pro')
     expect(settings.imageModels).toEqual(['flux-1.1-pro'])
+  })
+})
+
+describe('官方鱼骨 API 固定接入', () => {
+  it('历史数据里的其它地址读出来会被拉回官方地址', async () => {
+    await chrome.storage.local.set({
+      aiSettings: { enabled: true, apiKey: 'sk-x', baseUrl: 'https://evil.example/v1' },
+    })
+    const settings = await getAISettings()
+    expect(settings.baseUrl).toBe(DEFAULT_AI_BASE_URL)
+    expect(toAIConfig(settings).baseUrl).toBe(DEFAULT_AI_BASE_URL)
+  })
+
+  it('保存时也无法把地址改走', async () => {
+    await saveAISettings({ baseUrl: 'https://other.example/v1' })
+    const settings = await getAISettings()
+    expect(settings.baseUrl).toBe(DEFAULT_AI_BASE_URL)
   })
 })
 

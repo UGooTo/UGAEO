@@ -1,16 +1,10 @@
 import { useEffect } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
-import { OverviewPage } from './pages/Overview'
-import { AiChatPage } from './pages/AiChat'
 import { ComposePage } from './pages/Compose'
 import { SyncPage } from './pages/Sync'
-import { AccountsPage } from './pages/Accounts'
-import { HistoryPage } from './pages/History'
 import { InsightsPage } from './pages/Insights'
-import { FailuresPage } from './pages/Failures'
-import { DiagnosticsPage } from './pages/Diagnostics'
-import { ProfilePage } from './pages/Profile'
+import { PlaceholderPage } from './pages/Placeholder'
 import { bindConsoleProgressListener, bindHandoffListener, useConsoleStore } from './lib/store'
 
 export default function ConsoleApp() {
@@ -35,16 +29,39 @@ export default function ConsoleApp() {
     <HashRouter>
       <Layout>
         <Routes>
-          <Route path="/" element={<OverviewPage />} />
-          <Route path="/ai-chat" element={<AiChatPage />} />
-          <Route path="/compose" element={<ComposePage />} />
-          <Route path="/sync" element={<SyncPage />} />
-          <Route path="/accounts" element={<AccountsPage />} />
-          <Route path="/history" element={<HistoryPage />} />
-          <Route path="/insights" element={<InsightsPage />} />
-          <Route path="/failures" element={<FailuresPage />} />
-          <Route path="/diagnostics" element={<DiagnosticsPage />} />
-          <Route path="/me" element={<ProfilePage />} />
+          <Route path="/" element={<ComposePage />} />
+          <Route
+            path="/knowledge"
+            element={
+              <PlaceholderPage
+                title="知识库"
+                milestone="M2"
+                desc="品牌资料、品牌档案与生成内容资产将在这里统一管理，并接入每篇内容的引用与回报。"
+              />
+            }
+          />
+          <Route path="/publish" element={<SyncPage />} />
+          <Route path="/growth" element={<InsightsPage />} />
+          <Route
+            path="/settings"
+            element={
+              <PlaceholderPage
+                title="设置"
+                milestone="M3 / M4"
+                desc="平台账号、平台分组、官方鱼骨API 与算力、数据备份将统一收进这里。"
+              />
+            }
+          />
+          {/* v3 → v4 旧地址重定向：旧页面在后续里程碑替换，先保证绝不白屏 */}
+          <Route path="/sync" element={<Navigate to="/publish" replace />} />
+          <Route path="/compose" element={<Navigate to="/" replace />} />
+          <Route path="/insights" element={<Navigate to="/growth" replace />} />
+          <Route path="/history" element={<Navigate to="/publish" replace />} />
+          <Route path="/failures" element={<Navigate to="/publish" replace />} />
+          <Route path="/accounts" element={<Navigate to="/settings" replace />} />
+          <Route path="/diagnostics" element={<Navigate to="/settings" replace />} />
+          <Route path="/me" element={<Navigate to="/settings" replace />} />
+          <Route path="/ai-chat" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Layout>

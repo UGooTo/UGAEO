@@ -4,6 +4,16 @@
 [![Last Commit](https://img.shields.io/github/last-commit/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/commits/main)
 [![Issues](https://img.shields.io/github/issues/UGooTo/UGAEO?style=flat-square)](https://github.com/UGooTo/UGAEO/issues)
 
+## Unreleased
+
+### M0 基线收口（v4 产品重构）
+- 新增特征开关（旧登录/Casdoor 与账号默认关闭，知识库与采信分默认预留）
+- 控制台导航收敛为 5 项：创作 / 知识库 / 发布 / 增长 / 设置；移除头像登录菜单、AI 对话与个人中心路由；
+  旧地址（`/ai-chat`、`/me`、`/accounts`、`/diagnostics`、`/history`、`/failures`、`/sync`、`/compose`、`/insights`）全部重定向；
+  同步页移除「让 AI 定选题」入口
+- AI 设置固定走官方鱼骨 API：读取/保存时强制 `baseUrl` 为官方地址，界面不再展示域名，统一显示「官方鱼骨API」
+- 测试：新增 `m0-baseline.test.ts`、`ai-settings` 固定地址用例，更新导航守卫（extension 266 例、core 286 例全过）
+
 ## v2.12.0 (2026-12-06)
 
 这一版把「创作」和「发布」真正接成一条线：AI 创作拆成文章与图文两种模式，发布页改成三条并行来源，

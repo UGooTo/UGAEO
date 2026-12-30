@@ -11,22 +11,20 @@ const read = (p: string) => readFileSync(p, 'utf8')
  */
 describe('控制台导航命名', () => {
   const layout = read('src/console/components/Layout.tsx')
+  const nav = read('src/console/lib/nav.ts')
 
-  it('六个一级菜单按定稿文案命名（前三个不动）', () => {
-    expect(layout).toContain("label: '概览'")
-    expect(layout).toContain("label: 'AI 对话'")
-    expect(layout).toContain("label: 'AI 创作'")
-    expect(layout).toContain("label: '发布'")
-    expect(layout).toContain("label: '账号'")
-    expect(layout).toContain("label: '记录'")
-    expect(layout).toContain("label: '归因'")
-    expect(layout).toContain("label: '异常'")
-    expect(layout).toContain("label: '自检'")
+  it('五个一级菜单按 v4 定稿文案命名', () => {
+    for (const label of ['创作', '知识库', '发布', '增长', '设置']) {
+      expect(nav).toContain(`label: '${label}'`)
+    }
   })
 
-  it('上一版的长名不再出现', () => {
-    for (const old of ['同步·发布', '平台账号', '任务记录', '效果闭环', '全系自检']) {
-      expect(layout).not.toContain(`label: '${old}'`)
+  it('旧版九项菜单与旧长名不再出现在导航里', () => {
+    for (const old of [
+      '概览', 'AI 对话', 'AI 创作', '账号', '记录', '归因', '异常', '自检',
+      '同步·发布', '平台账号', '任务记录', '效果闭环', '全系自检',
+    ]) {
+      expect(nav).not.toContain(`label: '${old}'`)
     }
   })
 

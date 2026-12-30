@@ -1,50 +1,18 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import {
-  AlertTriangle,
-  CheckCircle2,
-  History,
-  Info,
-  LayoutDashboard,
-  MessageSquare,
-  PenLine,
-  RefreshCw,
-  ScanSearch,
-  Send,
-  Settings2,
-  Sparkles,
-  TrendingUp,
-  Users,
-  X,
-} from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Info, RefreshCw, Settings2, Sparkles, X } from 'lucide-react'
 import { isLocalToolPlatform } from '@ugaeo/core'
 import { Switch3D } from '../../components/switch-3d'
 import { getAISettings, saveAISettings, type AISettings } from '../../lib/ai-settings'
 import { openOfficialTokenPage } from '../../lib/official-site'
 import { AISettingsDialog } from './AISettingsDialog'
 import { UpdateNotice } from './UpdateNotice'
-import { UserMenu } from './UserMenu'
+import { NAV } from '../lib/nav'
 import { useConsoleStore } from '../lib/store'
-
-const NAV = [
-  { to: '/', label: '概览', icon: LayoutDashboard, desc: '账号与同步总览' },
-  { to: '/ai-chat', label: 'AI 对话', icon: MessageSquare, desc: '选题、写稿、生图，边聊边创作' },
-  { to: '/compose', label: 'AI 创作', icon: PenLine, desc: '待同步文章、编辑器与 AI 模型配置' },
-  { to: '/sync', label: '发布', icon: Send, desc: '选择平台并发布文章' },
-  { to: '/accounts', label: '账号', icon: Users, desc: '多平台登录状态查验' },
-  { to: '/history', label: '记录', icon: History, desc: '每次同步的明细' },
-  { to: '/insights', label: '归因', icon: TrendingUp, desc: '阅读、互动与询盘归因' },
-  { to: '/failures', label: '异常', icon: AlertTriangle, desc: '失败原因与返回编辑' },
-  { to: '/diagnostics', label: '自检', icon: ScanSearch, desc: '逐平台验证通不通、有没有坑' },
-]
 
 function TopBar() {
   const location = useLocation()
-  // /me 不在侧边导航里（从右上角头像进入），标题单独给，别退回「概览」
-  const current =
-    location.pathname === '/me'
-      ? { to: '/me', label: '个人中心', desc: '账号、积分、会员权益与 AI 凭据' }
-      : NAV.find(item => item.to === location.pathname) || NAV[0]
+  const current = NAV.find(item => item.to === location.pathname) || NAV[0]
   const { loadingPlatforms, checkingAll, refreshPlatforms } = useConsoleStore()
   const busy = loadingPlatforms || checkingAll
 
@@ -73,7 +41,6 @@ function TopBar() {
           <Settings2 className="h-4 w-4" />
           扩展弹窗
         </button>
-        <UserMenu />
       </div>
     </header>
   )
@@ -114,7 +81,7 @@ function NoticeBar() {
  * 侧边栏上的 AI 总开关
  *
  * 需求是「把 AI 功能的开关直接做到菜单里」：不用先进某一页翻设置，
- * 在左侧就能看到当前状态并一键开关。真正配置中转站/Key/模型在 AI 创作页。
+ * 在左侧就能看到当前状态并一键开关。真正配置官方鱼骨API/Key 在设置或 AI 创作页。
  */
 function AIStatusCard() {
   const [settings, setSettings] = useState<AISettings | null>(null)
@@ -182,7 +149,7 @@ function AIStatusCard() {
         ) : (
           <>
             <p className="mt-1.5 leading-relaxed text-muted-foreground">
-              {enabled ? '还差 API Key 或模型，补全后即可使用' : '接入中转站后可用一键成稿、AI 对话与配图'}
+              {enabled ? '还差 API Key 或模型，补全后即可使用' : '接入官方鱼骨API后可用一键成稿、改写与配图'}
             </p>
             {/* 这里是控制台里唯一的配置入口，做成实心按钮，别再藏成一行小字 */}
             <button

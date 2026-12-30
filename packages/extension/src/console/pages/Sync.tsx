@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Send } from 'lucide-react'
 import { useConsoleStore } from '../lib/store'
 import { PlatformPicker } from '../components/PlatformPicker'
 import { PublishSettings } from '../components/PublishSettings'
@@ -8,9 +7,9 @@ import { PublishSources } from '../components/PublishSources'
 import { formatRelative } from '../lib/format'
 
 /**
- * 主区域滚动到一定距离后收起右栏的「上次同步 / 定选题」提示
+ * 主区域滚动到一定距离后收起右栏的「上次同步」提示
  *
- * 那两块是「还没开始发」时的引导，一旦往下翻平台列表就不该再占位置 ——
+ * 那块是「还没开始发」时的引导，一旦往下翻平台列表就不该再占位置 ——
  * 更不该出现「滚上去压在吸顶的发布设置上面」这种错位。
  */
 function useScrolledPast(distance = 120) {
@@ -86,15 +85,6 @@ export function SyncPage() {
           )}
         </section>
 
-        <section className={`uga-card p-4 ${scrolled ? 'hidden' : ''}`}>
-          <Link
-            to="/ai-chat"
-            className="flex items-center justify-between gap-2 text-xs text-muted-foreground hover:text-foreground"
-          >
-            <span className="leading-relaxed">还不知道写什么？让 AI 帮你定选题</span>
-            <Send className="h-3.5 w-3.5 flex-shrink-0" />
-          </Link>
-        </section>
       </div>
     </div>
   )
