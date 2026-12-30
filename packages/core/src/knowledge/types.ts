@@ -90,3 +90,9 @@ export interface RetrievalQuery {
   tokenBudget?: number
   includeGenerated?: boolean
 }
+
+export interface RetrievalResult {
+  context: RetrievedContext
+  /** 便于调试的检索过程说明（不含全文日志） */
+  reasons: string[]
+}

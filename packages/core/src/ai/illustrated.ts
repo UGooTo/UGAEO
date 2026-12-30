@@ -12,6 +12,8 @@
  *   由调用方逐张生成并插进 Markdown，失败一张不影响全文。
  */
 import { extractJSON } from './client'
+import { buildKnowledgePrompt, readUsedRefIds, USED_REFS_OUTPUT_HINT } from '../knowledge/context'
+import type { RetrievedContext } from '../knowledge/types'
 
 export type ArticleTone = 'plain' | 'professional' | 'story' | 'sharp'
 
@@ -32,6 +34,8 @@ export interface ArticlePipelineInput {
   sections?: number
   /** 是否要求生成配图提示词 */
   withImages?: boolean
+  /** v4：从本地知识库检索到的品牌事实/资料块 */
+  knowledge?: RetrievedContext
 }
 
 /** 配图建议：挂在哪个小节后面，画什么 */
@@ -51,6 +55,8 @@ export interface ArticlePipelineResult {
   images: ArticleImagePrompt[]
   /** AI 自评的一句话说明：这篇适合谁、看点在哪 */
   note?: string
+  /** 模型实际引用的知识块编号（K1..），对应输入 knowledge 的 blocks */
+  usedRefIds?: string[]
 }
 
 /** 单次生成的正文区间（对应公众号长图的实测舒适区） */
@@ -83,7 +89,7 @@ export function articlePipelinePrompt(input: ArticlePipelineInput): string {
 - 配图不要出现人脸特写、真实品牌 Logo、真实人物姓名。
 
 【输出格式】只输出 JSON，不要解释、不要代码块标记：
-{"title":"标题","summary":"60~100 字摘要","tags":["标签1","标签2","标签3"],"markdown":"## 小节一\\n\\n正文……","images":[{"anchor":"","prompt":"封面画面描述"},{"anchor":"小节一","prompt":"这一节的画面描述"}],"note":"一句话说明这篇适合谁"}`
+{"title":"标题","summary":"60~100 字摘要","tags":["标签1","标签2","标签3"],"markdown":"## 小节一\\n\\n正文……","images":[{"anchor":"","prompt":"封面画面描述"},{"anchor":"小节一","prompt":"这一节的画面描述"}],"note":"一句话说明这篇适合谁"${input.knowledge ? ',"usedRefIds":["K1"]' : ''}}${input.knowledge ? `\n\n${buildKnowledgePrompt(input.knowledge)}\n${USED_REFS_OUTPUT_HINT}` : ''}`
 }
 
 function asString(value: unknown, fallback = ''): string {
@@ -125,6 +131,7 @@ export function parseArticlePipeline(raw: string): ArticlePipelineResult | null 
   const title = asString(json.title)
   if (!markdown || !title) return null
 
+  const usedRefIds = readUsedRefIds(json)
   return {
     title,
     summary: asString(json.summary),
@@ -132,6 +139,7 @@ export function parseArticlePipeline(raw: string): ArticlePipelineResult | null 
     markdown,
     images: asImages(json.images),
     note: asString(json.note) || undefined,
+    ...(usedRefIds.length ? { usedRefIds } : {}),
   }
 }
 

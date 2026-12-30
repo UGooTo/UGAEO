@@ -9,6 +9,8 @@
  * 「写一篇关于 XX 的科普，面向新手」，模型得自己决定结构。
  */
 import { extractJSON } from './client'
+import { buildKnowledgePrompt, readUsedRefIds, USED_REFS_OUTPUT_HINT } from '../knowledge/context'
+import type { RetrievedContext } from '../knowledge/types'
 
 export type DraftLength = 'short' | 'medium' | 'long'
 
@@ -19,6 +21,7 @@ export interface DraftInput {
   length?: DraftLength
   /** 已经填了标题时一并给模型，避免它另起一个不相关的标题 */
   title?: string
+  knowledge?: RetrievedContext
 }
 
 export interface DraftResult {
@@ -27,6 +30,7 @@ export interface DraftResult {
   tags: string[]
   /** Markdown 正文 */
   markdown: string
+  usedRefIds?: string[]
 }
 
 const LENGTH_SPEC: Record<DraftLength, string> = {
@@ -52,7 +56,7 @@ ${input.title?.trim() ? `\n【已有标题，请沿用或只做小幅优化】\n
 5. 如果用户输入的是一个明确的标题，就围绕它写；如果是开放描述，先自己定一个好标题再写。
 
 【输出格式】只输出 JSON，不要任何解释、不要代码块标记：
-{"title":"标题","summary":"摘要","tags":["标签1","标签2"],"markdown":"## 小节\\n\\n正文……"}`
+{"title":"标题","summary":"摘要","tags":["标签1","标签2"],"markdown":"## 小节\\n\\n正文……"${input.knowledge ? ',"usedRefIds":["K1"]' : ''}}${input.knowledge ? `\n\n${buildKnowledgePrompt(input.knowledge)}\n${USED_REFS_OUTPUT_HINT}` : ''}`
 }
 
 function asTags(value: unknown): string[] {
@@ -109,11 +113,13 @@ export function parseDraft(raw: string, fallbackTitle = ''): DraftResult | null 
     if (!markdown) return null
     const title = String(parsed.title ?? '').trim() || firstHeading(markdown) || fallbackTitle.trim()
     const summary = String(parsed.summary ?? '').trim() || plainSummary(markdown)
+    const usedRefIds = readUsedRefIds(parsed)
     return {
       title: title.slice(0, 60),
       summary: summary.slice(0, 200),
       tags: asTags(parsed.tags),
       markdown,
+      ...(usedRefIds.length ? { usedRefIds } : {}),
     }
   }
 

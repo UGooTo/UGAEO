@@ -227,6 +227,21 @@ vi.mock('@ugaeo/core', async () => {
     createProject: actual.createProject,
     createNextVersion: actual.createNextVersion,
     projectContentHash: actual.projectContentHash,
+    // v4 知识库（切片 / BM25 / 检索 / 上下文）
+    hashText: actual.hashText,
+    normalizeKnowledgeText: actual.normalizeKnowledgeText,
+    estimateTokens: actual.estimateTokens,
+    chunkKnowledgeText: actual.chunkKnowledgeText,
+    tokenize: actual.tokenize,
+    bm25Rank: actual.bm25Rank,
+    cosineSimilarity: actual.cosineSimilarity,
+    compactBrandProfile: actual.compactBrandProfile,
+    retrieveKnowledge: actual.retrieveKnowledge,
+    buildKnowledgePrompt: actual.buildKnowledgePrompt,
+    resolveKnowledgeRefs: actual.resolveKnowledgeRefs,
+    readUsedRefIds: actual.readUsedRefIds,
+    USED_REFS_OUTPUT_HINT: actual.USED_REFS_OUTPUT_HINT,
+    KNOWLEDGE_PROMPT_GUARD: actual.KNOWLEDGE_PROMPT_GUARD,
   }
 })
 

@@ -17,7 +17,11 @@ import {
   type DraftLength,
   type ModelCatalog,
   type RewriteMode,
+  resolveKnowledgeRefs,
+  type KnowledgeRef,
+  type RetrievedContext,
 } from '@ugaeo/core'
+import { queryFromText, retrieveForQuery } from '../lib/knowledge/search'
 import { getAISettings, toAIConfig, type AISettings } from '../lib/ai-settings'
 import { createLogger } from '../lib/logger'
 
@@ -27,6 +31,8 @@ export interface AITaskBase {
   /** 覆盖默认模型（用于「选择不同模型」） */
   model?: string
   temperature?: number
+  /** v4：是否使用本地知识库（默认 true） */
+  useKnowledge?: boolean
 }
 
 export type AITask =
@@ -128,6 +134,8 @@ export interface AIResponse<T> {
   ok: boolean
   data?: T
   error?: string
+  /** v4：本次生成用到的知识块引用（用于内容项目的「引用资料」与回报） */
+  meta?: { knowledgeRefs?: KnowledgeRef[] }
 }
 
 function configFrom(settings: AISettings, task?: AITaskBase, fallbackModel?: string): AIConfig {
@@ -347,6 +355,32 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
     }
   }
 
+  // v4：生成类任务自动检索本地知识库（资料/品牌档案）；无资料时不注入、不报错
+  let knowledge: RetrievedContext | undefined
+  if (task.useKnowledge !== false) {
+    let queryText = ''
+    if (task.type === 'illustrated') queryText = [task.topic, task.audience].filter(Boolean).join(' ')
+    else if (task.type === 'imagetext') queryText = [task.topic, task.audience].filter(Boolean).join(' ')
+    else if (task.type === 'draft') queryText = [task.prompt, task.title].filter(Boolean).join(' ')
+    if (queryText.trim()) {
+      try {
+        const result = await retrieveForQuery(
+          queryFromText(queryText, { type: task.type === 'imagetext' ? 'imagetext' : 'article' })
+        )
+        if (result.context.blocks.length || result.context.brand) knowledge = result.context
+      } catch {
+        // 知识库读取失败不阻塞生成
+      }
+    }
+  }
+  const metaFor = (usedRefIds?: string[]): AIResponse<unknown>['meta'] | undefined => {
+    if (!knowledge) return undefined
+    const refs = usedRefIds?.length
+      ? resolveKnowledgeRefs(knowledge, usedRefIds)
+      : resolveKnowledgeRefs(knowledge, undefined, 'injected')
+    return refs.length ? { knowledgeRefs: refs } : undefined
+  }
+
   let processor: OpenAIProcessor
   try {
     processor = new OpenAIProcessor(configFrom(settings, task))
@@ -412,8 +446,10 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
           prompt: task.prompt,
           title: task.title,
           length: task.length,
+          ...(knowledge ? { knowledge } : {}),
         })
-        return { ok: true, data: draft }
+        const meta = metaFor(draft.usedRefIds)
+        return { ok: true, data: draft, ...(meta ? { meta } : {}) }
       }
       case 'illustrated': {
         if (!processor.generateIllustrated) {
@@ -424,18 +460,21 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
           audience: task.audience,
           tone: task.tone,
           sections: task.sections,
+          ...(knowledge ? { knowledge } : {}),
         })
-        return { ok: true, data: result }
+        const meta = metaFor(result.usedRefIds)
+        return { ok: true, data: result, ...(meta ? { meta } : {}) }
       }
       case 'imagetext': {
         if (!processor.generateImageText) {
           return { ok: false, error: '当前 AI 实现不支持图文策划' }
         }
         const result = await processor.generateImageText(
-          { topic: task.topic, pages: task.pages, audience: task.audience },
+          { topic: task.topic, pages: task.pages, audience: task.audience, ...(knowledge ? { knowledge } : {}) },
           task.style,
         )
-        return { ok: true, data: result }
+        const meta = metaFor(result.usedRefIds)
+        return { ok: true, data: result, ...(meta ? { meta } : {}) }
       }
       default:
         return { ok: false, error: '未知的 AI 任务类型' }

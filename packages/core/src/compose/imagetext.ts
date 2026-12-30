@@ -9,6 +9,8 @@
  * 而是卡上限（每页 ≤ 40 字、标题 ≤ 20 字），超了就是排版事故。
  */
 import { extractJSON } from '../ai/client'
+import { buildKnowledgePrompt, readUsedRefIds, USED_REFS_OUTPUT_HINT } from '../knowledge/context'
+import type { RetrievedContext } from '../knowledge/types'
 
 export interface ImageTextPage {
   id: string
@@ -58,6 +60,7 @@ export interface ImageTextInput {
   style?: string
   /** 目标读者 */
   audience?: string
+  knowledge?: RetrievedContext
 }
 
 export function imageTextPrompt(input: ImageTextInput): string {
@@ -85,7 +88,7 @@ export function imageTextPrompt(input: ImageTextInput): string {
 6. 禁止编造具体数据、机构、人名。
 
 【输出格式】只输出 JSON，不要解释、不要代码块标记：
-{"title":"标题","caption":"正文文案","tags":["话题1","话题2"],"coverPrompt":"封面画面描述","pages":[{"heading":"结论句","body":"一句解释","imagePrompt":"画面描述"}]}`
+{"title":"标题","caption":"正文文案","tags":["话题1","话题2"],"coverPrompt":"封面画面描述","pages":[{"heading":"结论句","body":"一句解释","imagePrompt":"画面描述"}]${input.knowledge ? ',"usedRefIds":["K1"]' : ''}}${input.knowledge ? `\n\n${buildKnowledgePrompt(input.knowledge)}\n${USED_REFS_OUTPUT_HINT}` : ''}`
 }
 
 /** 生成失败或模型没给全时，用规则兜底拼一条画面描述 */
@@ -99,6 +102,7 @@ export interface ImageTextResult {
   tags: string[]
   coverPrompt: string
   pages: ImageTextPage[]
+  usedRefIds?: string[]
 }
 
 function asString(value: unknown, fallback = ''): string {
@@ -142,12 +146,14 @@ export function parseImageText(raw: string, style: string): ImageTextResult | nu
   const title = asString(json.title)
   if (!title || pages.length === 0) return null
 
+  const usedRefIds = readUsedRefIds(json)
   return {
     title,
     caption: asString(json.caption),
     tags: asTags(json.tags),
     coverPrompt: asString(json.coverPrompt) || fallbackImagePrompt(title, '', style),
     pages,
+    ...(usedRefIds.length ? { usedRefIds } : {}),
   }
 }
 

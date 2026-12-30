@@ -5,6 +5,7 @@ import { ComposePage } from './pages/Compose'
 import { SyncPage } from './pages/Sync'
 import { InsightsPage } from './pages/Insights'
 import { PlaceholderPage } from './pages/Placeholder'
+import { KnowledgePage } from './pages/Knowledge'
 import { ensureMigrated } from '../lib/db/migrations'
 import { flushTelemetry, trackEvent } from '../lib/account/telemetry'
 import { bindConsoleProgressListener, bindHandoffListener, useConsoleStore } from './lib/store'
@@ -40,16 +41,7 @@ export default function ConsoleApp() {
       <Layout>
         <Routes>
           <Route path="/" element={<ComposePage />} />
-          <Route
-            path="/knowledge"
-            element={
-              <PlaceholderPage
-                title="知识库"
-                milestone="M2"
-                desc="品牌资料、品牌档案与生成内容资产将在这里统一管理，并接入每篇内容的引用与回报。"
-              />
-            }
-          />
+          <Route path="/knowledge" element={<KnowledgePage />} />
           <Route path="/publish" element={<SyncPage />} />
           <Route path="/growth" element={<InsightsPage />} />
           <Route
