@@ -12,6 +12,7 @@ import {
   TELEMETRY_QUEUE_KEY,
 } from './config'
 import { getInstallId } from './install'
+import { getValidAccessToken } from './auth'
 
 export type TelemetryPropValue = string | number | boolean
 
@@ -143,9 +144,16 @@ export async function flushTelemetry(): Promise<{ ok: boolean; sent: number; pen
 
     const batch = queue.slice(0, TELEMETRY_BATCH_SIZE)
     const installId = await getInstallId()
+    // 已登录时带上 Bearer，服务端把匿名安装与账号关联（不登录也能上报）
+    let token: string | null = null
+    try {
+      token = await getValidAccessToken()
+    } catch {
+      token = null
+    }
     const response = await fetch(TELEMETRY_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({
         appId: APP_ID,
         installId,

@@ -5,6 +5,7 @@
  * 细节见 docs/产品迭代开发方案-v4-终极执行版.md §11-M0。
  */
 export const ENABLE_CASDOOR = false
-export const ACCOUNT_ENABLED = false
+// M7：自研 UG 通行证（Passkey + 邮箱验证码）上线，登录可选，本地模式始终可用
+export const ACCOUNT_ENABLED = true
 export const ENABLE_KNOWLEDGE = true
 export const ENABLE_AEO = true

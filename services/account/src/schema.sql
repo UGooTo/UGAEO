@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE INDEX IF NOT EXISTS sessions_token_idx ON sessions(refresh_token_hash);
+
 CREATE TABLE IF NOT EXISTS apps (
   id text PRIMARY KEY,
   name text NOT NULL,

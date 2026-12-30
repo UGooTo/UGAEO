@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BookMarked, BookOpen, Coins, KeyRound, Loader2, Plus, RefreshCw, Save, Trash2, Users } from 'lucide-react'
+import { BookMarked, BookOpen, Coins, KeyRound, Loader2, Plus, RefreshCw, Save, ShieldCheck, Trash2, Users } from 'lucide-react'
 import { isLocalToolPlatform } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import {
@@ -15,12 +15,15 @@ import { AIModelSettings } from '../components/AIModelSettings'
 import { UsageMeter } from '../components/UsageMeter'
 import { PlaybookPanel } from '../components/PlaybookPanel'
 import { getAISettings, saveAISettings } from '../../lib/ai-settings'
+import { AccountPanel } from '../components/AccountPanel'
+import { ACCOUNT_ENABLED } from '../../lib/feature-flags'
 
-type Tab = 'platforms' | 'groups' | 'ai' | 'usage' | 'playbook' | 'maintenance'
+type Tab = 'platforms' | 'groups' | 'account' | 'ai' | 'usage' | 'playbook' | 'maintenance'
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof Users }> = [
   { id: 'platforms', label: '平台账号', icon: Users },
   { id: 'groups', label: '平台分组', icon: BookOpen },
+  { id: 'account', label: '账号', icon: ShieldCheck },
   { id: 'ai', label: 'AI 设置', icon: KeyRound },
   { id: 'usage', label: '算力账本', icon: Coins },
   { id: 'playbook', label: '经验库', icon: BookMarked },
@@ -103,7 +106,7 @@ export function SettingsPage() {
   return (
     <div className="mx-auto w-full max-w-[1080px] space-y-4">
       <div className="flex flex-wrap gap-2">
-        {TABS.map(item => {
+        {TABS.filter(item => item.id !== 'account' || ACCOUNT_ENABLED).map(item => {
           const Icon = item.icon
           const active = tab === item.id
           return (
@@ -268,6 +271,8 @@ export function SettingsPage() {
           </section>
         </div>
       )}
+
+      {tab === 'account' && ACCOUNT_ENABLED && <AccountPanel />}
 
       {tab === 'usage' && (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">

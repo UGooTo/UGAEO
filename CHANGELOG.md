@@ -6,6 +6,15 @@
 
 ## Unreleased
 
+### M7 自研 UG 通行证（完成）
+- 账号服务 `services/account` 升级为自研轻账号：OIDC 发现与 JWKS、授权码 + PKCE(S256)（`/oauth/auth` → `/login` → `/oauth/auth/continue` → `/oauth/token` → `/userinfo` / `/revoke`）、refresh token 30 天且每次旋转、access token 15 分钟 HS256
+- 登录方式：邮箱 6 位验证码（10 分钟有效、加盐哈希入库、5 次/小时/邮箱 + IP 限流、错误 5 次锁定、`DEV_OTP_PRINT` 开发直出 devCode、SMTP 发信）、Passkey（`@simplewebauthn/server` 注册/登录 options/verify，challenge 内存一次性、counter 写回）
+- 用户 API：`GET/PATCH /api/me`、`GET /api/me/usage`、`GET /api/me/export`、`DELETE /api/me`（软删除 + 吊销全部会话）、`GET /api/me/apps`、`GET /api/me/sessions`、`DELETE /api/me/sessions/:id`（越权返回 404）；遥测携带 Bearer 时自动把 `installId → user_id` 关联
+- 扩展端：`lib/account/auth.ts`（PKCE 生成、`chrome.identity.launchWebAuthFlow`、换 token、拉资料、存 `accountSession`、过期前自动续期、401 续期重试一次、登出吊销）；设置新增「账号」Tab（`AccountPanel`：未登录说明与登录按钮、邮箱/昵称修改、账号本月用量、设备会话下线、退出登录、注销账号）；遥测上报已登录时带 Bearer；`ACCOUNT_ENABLED=true`
+- 下线旧 Casdoor：删除 `casdoor.ts` / `oidc.ts` / `credential-vault.ts` / `UserMenu.tsx` / `Profile.tsx` / `VipRechargeModal.tsx`，重写账号守卫测试（无旧文件、无 secret、PKCE 流程）
+- 部署：新增 `docs/账号服务-自研部署.md`（环境变量、schema、Docker、Nginx、接口清单、安全说明），更新 `.env.example` 与旧 Casdoor 配置文档迁移提示
+- 测试：`services/account` 17 例（OTP 校验/过期/限流/锁定、OIDC PKCE 换 token、授权码一次性、refresh 旋转与 revoke、Passkey 注册/登录 mock、/api/me 越权与注销、遥测关联账号）；extension 新增/重写账号客户端测试 11 例；**core 368 例、extension 326 例、account 17 例全过**；typecheck 与构建通过
+
 ### M6 官方 API 封装 + 算力账本 + RSI + AEO 深化（完成）
 - 模型路由：新增 `core/ai/router.ts`（light/standard/deep/image/embedding 任务分级 + economy/balanced/quality 档位调节 + 手动模型覆盖）、`pricing.ts`（内置元/百万 token 价格表 + 前缀匹配 + 远程覆盖）、`usage.ts`（UsageRecord / summarizeUsage / isBudgetExceeded）；`describeRouting` 供设置页展示
 - 客户端用量：`OpenAICompatibleClient.chatWithUsage`（解析 prompt/completion/total tokens，缺失标 estimated）、`chat()` 委托保持零改动；`embed` 与 `generateImage` 也回调 usage；`AIConfig.onUsage` 回调接入后台

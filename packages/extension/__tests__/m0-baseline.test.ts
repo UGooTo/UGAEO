@@ -13,9 +13,9 @@ import { ENABLE_CASDOOR, ACCOUNT_ENABLED, ENABLE_KNOWLEDGE, ENABLE_AEO } from '.
 const read = (p: string) => readFileSync(p, 'utf8')
 
 describe('特征开关默认值', () => {
-  it('旧登录与账号默认关闭，知识库与采信分默认打开', () => {
+  it('旧 Casdoor 关闭；M7 自研 UG 通行证开启（可选登录）；知识库与采信分默认打开', () => {
     expect(ENABLE_CASDOOR).toBe(false)
-    expect(ACCOUNT_ENABLED).toBe(false)
+    expect(ACCOUNT_ENABLED).toBe(true)
     expect(ENABLE_KNOWLEDGE).toBe(true)
     expect(ENABLE_AEO).toBe(true)
   })

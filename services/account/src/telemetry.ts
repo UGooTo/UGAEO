@@ -6,6 +6,7 @@
  */
 import type { FastifyInstance } from 'fastify'
 import type { Db } from './db'
+import type { AuthService } from './auth'
 
 export const ALLOWED_EVENTS = new Set([
   'install',
@@ -85,33 +86,46 @@ export function parseTelemetryBatch(
   return { ok: true, batch: { appId, installId, version, events } }
 }
 
-export async function saveTelemetry(db: Db, batch: CleanBatch): Promise<void> {
+export async function saveTelemetry(db: Db, batch: CleanBatch, userId?: string | null): Promise<void> {
+  const uid = userId || null
   await db.query(
-    `INSERT INTO installations (install_id, app_id, version, first_seen_at, last_seen_at)
-     VALUES ($1, $2, $3, now(), now())
+    `INSERT INTO installations (install_id, app_id, user_id, version, first_seen_at, last_seen_at)
+     VALUES ($1, $2, $4, $3, now(), now())
      ON CONFLICT (install_id, app_id)
-     DO UPDATE SET version = COALESCE(EXCLUDED.version, installations.version), last_seen_at = now()`,
-    [batch.installId, batch.appId, batch.version || null]
+     DO UPDATE SET user_id = COALESCE(EXCLUDED.user_id, installations.user_id),
+                   version = COALESCE(EXCLUDED.version, installations.version), last_seen_at = now()`,
+    [batch.installId, batch.appId, batch.version || null, uid]
   )
   await db.query(
-    `INSERT INTO events (app_id, install_id, name, props, client_ts)
-     SELECT $1, $2, x.name, COALESCE(x.props, '{}'::jsonb), to_timestamp(x.ts / 1000.0)
+    `INSERT INTO events (app_id, user_id, install_id, name, props, client_ts)
+     SELECT $1, $4, $2, x.name, COALESCE(x.props, '{}'::jsonb), to_timestamp(x.ts / 1000.0)
      FROM jsonb_to_recordset($3::jsonb) AS x(name text, props jsonb, ts bigint)`,
     [
       batch.appId,
       batch.installId,
       JSON.stringify(batch.events.map(e => ({ name: e.name, props: e.props, ts: e.ts }))),
+      uid,
     ]
   )
 }
 
-export function registerTelemetryRoutes(app: FastifyInstance, db: Db): void {
+export function registerTelemetryRoutes(app: FastifyInstance, db: Db, auth?: AuthService): void {
   app.post('/api/telemetry/events', async (request, reply) => {
     const parsed = parseTelemetryBatch(request.body)
     if (!parsed.ok) {
       return reply.code(400).send({ ok: false, error: parsed.error })
     }
-    await saveTelemetry(db, parsed.batch)
+    // 登录用户带 Authorization 时把匿名安装与账号关联（不强制登录，失败按匿名处理）
+    let userId: string | null = null
+    if (auth) {
+      try {
+        const user = await auth.resolveUser(request)
+        userId = user ? user.id : null
+      } catch {
+        userId = null
+      }
+    }
+    await saveTelemetry(db, parsed.batch, userId)
     return { ok: true, accepted: parsed.batch.events.length }
   })
 }
