@@ -6,6 +6,20 @@
 
 ## Unreleased
 
+### 补充开发方案 v5.1（收敛版）重写（2027-01-01，仅文档）
+- 按评审意见收敛：一条主线「找选题 → 爆款文章 → 发布与回填」+ 图文文字卡片线后置；拆成 V5-1 找选题 / V5-2 爆款文章 / V5-3 图文文字卡片 3 个可独立上线波次，并列出 v5 非目标清单
+- 热点数据源定稿：扩展 `HotService` 三层「Cloudflare 热榜聚合 Worker（可选，优先，10 分钟 KV 缓存 + last-good 24h）→ 扩展直连六平台 → IndexedDB 缓存」；Worker 为独立无状态云函数（`workers/hotlist`），与已清理的账号服务无关；不部署 Worker 也能用（3 家已验证源直连，其余标待接入）
+- 爆款预测改「潜力自检」：主界面只给 高 / 中 / 低 + 理由 + 改法，分数与五维折叠；新增发布后回填校准（增长页校准卡，n<10 不展示分数，相关<0.2 连续两周下线分数）；AI 打分调整暂缓
+- 知识引用简化为 all / none / selected + includeProfile（去掉 topK UI，未命中文档回显）；文章工作台放宽 1360px、v1 只做预览 + 全文级 AI 操作（选区浮条 / 格式化归 v6）；配图入 `master.assets` 资产表、revisions 仅文本最多 10 份；图文改为单页分区工作台（6 风格 + 4 版式 + 结构化 bullets）；模板 v1 = 8 内置 + 「拆解我的高表现内容」我的模板
+- 新增 DB v2 三张表（topicIdeas / hotSnapshots / viralTemplates）与 .ugaeo 备份 sections 同步要求；补充北极星与过程指标、校准方法与风险降级表
+
+### 账号服务与旧 Casdoor 清理（2027-01-01）
+- 决定：不再部署自研账号服务、不保留旧 Casdoor；后续需要用户管理时再单独立项做接口
+- 删除整个 `services/account` 服务（OIDC / Passkey / 邮箱验证码 / 遥测 / 管理统计）、`services/*` workspace 与根脚本 `@ugaeo/account` 过滤；lockfile 自动清理（-75 个依赖）
+- 扩展端清理：删除 `lib/account`（auth / config / install / telemetry）、`AccountPanel` 与设置页「账号」Tab、`feature-flags` 的 `ENABLE_CASDOOR` / `ACCOUNT_ENABLED`、后台 `TELEMETRY_FLUSH` 与 `ugaeo_telemetry_flush` 闹钟、各页 `trackEvent` 调用、`core/endpoints` 的 `ACCOUNT_ORIGIN`、manifest 的 `identity` 权限
+- 文档：删除 `账号服务-自研部署.md`、`账号服务-API.md`、`用户系统-方案.md`、`鱼骨账户中心-配置.md`；更新 `功能清单.md`、`Chrome上架-操作手册.md`、`补充开发方案-v5`
+- 测试：core 378 例、extension 299 例全过；typecheck 与打包通过（提交 `346a956`）
+
 ### v5 阶段一：总控台、一分钟上手指南、功能清单与仓库清理
 - 新增「总控台」页（`/`，导航置顶，创作移至 `/workspace`）：问候语与 AI 就绪提示、6 个快捷入口、4 张统计卡（待做选题 / 待发排期 / 内容项目 / 已登录账号）、今日热点（微博 / 抖音 / 知乎公开热榜，10 分钟缓存，失败回缓存并给重试，点击热词带入创作主题）、选题库·待做（空态占位）、近期排期（读取本地定时任务）、最近产物（最近 4 个项目 + 体量）、创作数据（按平台 Tab 展示阅读 / 互动 / 发布、近 7 日环比、最新发布；右上刷新本机数据）
 - 新增聚合纯函数 `console/lib/dashboard.ts`（`buildPlatformData` / `greetingOf`，口径与 `buildGrowthReport` 一致：每项目×平台取最新快照、互动 = 赞评藏转）与热榜抓取 `console/lib/hotlist.ts`（`fetchHotBoards` / `parseHotItems` / `formatHeat`）
