@@ -35,6 +35,9 @@ import { parseWeeklyReview, weeklyReviewPrompt, type WeeklyReviewParsed } from '
 import { aeoSimulatePrompt, parseAeoSimulate, type AeoSimulateInput, type AeoSimulateResult } from '../aeo/simulate'
 import { aeoJudgePrompt, aeoRevisePrompt, parseAeoJudge, type AeoJudgeInput, type AeoJudgeResult } from '../aeo/judge'
 import { buildKnowledgePrompt } from '../knowledge/context'
+import { viralExtractPrompt, viralTopicsPrompt } from '../viral/prompts'
+import { parseViralExtract, parseViralTopics } from '../viral/parse'
+import type { ViralExtractInput, ViralExtractTemplate, ViralTopicIdea, ViralTopicsInput } from '../viral/types'
 import type { RetrievedContext } from '../knowledge/types'
 import type { BrandProfile } from '../knowledge/types'
 import {
@@ -297,6 +300,34 @@ export class OpenAIProcessor implements AIProcessor {
     const parsed = parseWeeklyReview(raw)
     if (!parsed) throw new Error('AI 没有返回可用的复盘结果，请重试')
     return parsed
+  }
+
+  /** v5.1：AI 推荐选题（输入真实信号：热点 / 品牌 / 资料缺口 / 线索问题 / 历史高表现） */
+  async generateViralTopics(input: ViralTopicsInput): Promise<ViralTopicIdea[]> {
+    const raw = await this.client.chat(
+      [
+        { role: 'system', content: SYSTEM_EDITOR },
+        { role: 'user', content: viralTopicsPrompt(input) },
+      ],
+      { temperature: 0.75, maxTokens: 1400 }
+    )
+    const ideas = parseViralTopics(raw)
+    if (!ideas.length) throw new Error('AI 没有返回可用的选题，请重试')
+    return ideas
+  }
+
+  /** v5.1：拆解我的高表现内容 → 结构与标题模板 */
+  async generateViralExtract(input: ViralExtractInput): Promise<ViralExtractTemplate[]> {
+    const raw = await this.client.chat(
+      [
+        { role: 'system', content: SYSTEM_EDITOR },
+        { role: 'user', content: viralExtractPrompt(input) },
+      ],
+      { temperature: 0.3, maxTokens: 1200 }
+    )
+    const templates = parseViralExtract(raw)
+    if (!templates.length) throw new Error('AI 没有返回可用的模板，请重试')
+    return templates
   }
 
   /** v4 M6：AI 预演回答（模拟用户向 AI 搜索提问，检查内容能否被直接引用） */

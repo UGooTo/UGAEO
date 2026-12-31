@@ -43,6 +43,8 @@ export interface AITaskBase {
   useKnowledge?: boolean
   /** v4 M6：关联的内容项目（算力账本按项目归集） */
   projectId?: string
+  /** v5.1：知识库自定义引用范围（字段缺省 = 全部品牌资料 + 品牌档案） */
+  knowledgeScope?: { mode: 'all' | 'none' | 'selected'; docIds?: string[]; includeProfile?: boolean }
 }
 
 export type AITask =
@@ -111,6 +113,23 @@ export type AITask =
   | ({ type: 'aeoSimulate'; contentType: 'article' | 'imagetext'; title: string; summary?: string; body: string; brandName?: string } & AITaskBase)
   | ({ type: 'judge'; contentType: 'article' | 'imagetext'; title: string; summary?: string; body: string; brandName?: string; ruleScore?: AeoScore } & AITaskBase)
   | ({ type: 'revise'; content: string; title?: string; issues: Array<{ message: string; dim?: string }> } & AITaskBase)
+  | ({ /** v5.1：AI 推荐选题（基于热点 / 品牌 / 资料缺口 / 线索问题 / 历史高表现） */
+      type: 'viralTopics'
+      hotTitles: string[]
+      brand?: string
+      gaps?: string[]
+      leadQuestions?: string[]
+      highPerformers?: string[]
+    } & AITaskBase)
+  | ({ /** v5.1：拆解我的高表现内容 → 结构与标题模板 */
+      type: 'viralExtract'
+      title: string
+      markdown: string
+      views?: number
+      likes?: number
+      leads?: number
+      platform?: string
+    } & AITaskBase)
   | ({
       /** 图文（图片 + 文案）策划：标题 / 文案 / 话题 / 每页要点与画面描述 */
       type: 'imagetext'
@@ -455,8 +474,11 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
   }
 
   // v4：生成类任务自动检索本地知识库（资料/品牌档案）；无资料时不注入、不报错
+  // v5.1：knowledgeScope 可指定「不用 / 只用某几篇 / 是否带品牌档案」
+  const knowledgeScope = task.knowledgeScope
   let knowledge: RetrievedContext | undefined
-  if (task.useKnowledge !== false) {
+  const scopeEmptySelected = knowledgeScope?.mode === 'selected' && !(knowledgeScope.docIds?.length)
+  if (task.useKnowledge !== false && knowledgeScope?.mode !== 'none' && !scopeEmptySelected && task.type !== 'viralTopics' && task.type !== 'viralExtract') {
     let queryText = ''
     if (task.type === 'illustrated') queryText = [task.topic, task.audience].filter(Boolean).join(' ')
     else if (task.type === 'imagetext') queryText = [task.topic, task.audience].filter(Boolean).join(' ')
@@ -469,7 +491,13 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
     if (queryText.trim()) {
       try {
         const result = await retrieveForQuery(
-          queryFromText(queryText, { type: task.type === 'imagetext' ? 'imagetext' : 'article' })
+          queryFromText(queryText, {
+            type: task.type === 'imagetext' ? 'imagetext' : 'article',
+            ...(knowledgeScope?.mode === 'selected' && knowledgeScope.docIds?.length
+              ? { docIds: knowledgeScope.docIds }
+              : {}),
+            ...(knowledgeScope?.includeProfile === false ? { includeProfile: false } : {}),
+          })
         )
         if (result.context.blocks.length || result.context.brand) knowledge = result.context
       } catch {
@@ -622,6 +650,27 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
           issues: task.issues,
         })
         return { ok: true, data: markdown }
+      }
+      case 'viralTopics': {
+        const ideas = await processor.generateViralTopics({
+          hotTitles: task.hotTitles || [],
+          brand: task.brand,
+          gaps: task.gaps,
+          leadQuestions: task.leadQuestions,
+          highPerformers: task.highPerformers,
+        })
+        return { ok: true, data: ideas }
+      }
+      case 'viralExtract': {
+        const templates = await processor.generateViralExtract({
+          title: task.title,
+          markdown: task.markdown,
+          views: task.views,
+          likes: task.likes,
+          leads: task.leads,
+          platform: task.platform,
+        })
+        return { ok: true, data: templates }
       }
       case 'imagetext': {
         if (!processor.generateImageText) {

@@ -80,6 +80,15 @@ export interface RetrievedContext {
   query: string
 }
 
+/** 用户对「这次生成引用哪些知识」的选择（v5.1） */
+export interface KnowledgeScope {
+  mode: 'all' | 'none' | 'selected'
+  /** mode = selected 时生效：只检索这些文档 */
+  docIds?: string[]
+  /** 是否同时注入品牌档案（默认 true） */
+  includeProfile?: boolean
+}
+
 export interface RetrievalQuery {
   text: string
   type?: ContentType
@@ -89,6 +98,10 @@ export interface RetrievalQuery {
   topK?: number
   tokenBudget?: number
   includeGenerated?: boolean
+  /** 只在这些文档里检索（空 / 缺省 = 全部 brand 资料） */
+  docIds?: string[]
+  /** 是否注入品牌档案（默认 true） */
+  includeProfile?: boolean
 }
 
 export interface RetrievalResult {

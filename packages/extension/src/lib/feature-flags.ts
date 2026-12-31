@@ -7,3 +7,5 @@
  */
 export const ENABLE_KNOWLEDGE = true
 export const ENABLE_AEO = true
+// v5.1：找选题（热点雷达 + 选题库 + 知识引用选择器）；出问题可一键回退旧创作页
+export const ENABLE_TOPIC_LIBRARY = true

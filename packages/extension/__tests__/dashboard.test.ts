@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentProject, MetricSnapshotRecord, PublishJob } from '@ugaeo/core'
 import { buildPlatformData, greetingOf } from '../src/console/lib/dashboard'
-import { formatHeat, parseHotItems } from '../src/console/lib/hotlist'
 
 const NOW = new Date('2026-12-31T10:00:00+08:00').getTime()
 const DAY = 24 * 60 * 60 * 1000
@@ -103,36 +102,5 @@ describe('总控台 · 问候语', () => {
     expect(greetingOf(12)).toBe('中午好')
     expect(greetingOf(15)).toBe('下午好')
     expect(greetingOf(20)).toBe('晚上好')
-  })
-})
-
-describe('今日热点 · 解析与热度格式化', () => {
-  it('格式化为万 / 亿', () => {
-    expect(formatHeat(117607)).toBe('11.8万')
-    expect(formatHeat(590000)).toBe('59万')
-    expect(formatHeat(100000000)).toBe('1亿')
-    expect(formatHeat(9876)).toBe('9876')
-    expect(formatHeat(0)).toBeUndefined()
-    expect(formatHeat('abc')).toBeUndefined()
-  })
-
-  it('兼容 hot_value_desc 与 hot_value 两种字段，跳过空标题并重排 rank', () => {
-    const items = parseHotItems([
-      { title: '广东男子在漠河零下36℃室外过夜', hot_value_desc: '420 万热度', link: 'https://example.com/1' },
-      { title: '', hot_value: 100 },
-      { title: '总台央视跨年晚会来了', hot_value: 11654383 },
-      null,
-    ])
-    expect(items).toEqual([
-      { rank: 1, title: '广东男子在漠河零下36℃室外过夜', heat: '420 万热度', url: 'https://example.com/1' },
-      { rank: 2, title: '总台央视跨年晚会来了', heat: '1165.4万' },
-    ])
-  })
-
-  it('按 limit 截断，非数组返回空', () => {
-    const raw = Array.from({ length: 20 }, (_, i) => ({ title: `条目${i + 1}`, hot_value: 1000 - i }))
-    expect(parseHotItems(raw)).toHaveLength(15)
-    expect(parseHotItems(raw, 3)).toHaveLength(3)
-    expect(parseHotItems({ data: raw })).toEqual([])
   })
 })

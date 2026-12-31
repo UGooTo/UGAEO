@@ -9,6 +9,7 @@ import { GrowthPage } from './pages/Growth'
 import { KnowledgePage } from './pages/Knowledge'
 import { SettingsPage } from './pages/Settings'
 import { ensureMigrated } from '../lib/db/migrations'
+import { clearLegacyHotlistCache } from '../lib/db/hot-snapshots'
 import { bindConsoleProgressListener, bindHandoffListener, useConsoleStore } from './lib/store'
 
 export default function ConsoleApp() {
@@ -23,6 +24,7 @@ export default function ConsoleApp() {
       .catch(() => undefined)
       .finally(() => {
         boot().catch(() => {})
+        clearLegacyHotlistCache().catch(() => undefined)
       })
   }, [boot])
 

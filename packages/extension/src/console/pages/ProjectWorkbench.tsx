@@ -422,6 +422,13 @@ export function ProjectWorkbench() {
     ])
   )
 
+  // v5.1：用户选了「指定资料」，但这些文档没被检索命中时明确提示，避免「选了却没用上」
+  const scopeDocList = Array.isArray((project.meta as { knowledgeScopeDocs?: unknown } | undefined)?.knowledgeScopeDocs)
+    ? ((project.meta as { knowledgeScopeDocs?: Array<{ id: string; title: string }> }).knowledgeScopeDocs || [])
+    : []
+  const usedDocIds = new Set(project.knowledgeRefs.map(ref => ref.docId))
+  const missedScopeDocs = scopeDocList.filter(doc => doc.id && !usedDocIds.has(doc.id))
+
   return (
     <div className="mx-auto w-full max-w-[1120px] space-y-4">
       <div className="flex items-center gap-2 text-xs">
@@ -772,6 +779,11 @@ export function ProjectWorkbench() {
                   </span>
                 ))}
               </div>
+            )}
+            {missedScopeDocs.length > 0 && (
+              <p className="mt-2 text-[10.5px] leading-relaxed text-amber-700">
+                选中的资料本次未命中任何片段：{missedScopeDocs.map(doc => doc.title).join('、')}（可在「知识库」补充同主题内容或放宽引用范围）
+              </p>
             )}
           </section>
 

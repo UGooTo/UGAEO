@@ -1,0 +1,332 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  buildKnowledgeRoi,
+  type HotBoard,
+  type HotContext,
+  type HotItem,
+  type HotPlatformId,
+  type TopicIdea,
+  type TopicStatus,
+  type ViralExtractTemplate,
+  type ViralTemplate,
+  type ViralTopicIdea,
+} from '@ugaeo/core'
+import { useConsoleStore } from '../../lib/store'
+import { fetchHotBoards } from '../../../lib/hotlist/service'
+import { deleteTopicIdea, listTopicIdeas, newTopicIdea, saveTopicIdea } from '../../../lib/db/topic-ideas'
+import { listMyTemplates, saveMyTemplate } from '../../../lib/db/viral-templates'
+import { getBrandProfile } from '../../../lib/db/knowledge'
+import { listProjects } from '../../../lib/content/project-service'
+import { listLeads } from '../../../lib/db/leads'
+import { listSnapshots } from '../../../lib/db/metrics'
+import { HotBoardGrid, hotFavoriteKey } from './HotBoardGrid'
+import { TopicList, type ExtractCandidate, type TopicFilter } from './TopicList'
+
+export interface FindTopicsUsePayload {
+  title: string
+  hotContext?: HotContext
+  topicId?: string
+}
+
+export function FindTopics({ onUse }: { onUse: (payload: FindTopicsUsePayload) => void }) {
+  const setNotice = useConsoleStore(s => s.setNotice)
+  const [boards, setBoards] = useState<HotBoard[]>([])
+  const [hotLoading, setHotLoading] = useState(true)
+  const [activePlatform, setActivePlatform] = useState<HotPlatformId | 'all'>('all')
+  const [topics, setTopics] = useState<TopicIdea[]>([])
+  const [filter, setFilter] = useState<TopicFilter>('todo')
+  const [ideas, setIdeas] = useState<ViralTopicIdea[]>([])
+  const [recommendBusy, setRecommendBusy] = useState(false)
+  const [extractBusy, setExtractBusy] = useState(false)
+  const [candidates, setCandidates] = useState<ExtractCandidate[]>([])
+  const [templatesCount, setTemplatesCount] = useState(0)
+
+  const refreshHot = useCallback(
+    async (force = false) => {
+      setHotLoading(true)
+      try {
+        setBoards(await fetchHotBoards(undefined, { force }))
+      } catch (error) {
+        setNotice({ kind: 'error', text: `热榜获取失败：${(error as Error).message}` })
+      } finally {
+        setHotLoading(false)
+      }
+    },
+    [setNotice]
+  )
+
+  const loadTopics = useCallback(async () => {
+    setTopics(await listTopicIdeas().catch(() => []))
+  }, [])
+
+  const loadCandidates = useCallback(async () => {
+    const [projects, snapshots] = await Promise.all([
+      listProjects().catch(() => []),
+      listSnapshots().catch(() => []),
+    ])
+    // 每个（项目 × 平台）取最新快照，再按项目汇总阅读
+    const latest = new Map<string, { at: number; views: number }>()
+    for (const snap of snapshots) {
+      const key = `${snap.projectId}|${snap.platform}`
+      const current = latest.get(key)
+      if (!current || snap.at > current.at) latest.set(key, { at: snap.at, views: snap.views || 0 })
+    }
+    const viewsByProject = new Map<string, number>()
+    for (const [key, value] of latest) {
+      const projectId = key.split('|')[0]
+      viewsByProject.set(projectId, (viewsByProject.get(projectId) || 0) + value.views)
+    }
+    const list: ExtractCandidate[] = projects
+      .filter(p => (p.master.markdown || '').trim() && (viewsByProject.get(p.id) || 0) > 0)
+      .map(p => ({ id: p.id, title: p.title || '未命名内容', views: viewsByProject.get(p.id) }))
+      .sort((a, b) => (b.views || 0) - (a.views || 0))
+      .slice(0, 8)
+    setCandidates(list)
+  }, [])
+
+  useEffect(() => {
+    void loadTopics()
+    void loadCandidates()
+    void refreshHot(false)
+    listMyTemplates()
+      .then(list => setTemplatesCount(list.length))
+      .catch(() => undefined)
+  }, [loadTopics, loadCandidates, refreshHot])
+
+  const favoriteKeys = useMemo(
+    () =>
+      new Set(
+        topics
+          .filter(topic => topic.hotContext)
+          .map(topic => hotFavoriteKey(topic.hotContext!.platform, topic.hotContext!.title))
+      ),
+    [topics]
+  )
+
+  const buildHotContext = (board: HotBoard, item: HotItem): HotContext => ({
+    platform: board.platform,
+    rank: item.rank,
+    title: item.title,
+    ...(item.heat ? { heat: item.heat } : {}),
+    ...(item.url ? { url: item.url } : {}),
+    fetchedAt: board.fetchedAt || Date.now(),
+  })
+
+  const useHotItem = (board: HotBoard, item: HotItem) => {
+    onUse({ title: item.title, hotContext: buildHotContext(board, item) })
+  }
+
+  const favoriteHotItem = async (board: HotBoard, item: HotItem) => {
+    const key = hotFavoriteKey(board.platform, item.title)
+    if (favoriteKeys.has(key)) {
+      setNotice({ kind: 'info', text: '这条热点已经在选题库里了' })
+      return
+    }
+    try {
+      await saveTopicIdea(
+        newTopicIdea({
+          title: item.title,
+          source: 'hot',
+          platform: board.platform,
+          hotContext: buildHotContext(board, item),
+        })
+      )
+      await loadTopics()
+      setFilter('todo')
+      setNotice({ kind: 'ok', text: '已收藏到选题库（待做）' })
+    } catch (error) {
+      setNotice({ kind: 'error', text: `收藏失败：${(error as Error).message}` })
+    }
+  }
+
+  const useTopic = (topic: TopicIdea) => {
+    if (topic.status === 'todo') {
+      saveTopicIdea({ ...topic, status: 'writing', updatedAt: Date.now() })
+        .then(loadTopics)
+        .catch(() => undefined)
+    }
+    onUse({
+      title: topic.title,
+      ...(topic.hotContext ? { hotContext: topic.hotContext } : {}),
+      topicId: topic.id,
+    })
+  }
+
+  const addTopic = async (title: string) => {
+    await saveTopicIdea(newTopicIdea({ title, source: 'manual' }))
+    await loadTopics()
+    setFilter('todo')
+  }
+
+  const changeStatus = async (topic: TopicIdea, status: TopicStatus) => {
+    await saveTopicIdea({ ...topic, status, updatedAt: Date.now() })
+    await loadTopics()
+  }
+
+  const removeTopic = async (topic: TopicIdea) => {
+    if (!window.confirm(`删除选题「${topic.title}」？`)) return
+    await deleteTopicIdea(topic.id)
+    await loadTopics()
+  }
+
+  const recommend = async () => {
+    if (recommendBusy) return
+    setRecommendBusy(true)
+    try {
+      const hotTitles = boards
+        .flatMap(board => board.items.slice(0, 4).map(item => `[${board.name}] ${item.title}`))
+        .slice(0, 12)
+      const [brand, projects, leads] = await Promise.all([
+        getBrandProfile().catch(() => null),
+        listProjects().catch(() => []),
+        listLeads().catch(() => []),
+      ])
+      const roi = buildKnowledgeRoi(projects, leads)
+      const gaps = roi.gaps.map(gap => gap.text).slice(0, 6)
+      const leadQuestions = leads
+        .map(lead => [lead.product, lead.text].filter(Boolean).join('：').trim())
+        .filter(Boolean)
+        .slice(0, 6)
+      const highPerformers = candidates.map(item => item.title).slice(0, 6)
+      if (!hotTitles.length && !gaps.length && !leadQuestions.length && !highPerformers.length) {
+        throw new Error('还没有可用信号：先刷新热点，或在知识库 / 线索里积累一些资料')
+      }
+      const brandText = brand ? [brand.brandName, brand.oneLiner].filter(Boolean).join('：') : undefined
+      const response = await chrome.runtime.sendMessage({
+        type: 'AI_TASK',
+        payload: {
+          type: 'viralTopics',
+          hotTitles,
+          ...(brandText ? { brand: brandText } : {}),
+          gaps,
+          leadQuestions,
+          highPerformers,
+        },
+      })
+      if (!response?.ok) throw new Error(response?.error || 'AI 推荐失败')
+      const list = Array.isArray(response.data) ? (response.data as ViralTopicIdea[]) : []
+      if (!list.length) throw new Error('AI 没有返回可用选题，请重试')
+      setIdeas(list)
+      setNotice({ kind: 'ok', text: `AI 推荐了 ${list.length} 个选题，可收藏或直接去写作` })
+    } catch (error) {
+      setNotice({ kind: 'error', text: `AI 推荐选题失败：${(error as Error).message}` })
+    } finally {
+      setRecommendBusy(false)
+    }
+  }
+
+  const saveIdea = async (idea: ViralTopicIdea) => {
+    await saveTopicIdea(
+      newTopicIdea({
+        title: idea.title,
+        source: 'ai',
+        ...(idea.angle ? { angle: idea.angle } : {}),
+        ...(idea.audience ? { audience: idea.audience } : {}),
+        ...(idea.platform ? { platform: idea.platform } : {}),
+      })
+    )
+    setIdeas(prev => prev.filter(item => item.title !== idea.title))
+    await loadTopics()
+    setFilter('todo')
+    setNotice({ kind: 'ok', text: '已收藏到选题库（待做）' })
+  }
+
+  const useIdea = async (idea: ViralTopicIdea) => {
+    const topic = newTopicIdea({
+      title: idea.title,
+      source: 'ai',
+      status: 'writing',
+      ...(idea.angle ? { angle: idea.angle } : {}),
+      ...(idea.audience ? { audience: idea.audience } : {}),
+      ...(idea.platform ? { platform: idea.platform } : {}),
+    })
+    await saveTopicIdea(topic)
+    setIdeas(prev => prev.filter(item => item.title !== idea.title))
+    await loadTopics()
+    onUse({ title: idea.title, topicId: topic.id })
+  }
+
+  const extract = async (projectId: string) => {
+    if (extractBusy) return
+    setExtractBusy(true)
+    try {
+      const projects = await listProjects().catch(() => [])
+      const project = projects.find(item => item.id === projectId)
+      const markdown = project?.master.markdown || ''
+      if (!project || !markdown.trim()) throw new Error('这篇内容没有文章正文，暂不支持拆解')
+      const views = candidates.find(item => item.id === projectId)?.views
+      const response = await chrome.runtime.sendMessage({
+        type: 'AI_TASK',
+        payload: {
+          type: 'viralExtract',
+          title: project.title || '未命名内容',
+          markdown,
+          ...(views !== undefined ? { views } : {}),
+        },
+      })
+      if (!response?.ok) throw new Error(response?.error || 'AI 拆解失败')
+      const templates = Array.isArray(response.data) ? (response.data as ViralExtractTemplate[]) : []
+      if (!templates.length) throw new Error('AI 没有返回可用模板，请重试')
+      const now = Date.now()
+      for (const [index, tpl] of templates.entries()) {
+        const record: ViralTemplate = {
+          id: `mine-${now.toString(36)}-${index}`,
+          kind: tpl.kind,
+          name: tpl.name,
+          formula: tpl.formula,
+          ...(tpl.example ? { example: tpl.example } : {}),
+          ...(tpl.description ? { description: tpl.description } : {}),
+          platforms: [],
+          source: 'mine',
+          fromProjectId: projectId,
+          createdAt: now,
+          updatedAt: now,
+        }
+        await saveMyTemplate(record)
+      }
+      const count = await listMyTemplates()
+        .then(list => list.length)
+        .catch(() => templates.length)
+      setTemplatesCount(count)
+      setNotice({ kind: 'ok', text: `已拆出 ${templates.length} 条模板，存入「我的模板」` })
+    } catch (error) {
+      setNotice({ kind: 'error', text: `拆解失败：${(error as Error).message}` })
+    } finally {
+      setExtractBusy(false)
+    }
+  }
+
+  return (
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <HotBoardGrid
+        boards={boards}
+        loading={hotLoading}
+        activePlatform={activePlatform}
+        onActivePlatform={setActivePlatform}
+        favoriteKeys={favoriteKeys}
+        onUse={useHotItem}
+        onFavorite={(board, item) => void favoriteHotItem(board, item)}
+        onRefresh={() => void refreshHot(true)}
+      />
+      <TopicList
+        topics={topics}
+        filter={filter}
+        onFilter={setFilter}
+        onAdd={title => void addTopic(title)}
+        onUse={useTopic}
+        onStatus={(topic, status) => void changeStatus(topic, status)}
+        onDelete={topic => void removeTopic(topic)}
+        recommendBusy={recommendBusy}
+        onRecommend={() => void recommend()}
+        ideas={ideas}
+        onSaveIdea={idea => void saveIdea(idea)}
+        onUseIdea={idea => void useIdea(idea)}
+        onDismissIdeas={() => setIdeas([])}
+        extractBusy={extractBusy}
+        extractCandidates={candidates}
+        onExtract={projectId => void extract(projectId)}
+        templatesCount={templatesCount}
+      />
+    </div>
+  )
+}

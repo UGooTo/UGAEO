@@ -73,7 +73,7 @@ export async function retrieveForQuery(query: RetrievalQuery): Promise<Retrieval
   return retrieveKnowledge({
     query,
     sources,
-    brand: brand || undefined,
+    brand: query.includeProfile === false ? undefined : brand || undefined,
     playbook,
     exemplars,
     ...(queryEmbedding ? { queryEmbedding } : {}),

@@ -8,6 +8,7 @@ import type { ContentProject } from '../content/types'
 import type { Lead, MetricSnapshotRecord, PublishJob, Review } from '../insights/types'
 import type { BrandProfile, KnowledgeDoc } from '../knowledge/types'
 import type { PlaybookItem, PolicyVersion } from '../rsi/types'
+import type { TopicIdea, ViralTemplate } from '../topics/types'
 
 export type PackageErrorCode =
   | 'bad_format'
@@ -65,6 +66,11 @@ export interface PackageSections {
     leads?: Lead[]
     reviews?: Review[]
   }
+  /** v5.1：选题库与我的模板 */
+  topics?: {
+    ideas?: TopicIdea[]
+    templates?: ViralTemplate[]
+  }
 }
 
 export interface PackageManifest {
@@ -81,6 +87,8 @@ export interface PackageManifest {
     presets: number
     projects: number
     leads: number
+    /** v5.1：选题 + 我的模板数量（旧包可缺省） */
+    topics?: number
   }
   excludes: string[]
   kdf?: { salt: string; iterations: number; iv: string }

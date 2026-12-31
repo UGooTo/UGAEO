@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BookOpen, Lightbulb, Loader2, RefreshCw, TrendingUp, Users } from 'lucide-react'
+import { Activity, BookOpen, Lightbulb, Loader2, RefreshCw, TrendingUp, Users } from 'lucide-react'
 import {
   buildGrowthReport,
   buildKnowledgeRoi,
@@ -273,6 +273,18 @@ export function GrowthPage() {
           </button>
         </div>
       </div>
+
+      {tab === 'overview' && !loading && (
+        <section className="uga-card flex flex-wrap items-center gap-2 p-3 text-[11px] text-muted-foreground">
+          <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <Activity className="h-3.5 w-3.5 text-primary" /> 潜力自检校准
+          </span>
+          <span>样本 n = 0 / 10</span>
+          <span className="min-w-0 flex-1">
+            给文章做「潜力自检」并发布回填后，这里会显示高 / 中 / 低组平均阅读与实际相关性（样本不足不展示分数，V5-2 接入评分）。
+          </span>
+        </section>
+      )}
 
       {loading ? (
         <p className="py-16 text-center text-xs text-muted-foreground"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></p>

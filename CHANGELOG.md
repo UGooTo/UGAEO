@@ -6,6 +6,16 @@
 
 ## Unreleased
 
+### V5-1 找选题：热点雷达 + 选题库 + 知识引用选择器 + 热榜 Worker
+- 热榜数据层：新增 `core/hot`（六平台 `HOT_PLATFORMS` / `HotItem` / `HotBoard` / `HotContext` + 六平台解析 `parseWeibo/parseDouyin/parseZhihu/parseBilibili/parseBaidu/parseToutiao/parse60s` 与 `formatHeat`）；新增 `workers/hotlist` Cloudflare Worker（`/hot` 六平台聚合，KV `HOT_KV` fresh 600s + last-good 24h、多源回退、并发合并、CORS GET；本地 `wrangler dev` 实测六平台各返回 15 条，`wrangler deploy --temporary` 可上传；正式部署到自有账号待 Cloudflare 授权）
+- 扩展 `lib/hotlist/{config,adapters,service}`：三层 HotService——Worker 优先（4s 超时、失败熔断 5 分钟）→ 扩展直连（8s 超时、多源顺序尝试，weibo/douyin 用会话级 DNR 补 Referer）→ IndexedDB 缓存（10 分钟新鲜、失败回 24h 内旧缓存并标 stale）；force 刷新 60s 节流；`HOTLIST_WORKER_ORIGIN` 为空时自动走直连
+- IndexedDB v2：新增 `topicIdeas` / `hotSnapshots` / `viralTemplates` 三表与幂等升级；新增仓库 `lib/db/{topic-ideas,hot-snapshots,viral-templates}`；清理旧 `hotlistCache:*`；`.ugaeo` 备份新增 `topics` section（选题 + 我的模板）并接入导出 / 预览 / 合并 / 覆盖 / 快照 / 撤销；BackupPanel 增加勾选与计数
+- 找选题 UI：创作页顶部 Tab「写作 / 找选题」；`FindTopics`（左 `HotBoardGrid` 热点雷达：六平台 Tab / 全部网格、刷新与更新时间、缓存标、失败重试、星标收藏、点击带入写作；右 `TopicList` 选题库：待做 / 写作中 / 已完成、手动新增、状态流转、删除、AI 推荐选题 `viralTopics`（热点 + 品牌档案 + 知识库缺口 + 线索问题 + 历史高表现）、拆解我的内容 `viralExtract` 存「我的模板」）；总控台今日热点切新服务、选题库真实数据与待做计数、热点点击带 `?tab=write&topic=&hot=`；增长页「潜力自检校准」占位卡
+- 知识引用：`KnowledgeScope`（all / none / selected + includeProfile）贯穿 core retrieve `docIds` 过滤、后台 ai-service 任务注入、`KnowledgeScopePicker` 组件；项目 meta 记录 knowledgeScope 与所选文档；工作台「引用资料」对未命中的已选资料给出提示
+- AI：`viralTopics` / `viralExtract` 新任务（OpenAIProcessor `generateViralTopics` / `generateViralExtract`、提示词与 JSON 解析、router 归入 standard）
+- 测试：core 379 例、extension 328 例全过；typecheck、bundle 与 crx 通过（安装包 1.29MB）
+- 待办：Worker 部署到自有 Cloudflare 账号并绑定 `hot.ugooto-ai.com` 后，把 `HOTLIST_WORKER_ORIGIN` 改为该域名并重打包即可切到「Worker 优先」（届时在本地验证六平台经 Worker 返回）
+
 ### 补充开发方案 v5.1（收敛版）重写（2027-01-01，仅文档）
 - 按评审意见收敛：一条主线「找选题 → 爆款文章 → 发布与回填」+ 图文文字卡片线后置；拆成 V5-1 找选题 / V5-2 爆款文章 / V5-3 图文文字卡片 3 个可独立上线波次，并列出 v5 非目标清单
 - 热点数据源定稿：扩展 `HotService` 三层「Cloudflare 热榜聚合 Worker（可选，优先，10 分钟 KV 缓存 + last-good 24h）→ 扩展直连六平台 → IndexedDB 缓存」；Worker 为独立无状态云函数（`workers/hotlist`），与已清理的账号服务无关；不部署 Worker 也能用（3 家已验证源直连，其余标待接入）

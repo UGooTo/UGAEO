@@ -42,6 +42,8 @@ const TASK_COMPLEXITY: Record<string, TaskComplexity> = {
   aeoSimulate: 'standard',
   revise: 'standard',
   chat: 'standard',
+  viralTopics: 'standard',
+  viralExtract: 'standard',
   // deep：长文 / 图文策划 / 周复盘
   illustrated: 'deep',
   imagetext: 'deep',

@@ -21,6 +21,8 @@ import {
   type PolicyVersion,
   type PublishJob,
   type Review,
+  type TopicIdea,
+  type ViralTemplate,
 } from '@ugaeo/core'
 import { dbClear, dbDelete, dbGet, dbGetAll, dbPut, dbPutMany, type StoreName } from '../db/db'
 import type { PlatformPrefs, PlatformPreset } from '../db/presets'
@@ -43,6 +45,7 @@ export interface ImportPreview {
     presets: SectionCount
     projects: SectionCount
     leads: SectionCount
+    topics: SectionCount
   }
   conflicts: Array<{ kind: 'project' | 'lead' | 'doc' | 'playbook'; id: string; title?: string }>
 }
@@ -60,12 +63,14 @@ interface ExistingData {
   snapshots: MetricSnapshotRecord[]
   leads: Lead[]
   reviews: Review[]
+  topicIdeas: TopicIdea[]
+  viralTemplates: ViralTemplate[]
 }
 
 const emptyCount = (): SectionCount => ({ added: 0, updated: 0, skipped: 0, conflicts: 0 })
 
 async function loadExisting(): Promise<ExistingData> {
-  const [playbookItems, policies, evalCases, docs, brand, presets, prefs, projects, jobs, snapshots, leads, reviews] = await Promise.all([
+  const [playbookItems, policies, evalCases, docs, brand, presets, prefs, projects, jobs, snapshots, leads, reviews, topicIdeas, viralTemplates] = await Promise.all([
     dbGetAll<PlaybookItem>('playbookItems'),
     dbGetAll<PolicyVersion>('policyVersions'),
     dbGetAll<Record<string, unknown>>('evalCases'),
@@ -78,6 +83,8 @@ async function loadExisting(): Promise<ExistingData> {
     dbGetAll<MetricSnapshotRecord>('metricSnapshots'),
     dbGetAll<Lead>('leads'),
     dbGetAll<Review>('reviews'),
+    dbGetAll<TopicIdea>('topicIdeas'),
+    dbGetAll<ViralTemplate>('viralTemplates'),
   ])
   return {
     playbookItems,
@@ -92,6 +99,8 @@ async function loadExisting(): Promise<ExistingData> {
     snapshots,
     leads,
     reviews,
+    topicIdeas,
+    viralTemplates,
   }
 }
 
@@ -121,6 +130,7 @@ function planMerge(sections: PackageSections, existing: ExistingData, now: numbe
     presets: emptyCount(),
     projects: emptyCount(),
     leads: emptyCount(),
+    topics: emptyCount(),
   }
   const conflicts: ImportPreview['conflicts'] = []
 
@@ -283,6 +293,34 @@ function planMerge(sections: PackageSections, existing: ExistingData, now: numbe
     }
   }
 
+  // 6) 选题库与我的模板（v5.1）
+  const existingIdeas = new Map(existing.topicIdeas.map(item => [item.id, item]))
+  for (const idea of sections.topics?.ideas || []) {
+    const current = existingIdeas.get(idea.id)
+    if (!current) {
+      puts.push({ store: 'topicIdeas', row: idea })
+      counts.topics.added += 1
+    } else if (timeOf(idea, 'updatedAt') > timeOf(current, 'updatedAt')) {
+      puts.push({ store: 'topicIdeas', row: idea })
+      counts.topics.updated += 1
+    } else {
+      counts.topics.skipped += 1
+    }
+  }
+  const existingTemplates = new Map(existing.viralTemplates.map(item => [item.id, item]))
+  for (const tpl of sections.topics?.templates || []) {
+    const current = existingTemplates.get(tpl.id)
+    if (!current) {
+      puts.push({ store: 'viralTemplates', row: tpl })
+      counts.topics.added += 1
+    } else if (timeOf(tpl, 'updatedAt') > timeOf(current, 'updatedAt')) {
+      puts.push({ store: 'viralTemplates', row: tpl })
+      counts.topics.updated += 1
+    } else {
+      counts.topics.skipped += 1
+    }
+  }
+
   return { puts, counts, conflicts }
 }
 
@@ -314,6 +352,7 @@ function includedStores(sections: PackageSections): StoreName[] {
   if (sections.presets) stores.push('platformPresets', 'platformPrefs')
   if (sections.projects) stores.push('projects', 'publishJobs', 'metricSnapshots')
   if (sections.leads) stores.push('leads', 'reviews')
+  if (sections.topics) stores.push('topicIdeas', 'viralTemplates')
   return stores
 }
 
@@ -381,6 +420,10 @@ export async function applyImport(preview: ImportPreview, options: ApplyImportOp
     if (sections.leads) {
       for (const lead of sections.leads.leads || []) chunks.push({ store: 'leads', row: lead })
       for (const review of sections.leads.reviews || []) chunks.push({ store: 'reviews', row: review })
+    }
+    if (sections.topics) {
+      for (const idea of sections.topics.ideas || []) chunks.push({ store: 'topicIdeas', row: idea })
+      for (const tpl of sections.topics.templates || []) chunks.push({ store: 'viralTemplates', row: tpl })
     }
     // 逐 store 批量写（backups 已在写前落库）
     const grouped = new Map<StoreName, unknown[]>()

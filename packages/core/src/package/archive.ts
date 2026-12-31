@@ -16,6 +16,7 @@ const SECTION_FILES: Array<{ file: string; key: keyof PackageSections }> = [
   { file: 'data/presets.json', key: 'presets' },
   { file: 'data/projects.json', key: 'projects' },
   { file: 'data/leads.json', key: 'leads' },
+  { file: 'data/topics.json', key: 'topics' },
 ]
 
 export async function sha256HexBytes(bytes: Uint8Array): Promise<string> {
@@ -47,6 +48,7 @@ const manifestSchema = z.object({
     presets: z.number(),
     projects: z.number(),
     leads: z.number(),
+    topics: z.number().optional(),
   }),
   excludes: z.array(z.string()),
   kdf: z.object({ salt: z.string(), iterations: z.number(), iv: z.string() }).optional(),
@@ -69,6 +71,7 @@ function sectionCounts(sections: PackageSections): PackageManifest['sections'] {
   const presets = sections.presets
   const projects = sections.projects
   const leads = sections.leads
+  const topics = sections.topics
   return {
     playbook: playbook?.items?.length || 0,
     knowledgeDocs: knowledge?.docs?.length || 0,
@@ -76,6 +79,7 @@ function sectionCounts(sections: PackageSections): PackageManifest['sections'] {
     presets: presets?.presets?.length || 0,
     projects: projects?.projects?.length || 0,
     leads: leads?.leads?.length || 0,
+    topics: (topics?.ideas?.length || 0) + (topics?.templates?.length || 0),
   }
 }
 
@@ -95,7 +99,9 @@ export async function buildPackage(input: BuildPackageInput): Promise<{ bytes: U
             ? has('presets') || !!section.prefs
             : key === 'projects'
               ? has('projects')
-              : has('leads') || has('reviews')
+              : key === 'topics'
+                ? has('ideas') || has('templates')
+                : has('leads') || has('reviews')
       if (!hasContent) continue
     }
     files[file] = JSON.stringify(section)

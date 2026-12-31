@@ -40,6 +40,12 @@ export * from './publish'
 // v4 RSI（受控递归自我改进）
 export * from './rsi'
 
+// v5.1 热榜 / 选题库 / 爆款文章
+// 热榜
+export * from './hot'
+export * from './topics'
+export * from './viral'
+
 // v4 .ugaeo 导出/导入包
 export * from './package'
 

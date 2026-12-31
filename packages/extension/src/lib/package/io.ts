@@ -16,6 +16,8 @@ import {
   type PolicyVersion,
   type PublishJob,
   type Review,
+  type TopicIdea,
+  type ViralTemplate,
 } from '@ugaeo/core'
 import { dbGet, dbGetAll } from '../db/db'
 import type { PlatformPrefs, PlatformPreset } from '../db/presets'
@@ -25,6 +27,8 @@ export interface ExportOptions {
   includePresets: boolean
   includeProjects: boolean
   includeLeads: boolean
+  /** v5.1：选题库与我的模板（默认包含） */
+  includeTopics?: boolean
   password?: string
 }
 
@@ -80,6 +84,14 @@ export async function collectExportSections(options: ExportOptions): Promise<Pac
       dbGetAll<Review>('reviews'),
     ])
     sections.leads = { leads, reviews }
+  }
+
+  if (options.includeTopics !== false) {
+    const [ideas, templates] = await Promise.all([
+      dbGetAll<TopicIdea>('topicIdeas'),
+      dbGetAll<ViralTemplate>('viralTemplates'),
+    ])
+    if (ideas.length || templates.length) sections.topics = { ideas, templates }
   }
   return sections
 }

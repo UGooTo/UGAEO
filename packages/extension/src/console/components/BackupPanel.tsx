@@ -16,6 +16,8 @@ const STORE_LABEL: Record<string, string> = {
   metricSnapshots: '指标快照',
   leads: '线索',
   reviews: '复盘',
+  topicIdeas: '选题',
+  viralTemplates: '我的模板',
 }
 
 /**
@@ -28,6 +30,7 @@ export function BackupPanel() {
     includePresets: true,
     includeProjects: false,
     includeLeads: false,
+    includeTopics: true,
   })
   const [exportPassword, setExportPassword] = useState('')
   const [exporting, setExporting] = useState(false)
@@ -120,7 +123,7 @@ export function BackupPanel() {
     try {
       const result = await applyImport(preview, { mode })
       const c = result.counts
-      const summary = `经验 +${c.playbookItems.added}/~${c.playbookItems.updated}，资料 +${c.knowledgeDocs.added}/~${c.knowledgeDocs.updated}，项目 +${c.projects.added}${c.projects.conflicts ? `（冲突另存 ${c.projects.conflicts}）` : ''}，线索 +${c.leads.added}`
+      const summary = `经验 +${c.playbookItems.added}/~${c.playbookItems.updated}，资料 +${c.knowledgeDocs.added}/~${c.knowledgeDocs.updated}，项目 +${c.projects.added}${c.projects.conflicts ? `（冲突另存 ${c.projects.conflicts}）` : ''}，线索 +${c.leads.added}，选题 +${c.topics.added}`
       setNotice({
         kind: 'ok',
         text: `导入完成：${summary}${result.conflicts.length ? '；冲突项已保留本地并另存导入副本' : ''}。可在下方撤销本次导入。`,
@@ -176,6 +179,9 @@ export function BackupPanel() {
           </label>
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={options.includeProjects} onChange={() => toggle('includeProjects')} /> 内容项目（含发布任务与指标快照）
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={options.includeTopics !== false} onChange={() => toggle('includeTopics')} /> 选题库与我的模板
           </label>
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-0.5" checked={options.includeLeads} onChange={() => toggle('includeLeads')} />
@@ -256,6 +262,7 @@ export function BackupPanel() {
                 {sectionRow('平台分组', preview.counts.presets)}
                 {sectionRow('内容项目', preview.counts.projects)}
                 {sectionRow('线索与复盘', preview.counts.leads)}
+                {sectionRow('选题与模板', preview.counts.topics)}
               </div>
               {preview.conflicts.length > 0 && (
                 <div className="mt-2 rounded bg-amber-50 p-2 text-[10.5px] text-amber-800">

@@ -1,0 +1,15 @@
+name = "ugaeo-hotlist"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# KV 缓存（可选）：wrangler kv namespace create HOT_KV 后把返回的 id 填进来并取消注释
+# 未绑定 KV 也能工作（实时聚合、不缓存）
+# [[kv_namespaces]]
+# binding = "HOT_KV"
+# id = "<kv namespace id>"
+
+# 自定义域名（可选）：部署成功后再启用，或直接在 Cloudflare 控制台 Domains & Routes 绑定
+# routes = [
+#   { pattern = "hot.ugooto-ai.com", custom_domain = true }
+# ]

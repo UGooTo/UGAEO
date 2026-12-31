@@ -6,7 +6,7 @@
  * 后续里程碑只增数据不改结构；改结构必须升 DB_VERSION 并写升级分支。
  */
 export const DB_NAME = 'ugaeo-db'
-export const DB_VERSION = 1
+export const DB_VERSION = 2
 
 export const STORE_NAMES = [
   'projects',
@@ -27,6 +27,10 @@ export const STORE_NAMES = [
   'platformPresets',
   'platformPrefs',
   'backups',
+  // v5.1：找选题（选题库 / 热榜缓存 / 我的模板）
+  'topicIdeas',
+  'hotSnapshots',
+  'viralTemplates',
 ] as const
 
 export type StoreName = (typeof STORE_NAMES)[number]
@@ -55,6 +59,9 @@ export const STORE_SCHEMAS: StoreSchema[] = [
   { name: 'platformPresets', indexes: [['order', 'order'], ['builtin', 'builtin']] },
   { name: 'platformPrefs', indexes: [] },
   { name: 'backups', indexes: [['createdAt', 'createdAt']] },
+  { name: 'topicIdeas', indexes: [['status', 'status'], ['platform', 'platform'], ['updatedAt', 'updatedAt']] },
+  { name: 'hotSnapshots', indexes: [['fetchedAt', 'fetchedAt']] },
+  { name: 'viralTemplates', indexes: [['kind', 'kind'], ['updatedAt', 'updatedAt']] },
 ]
 
 let dbPromise: Promise<IDBDatabase> | null = null

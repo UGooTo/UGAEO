@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import {
   Activity,
   ArrowRight,
-  BookOpen,
   CalendarClock,
   Flame,
   FolderKanban,
@@ -18,20 +17,28 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react'
-import { isLocalToolPlatform, type ContentProject, type MetricSnapshotRecord, type PublishJob } from '@ugaeo/core'
+import {
+  isLocalToolPlatform,
+  type ContentProject,
+  type HotBoard,
+  type MetricSnapshotRecord,
+  type PublishJob,
+  type TopicIdea,
+} from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { listProjects } from '../../lib/content/project-service'
 import { listJobs } from '../../lib/db/jobs'
 import { listSnapshots } from '../../lib/db/metrics'
+import { listTopicIdeas } from '../../lib/db/topic-ideas'
 import { getAISettings, isAIReady } from '../../lib/ai-settings'
 import { buildPlatformData, greetingOf } from '../lib/dashboard'
-import { HOT_PLATFORMS, fetchHotBoards, type HotBoard } from '../lib/hotlist'
+import { fetchHotBoards } from '../../lib/hotlist/service'
 import { formatRelative } from '../lib/format'
 
 const QUICK_ACTIONS: Array<{ label: string; to: string; icon: typeof PenLine }> = [
   { label: '开始创作', to: '/workspace', icon: PenLine },
   { label: '图文卡片', to: '/workspace?mode=imagetext', icon: GalleryHorizontal },
-  { label: '导入资料', to: '/knowledge', icon: BookOpen },
+  { label: '找选题', to: '/workspace?tab=topics', icon: Lightbulb },
   { label: '去发布', to: '/publish', icon: Send },
   { label: '看效果', to: '/growth', icon: TrendingUp },
   { label: '配模型', to: '/settings', icon: Settings2 },
@@ -67,6 +74,7 @@ export function DashboardPage() {
   const [projects, setProjects] = useState<ContentProject[]>([])
   const [jobs, setJobs] = useState<PublishJob[]>([])
   const [snapshots, setSnapshots] = useState<MetricSnapshotRecord[]>([])
+  const [topics, setTopics] = useState<TopicIdea[]>([])
   const [loaded, setLoaded] = useState(false)
   const [aiReady, setAiReady] = useState(false)
   const [hotBoards, setHotBoards] = useState<HotBoard[]>([])
@@ -74,21 +82,23 @@ export function DashboardPage() {
   const [activePlatform, setActivePlatform] = useState('')
 
   const loadLocal = useCallback(async () => {
-    const [projectList, jobList, snapList] = await Promise.all([
+    const [projectList, jobList, snapList, topicList] = await Promise.all([
       listProjects().catch(() => [] as ContentProject[]),
       listJobs().catch(() => [] as PublishJob[]),
       listSnapshots().catch(() => [] as MetricSnapshotRecord[]),
+      listTopicIdeas().catch(() => [] as TopicIdea[]),
     ])
     setProjects(projectList)
     setJobs(jobList)
     setSnapshots(snapList)
+    setTopics(topicList)
     setLoaded(true)
   }, [])
 
   const refreshHot = useCallback(async (force = false) => {
     setHotLoading(true)
     try {
-      const boards = await fetchHotBoards(HOT_PLATFORMS, { force })
+      const boards = await fetchHotBoards(undefined, { force })
       setHotBoards(boards)
     } finally {
       setHotLoading(false)
@@ -132,6 +142,10 @@ export function DashboardPage() {
         .sort((a, b) => a.publishAt - b.publishAt),
     [scheduledJobs]
   )
+  const todoTopics = useMemo(
+    () => topics.filter(topic => topic.status === 'todo').sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)),
+    [topics]
+  )
   const selectedRow = platformData.find(row => row.platform === activePlatform) || platformData[0] || null
   const greeting = greetingOf(new Date().getHours())
 
@@ -173,7 +187,7 @@ export function DashboardPage() {
 
       {/* 四个统计卡 */}
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatCard icon={Lightbulb} label="待做选题" value="0" hint="选题库即将上线" />
+        <StatCard icon={Lightbulb} label="待做选题" value={String(todoTopics.length)} hint="选题库 · 待做" />
         <StatCard icon={CalendarClock} label="待发排期" value={String(upcoming.length)} hint="定时任务" />
         <StatCard icon={FolderKanban} label="内容项目" value={String(projects.length)} hint="全部在本地" />
         <StatCard icon={KeyRound} label="已登录账号" value={`${authedCount}/${platformCount}`} hint="平台 Cookie 实测" />
@@ -212,6 +226,7 @@ export function DashboardPage() {
             <div className="flex-1 space-y-2.5">
               {hotBoards
                 .filter(board => board.items.length > 0)
+                .slice(0, 3)
                 .map(board => (
                   <div key={board.platform}>
                     <div className="mb-1 flex items-center justify-between text-[10.5px] text-muted-foreground">
@@ -223,7 +238,9 @@ export function DashboardPage() {
                         <li key={`${board.platform}-${item.rank}`}>
                           <button
                             className="flex w-full items-start gap-1.5 text-left text-xs leading-snug hover:text-primary"
-                            onClick={() => navigate(`/workspace?topic=${encodeURIComponent(item.title)}`)}
+                            onClick={() =>
+                              navigate(`/workspace?tab=write&topic=${encodeURIComponent(item.title)}&hot=${board.platform}:${item.rank}`)
+                            }
                             title={item.url ? `${item.title} · 点此带入创作` : '点此带入创作'}
                           >
                             <span className="mt-0.5 w-3 flex-shrink-0 text-[10px] text-muted-foreground tabular-nums">{item.rank}</span>
@@ -245,14 +262,31 @@ export function DashboardPage() {
               <Lightbulb className="h-4 w-4 text-primary" />
               选题库 · 待做
             </h2>
-            <span className="text-[11px] text-muted-foreground">0 条</span>
+            <span className="text-[11px] text-muted-foreground">{todoTopics.length} 条</span>
           </div>
-          <div className="flex flex-1 flex-col items-start justify-center gap-2 py-4 text-[11px] leading-relaxed text-muted-foreground">
-            <p>还没攒选题。热点雷达与选题库上线后，收藏的热点会出现在这里。</p>
-            <button className="text-primary hover:underline" onClick={() => navigate('/workspace')}>
-              现在就去创作 →
-            </button>
-          </div>
+          {todoTopics.length === 0 ? (
+            <div className="flex flex-1 flex-col items-start justify-center gap-2 py-4 text-[11px] leading-relaxed text-muted-foreground">
+              <p>还没攒选题。去「找选题」从热点里收藏，或让 AI 推荐几个。</p>
+              <button className="text-primary hover:underline" onClick={() => navigate('/workspace?tab=topics')}>
+                去找选题 →
+              </button>
+            </div>
+          ) : (
+            <ul className="flex-1 space-y-1">
+              {todoTopics.slice(0, 3).map(item => (
+                <li key={item.id}>
+                  <button
+                    className="flex w-full items-start gap-1.5 rounded-lg px-1.5 py-1.5 text-left text-xs hover:bg-muted/60"
+                    onClick={() => navigate('/workspace?tab=topics')}
+                    title={item.title}
+                  >
+                    <span className="mt-0.5 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary" />
+                    <span className="line-clamp-1 min-w-0 flex-1">{item.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <div className="uga-card flex flex-col p-4">

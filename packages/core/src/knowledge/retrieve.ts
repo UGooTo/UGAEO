@@ -101,9 +101,15 @@ export function retrieveKnowledge(input: RetrieveInput): RetrievalResult {
     }
   }
 
-  // 只检索 brand 命名空间且 ready 的事实资料
+  // 只检索 brand 命名空间且 ready 的事实资料；指定 docIds 时只在这些文档里找
+  const allowedDocIds = query.docIds && query.docIds.length ? new Set(query.docIds) : null
   const sources = input.sources.filter(
-    s => s.doc.namespace === 'brand' && s.doc.status === 'ready' && s.doc.kind !== 'article' && s.doc.kind !== 'imagetext'
+    s =>
+      s.doc.namespace === 'brand' &&
+      s.doc.status === 'ready' &&
+      s.doc.kind !== 'article' &&
+      s.doc.kind !== 'imagetext' &&
+      (!allowedDocIds || allowedDocIds.has(s.doc.id))
   )
   const docsForBm25 = sources.map(s => ({
     id: s.chunk.id,

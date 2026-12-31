@@ -28,7 +28,7 @@ describe('.ugaeo 包构建与解析', () => {
   it('明文包往返一致，manifest 记 sections 与 excludes', async () => {
     const { bytes, manifest } = await buildPackage({ sections, appVersion: '3.0.0', now: 1234 })
     expect(manifest).toMatchObject({ schema: 'ugaeo.package', schemaVersion: 1, encrypted: false, exportedAt: 1234 })
-    expect(manifest.sections).toEqual({ playbook: 1, knowledgeDocs: 1, brandProfile: true, presets: 1, projects: 1, leads: 0 })
+    expect(manifest.sections).toEqual({ playbook: 1, knowledgeDocs: 1, brandProfile: true, presets: 1, projects: 1, leads: 0, topics: 0 })
     expect(manifest.excludes).toContain('apiKey')
     const inspected = await inspectPackage(bytes)
     expect(inspected.sections.playbook?.items).toHaveLength(1)
