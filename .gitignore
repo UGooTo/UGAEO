@@ -45,3 +45,5 @@ packages/core/src/adapters/platforms/private/
 # 本地工作区数据与个人配置（不进公开仓库）
 .workbuddy/
 .claude/
+# Wrangler 本地开发状态（workers/hotlist 的 dev 缓存，不入库）
+.wrangler/
