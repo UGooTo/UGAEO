@@ -6,6 +6,15 @@
 
 ## Unreleased
 
+### V5-2 第一阶段：爆款文章模板 + 潜力自检 + 校准 + 标题候选
+- `core/viral` 新增 `rules`（内容平台写作画像 `VIRAL_PLATFORM_PROFILES`：标题长度区间、偏好词、AI 调性提示；`WRITE_PLATFORMS`；`TEMPLATE_KIND_LABEL`；标题党 / CTA / 案例 / FAQ 词表；`ARTICLE_LENGTH_OPTIONS` 三档篇幅）、`potential`（`checkPotential` 五维规则：热点势能 25 / 平台契合 20 / 标题力 20 / 内容结构 20 / 账号历史 15；等级 ≥80 高、≥60 中、其余低；理由按维度轮流取 ≤4 条、改法 ≤3 条；分数与五维明细折叠展示；`scoreTitleStrength` 输出 0–100 标题力；`levelOfScore`）、`calibrate`（`readPotentialCheck`、`buildCalibrationSamples`、`spearmanCorrelation`、`evaluateCalibration`：样本 ≥10 才出分组结论、ρ<0.2 提示分数仅作改稿参考；`computeTemplateStats` 按 `meta.templateId` 回算已用次数 / 平均阅读 / 平均线索）
+- 生成升级 `ai/illustrated`：`ArticlePipelineInput` 新增 `template`（标题公式 / 结构骨架 / 开头钩子 / 结尾引导分别给出写作要求）、`hotContext`（平台名 + 排名 + 禁止硬蹭）、`platform`（平台调性与标题长度）、`length`（短 800–1200 / 中 1500–2200 / 长 2500–3500，默认中；小节数随篇幅 3/4/5，显式 `sections` 优先）、`titles`（要求 3 个候选标题）；`parseArticlePipeline` 解析 `titles`（去引号、去重、过滤主标题 / 空串 / 超长）；不传新字段时提示词与返回形状保持旧版；后台 `illustrated` 任务透传新字段
+- 写作页（创作 → 写作）：新增目标平台（9 个常用内容平台）、篇幅三档、`TemplatePicker`（8 个内置模板 + 我的模板，按类型筛选、复制公式、显示「本账号实测：已用 N 次 · 平均阅读 X」或「暂无实测」）、生成前 `PotentialCheckCard`（实时按主题 / 平台 / 模板 / 热点 / 历史体检，改法可定位标题输入、平台下拉、模板区或跳找选题借热点）；生成时写入 `meta.platform / length / templateId / templateSnapshot / candidateTitles / potentialCheck` 并回写选题 `potential`
+- 工作台（文章）：右侧栏实时潜力自检 +「保存本次自检（用于发布后校准）」（写 `meta.potentialCheck`）；标题下方显示已套用模板与 `TitleCandidates` 标题候选（带标题力分，点选替换标题）；改法「去改标题」聚焦标题输入；新增 `lib/viral/{history,templates}`（账号历史数据源、模板目录 + 实测合并）
+- 增长页：「潜力自检校准」从占位卡换成真实数据——样本 n / 10、等级 vs 阅读 Spearman ρ、高 / 中 / 低组平均阅读 / 互动 / 线索与结论文案
+- 文档：新增 `docs/Cloudflare部署教程-热榜Worker.md`（零基础注册 Cloudflare、Wrangler 登录与 Token 备用方案、创建 KV、本地试跑、`deploy`、验证六平台、绑定 `hot.ugooto-ai.com`、接入扩展、常见问题排查表、额度与安全）；`docs/功能清单.md`、`docs/补充开发方案-v5` 状态同步；`vitest.setup.ts` mock 补齐新 core 导出
+- 测试：core 390 例（+11：提示词注入 / 篇幅 / 标题候选解析）、extension 368 例（+40：潜力自检五维与边界、校准 / Spearman / 模板实测 / 历史数据源、模板目录与页面接入守卫）全过；typecheck、bundle、crx 通过（安装包 1.30MB，扩展 ID 不变）
+
 ### V5-1 找选题：热点雷达 + 选题库 + 知识引用选择器 + 热榜 Worker
 - 热榜数据层：新增 `core/hot`（六平台 `HOT_PLATFORMS` / `HotItem` / `HotBoard` / `HotContext` + 六平台解析 `parseWeibo/parseDouyin/parseZhihu/parseBilibili/parseBaidu/parseToutiao/parse60s` 与 `formatHeat`）；新增 `workers/hotlist` Cloudflare Worker（`/hot` 六平台聚合，KV `HOT_KV` fresh 600s + last-good 24h、多源回退、并发合并、CORS GET；本地 `wrangler dev` 实测六平台各返回 15 条，`wrangler deploy --temporary` 可上传；正式部署到自有账号待 Cloudflare 授权）
 - 扩展 `lib/hotlist/{config,adapters,service}`：三层 HotService——Worker 优先（4s 超时、失败熔断 5 分钟）→ 扩展直连（8s 超时、多源顺序尝试，weibo/douyin 用会话级 DNR 补 Referer）→ IndexedDB 缓存（10 分钟新鲜、失败回 24h 内旧缓存并标 stale）；force 刷新 60s 节流；`HOTLIST_WORKER_ORIGIN` 为空时自动走直连

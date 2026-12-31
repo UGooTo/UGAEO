@@ -3,13 +3,18 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, CopyCheck, History, Loader2, Send, Sparkles, XCircle } from 'lucide-react'
 import {
   buildImagePackZip,
+  checkPotential,
   mergeAeoJudgement,
   scoreAeo,
   type AeoJudgeResult,
   type AeoScore,
   type AeoSimulateResult,
   type ContentProject,
+  type HotContext,
   type MetricSnapshotRecord,
+  type PotentialAction,
+  type PotentialCheck,
+  type PotentialHistoryItem,
   type PublishJob,
 } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
@@ -22,6 +27,9 @@ import { listSnapshotsByProject, saveSnapshot } from '../../lib/db/metrics'
 import { getAISettings, isAIReady } from '../../lib/ai-settings'
 import { formatRelative } from '../lib/format'
 import { PublishPreflightDrawer } from '../components/PublishPreflightDrawer'
+import { PotentialCheckCard } from '../components/PotentialCheckCard'
+import { TitleCandidates } from '../components/article/TitleCandidates'
+import { loadPotentialHistory } from '../../lib/viral/history'
 import { UsageMeter } from '../components/UsageMeter'
 import { downloadBytes } from '../../lib/package/io'
 import { recordPreferenceSample } from '../../lib/rsi/preferences'
@@ -76,6 +84,7 @@ export function ProjectWorkbench() {
   const [aiJudgement, setAiJudgement] = useState<AeoJudgeResult | null>(null)
   const [simulate, setSimulate] = useState<AeoSimulateResult | null>(null)
   const [aeoBusy, setAeoBusy] = useState<'judge' | 'simulate' | 'fix' | null>(null)
+  const [history, setHistory] = useState<PotentialHistoryItem[]>([])
 
   const refreshHistory = useCallback(async (projectId: string) => {
     const [jobList, snapList] = await Promise.all([
@@ -115,6 +124,19 @@ export function ProjectWorkbench() {
     }
   }, [id, refreshHistory])
 
+  // v5.2：账号历史（潜力自检的「历史」维度）
+  useEffect(() => {
+    let alive = true
+    loadPotentialHistory()
+      .then(items => {
+        if (alive) setHistory(items)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
   const ruleAeo = useMemo(() => {
     if (!project) return null
     return scoreAeo({
@@ -126,6 +148,23 @@ export function ProjectWorkbench() {
     })
   }, [project])
   const aeo = useMemo<AeoScore | null>(() => (ruleAeo ? mergeAeoJudgement(ruleAeo, aiJudgement) : null), [ruleAeo, aiJudgement])
+
+  // v5.2：文章实时潜力自检（纯本地，随标题 / 正文 / 模板变化实时更新）
+  const potential = useMemo<PotentialCheck | null>(() => {
+    if (!project || project.type !== 'article') return null
+    const meta = (project.meta || {}) as Record<string, unknown>
+    const snapshot = meta.templateSnapshot as { name?: string } | undefined
+    return checkPotential({
+      title: project.title,
+      platform: typeof meta.platform === 'string' ? meta.platform : undefined,
+      hot: (meta.hotContext as HotContext | undefined) || undefined,
+      templateId: typeof meta.templateId === 'string' ? meta.templateId : undefined,
+      templateName: snapshot?.name,
+      markdown: project.master.markdown,
+      tags: project.tags,
+      history,
+    })
+  }, [project, history])
 
   if (loading) {
     return <p className="py-16 text-center text-xs text-muted-foreground"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></p>
@@ -157,6 +196,38 @@ export function ProjectWorkbench() {
     } finally {
       setSaving(false)
     }
+  }
+
+  const savePotential = async () => {
+    if (!potential) return
+    setSaving(true)
+    try {
+      const saved = await saveProject({
+        ...project,
+        meta: { ...(project.meta || {}), potentialCheck: potential },
+      })
+      setProject(saved)
+      setNotice({ kind: 'ok', text: `已保存本次潜力自检（${potential.score} 分），发布回填后用于校准` })
+    } catch (error) {
+      setNotice({ kind: 'error', text: `保存自检失败：${(error as Error).message}` })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handlePotentialAction = (action: PotentialAction) => {
+    if (action === 'rewrite-title') {
+      const input = document.getElementById('project-title-input') as HTMLInputElement | null
+      input?.focus()
+      input?.select()
+      return
+    }
+    const hint: Partial<Record<PotentialAction, string>> = {
+      'switch-platform': '目标平台在右侧「发布平台组」里切换，再发布',
+      'use-template': '模板在创作页套用；可以先「基于此出新版」再回到创作页重新生成',
+      'add-hot': '去「创作 → 找选题」看六平台热点，再把合适的热点带入新选题',
+    }
+    if (hint[action]) setNotice({ kind: 'info', text: hint[action] })
   }
 
   const renderCards = async (): Promise<ContentProject | null> => {
@@ -429,6 +500,18 @@ export function ProjectWorkbench() {
   const usedDocIds = new Set(project.knowledgeRefs.map(ref => ref.docId))
   const missedScopeDocs = scopeDocList.filter(doc => doc.id && !usedDocIds.has(doc.id))
 
+  // v5.2：AI 标题候选与套用的模板（都来自生成时写入的 meta）
+  const metaRecord = (project.meta || {}) as Record<string, unknown>
+  const candidateTitles = Array.isArray(metaRecord.candidateTitles)
+    ? (metaRecord.candidateTitles as unknown[]).filter(
+        (item): item is string => typeof item === 'string' && item.trim().length > 0
+      )
+    : []
+  const appliedTemplateName =
+    typeof (metaRecord.templateSnapshot as { name?: unknown } | undefined)?.name === 'string'
+      ? String((metaRecord.templateSnapshot as { name?: unknown }).name)
+      : ''
+
   return (
     <div className="mx-auto w-full max-w-[1120px] space-y-4">
       <div className="flex items-center gap-2 text-xs">
@@ -457,11 +540,18 @@ export function ProjectWorkbench() {
         <div className="space-y-4">
           <section className="uga-card space-y-3 p-5">
             <input
+              id="project-title-input"
               className="uga-input text-base font-semibold"
               value={project.title}
               placeholder="标题"
               onChange={e => patch({ title: e.target.value })}
             />
+            {appliedTemplateName && (
+              <p className="text-[10.5px] text-muted-foreground">套用模板：{appliedTemplateName}</p>
+            )}
+            {project.type === 'article' && candidateTitles.length > 0 && (
+              <TitleCandidates titles={candidateTitles} current={project.title} onPick={title => patch({ title })} />
+            )}
             <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_200px]">
               <input
                 className="uga-input text-xs"
@@ -637,6 +727,23 @@ export function ProjectWorkbench() {
         </div>
 
         <div className="space-y-3">
+          {project.type === 'article' && potential && (
+            <PotentialCheckCard
+              check={potential}
+              onAction={handlePotentialAction}
+              footer={
+                <button
+                  className="uga-btn-secondary mt-3 w-full px-2 py-1.5 text-[11px]"
+                  onClick={() => void savePotential()}
+                  disabled={saving}
+                  title="发布并回填阅读数据后，增长页会用这份结果做校准"
+                >
+                  保存本次自检（用于发布后校准）
+                </button>
+              }
+            />
+          )}
+
           <section className="uga-card p-4">
             <h2 className="mb-2 flex items-center gap-1.5 text-sm font-medium">
               <Sparkles className="h-3.5 w-3.5" /> AI 采信分 {aiJudgement ? <span className="text-[10px] font-normal text-muted-foreground">含 AI 评审</span> : null}

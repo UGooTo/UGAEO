@@ -14,6 +14,9 @@
 import { extractJSON } from './client'
 import { buildKnowledgePrompt, readUsedRefIds, USED_REFS_OUTPUT_HINT } from '../knowledge/context'
 import type { RetrievedContext } from '../knowledge/types'
+import type { HotContext } from '../hot/types'
+import type { ViralTemplate } from '../topics/types'
+import { ARTICLE_LENGTH_OPTIONS, TEMPLATE_KIND_LABEL, VIRAL_PLATFORM_PROFILES } from '../viral/rules'
 
 export type ArticleTone = 'plain' | 'professional' | 'story' | 'sharp'
 
@@ -22,6 +25,17 @@ export const ARTICLE_TONE_LABEL: Record<ArticleTone, string> = {
   professional: '专业干货',
   story: '故事感',
   sharp: '锐评',
+}
+
+/** 文章篇幅（v5.2）：不传时保持旧区间与旧小节数 */
+export type ArticleLength = 'short' | 'medium' | 'long'
+
+/** v5.2：套用的爆款文章模板（名称 + 类型 + 公式 + 示例） */
+export interface ArticleTemplateInput {
+  name: string
+  kind?: ViralTemplate['kind']
+  formula: string
+  example?: string
 }
 
 export interface ArticlePipelineInput {
@@ -36,6 +50,16 @@ export interface ArticlePipelineInput {
   withImages?: boolean
   /** v4：从本地知识库检索到的品牌事实/资料块 */
   knowledge?: RetrievedContext
+  /** v5.2：套用的写作模板 */
+  template?: ArticleTemplateInput
+  /** v5.2：来自热点雷达的热点上下文 */
+  hotContext?: HotContext
+  /** v5.2：目标平台 id（zhihu / weixin / xiaohongshu / toutiao ...） */
+  platform?: string
+  /** v5.2：篇幅（short / medium / long） */
+  length?: ArticleLength
+  /** v5.2：额外生成 3 个标题候选（缺省不生成，保持旧输出） */
+  titles?: boolean
 }
 
 /** 配图建议：挂在哪个小节后面，画什么 */
@@ -57,15 +81,90 @@ export interface ArticlePipelineResult {
   note?: string
   /** 模型实际引用的知识块编号（K1..），对应输入 knowledge 的 blocks */
   usedRefIds?: string[]
+  /** v5.2：标题候选（与主标题不重复） */
+  titles?: string[]
 }
 
 /** 单次生成的正文区间（对应公众号长图的实测舒适区） */
 export const ARTICLE_WORD_RANGE: [number, number] = [950, 1300]
 
+const TEMPLATE_KIND_HINT: Record<NonNullable<ViralTemplate['kind']>, string> = {
+  structure: '正文结构按这个公式组织小节；公式里的 {占位} 用本篇真实内容替换，不要照抄示例。',
+  title: '主标题与标题候选要贴合这个标题公式，但不要生硬套词。',
+  hook: '开头前 150 字按这个钩子写法展开，先讲读者正在经历的具体场景。',
+  cta: '结尾按这个引导写法收束，给读者一个明确、低门槛的下一步。',
+}
+
+function wordRangeOf(length?: ArticleLength): [number, number] | null {
+  if (!length) return null
+  return ARTICLE_LENGTH_OPTIONS.find(item => item.id === length)?.range ?? null
+}
+
+/** v5.2：模板 / 热点 / 平台 / 标题候选的提示词区块；不传这些字段时返回空串，旧提示词逐字不变 */
+function extraSections(input: ArticlePipelineInput): string {
+  const blocks: string[] = []
+
+  if (input.template) {
+    const kindLabel = input.template.kind ? TEMPLATE_KIND_LABEL[input.template.kind] : '写作模板'
+    const hint = input.template.kind ? TEMPLATE_KIND_HINT[input.template.kind] : '参考这个模板的写法，不要生硬套用。'
+    blocks.push(
+      [
+        '【写作模板】',
+        `- 类型：${kindLabel}`,
+        `- 名称：${input.template.name}`,
+        `- 公式：${input.template.formula}`,
+        input.template.example ? `- 示例：${input.template.example}` : '',
+        `- 要求：${hint}`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    )
+  }
+
+  if (input.hotContext) {
+    const platformName =
+      {
+        weibo: '微博',
+        douyin: '抖音',
+        zhihu: '知乎',
+        bilibili: '哔哩哔哩',
+        baidu: '百度',
+        toutiao: '头条',
+      }[input.hotContext.platform] || input.hotContext.platform
+    blocks.push(
+      `【热点背景】${platformName} 热榜第 ${input.hotContext.rank} 位：「${input.hotContext.title}」。如果与本选题有自然结合点，可以在标题或开头借势；禁止硬蹭、照抄标题、堆砌热词；没有结合点就不写。`
+    )
+  }
+
+  if (input.platform) {
+    const profile = VIRAL_PLATFORM_PROFILES[input.platform]
+    if (profile) {
+      blocks.push(
+        `【目标平台】${profile.name}：${profile.hint}；标题长度 ${profile.titleRange[0]}–${profile.titleRange[1]} 字。`
+      )
+    } else {
+      blocks.push(`【目标平台】${input.platform}`)
+    }
+  }
+
+  if (input.titles) {
+    blocks.push(
+      '【标题候选】额外给 3 个不同角度的候选标题（每个 ≤ 26 字，与主标题不重复，可用数字 / 反常识 / 结果承诺），写进 titles 数组；不要用标题党词。'
+    )
+  }
+
+  return blocks.length ? `\n${blocks.join('\n')}\n` : ''
+}
+
 export function articlePipelinePrompt(input: ArticlePipelineInput): string {
   const audience = input.audience?.trim() || '普通上班族，非技术背景'
   const tone = ARTICLE_TONE_LABEL[input.tone || 'plain']
-  const sections = Math.min(6, Math.max(3, input.sections || 4))
+  const range = wordRangeOf(input.length) || ARTICLE_WORD_RANGE
+  const defaultSections = input.length === 'short' ? 3 : input.length === 'long' ? 5 : 4
+  const sections = Math.min(6, Math.max(3, input.sections || defaultSections))
+  const wantTitles = input.titles === true
+
+  const output = `{"title":"标题"${wantTitles ? ',"titles":["候选标题1","候选标题2","候选标题3"]' : ''},"summary":"60~100 字摘要","tags":["标签1","标签2","标签3"],"markdown":"## 小节一\\n\\n正文……","images":[{"anchor":"","prompt":"封面画面描述"},{"anchor":"小节一","prompt":"这一节的画面描述"}],"note":"一句话说明这篇适合谁"${input.knowledge ? ',"usedRefIds":["K1"]' : ''}}`
 
   return `你是资深中文新媒体主编，请写一篇可以直接发布的中文长文，并给出配图建议。
 
@@ -76,20 +175,20 @@ export function articlePipelinePrompt(input: ArticlePipelineInput): string {
 
 【硬性要求】
 1. 标题 ≤ 26 字，具体、有信息量；不用「震惊」「必看」「颠覆」这类标题党词。
-2. 正文 ${ARTICLE_WORD_RANGE[0]}~${ARTICLE_WORD_RANGE[1]} 个汉字，Markdown 格式，小节用 \`##\`。
+2. 正文 ${range[0]}~${range[1]} 个汉字，Markdown 格式，小节用 \`##\`。
 3. 段落必须短：每段 2~3 行（约 40~80 字），禁止出现超过 120 字的大段。
 4. 开头 150 字内不要抖出结论和产品名，先讲读者遇到的具体场景，留住完读率。
 5. 面向普通人写作：不要写成参数说明书，专业术语出现时立刻用一句白话解释。
 6. 不要编造具体数据、人名、机构名、研究引用；需要举例用「很多人」「常见情况」这类通用描述。
 7. 不要出现「作为一名 AI」「本文将」「综上所述」这类套话。
-
+${extraSections(input)}
 【配图要求】
 - 1 张封面（cover）+ 每个小节 1 张配图，共 ${sections + 1} 张。
 - prompt 写成画面描述（中文，40~80 字）：主体、场景、构图、光线、风格，不要写文字标语。
 - 配图不要出现人脸特写、真实品牌 Logo、真实人物姓名。
 
 【输出格式】只输出 JSON，不要解释、不要代码块标记：
-{"title":"标题","summary":"60~100 字摘要","tags":["标签1","标签2","标签3"],"markdown":"## 小节一\\n\\n正文……","images":[{"anchor":"","prompt":"封面画面描述"},{"anchor":"小节一","prompt":"这一节的画面描述"}],"note":"一句话说明这篇适合谁"${input.knowledge ? ',"usedRefIds":["K1"]' : ''}}${input.knowledge ? `\n\n${buildKnowledgePrompt(input.knowledge)}\n${USED_REFS_OUTPUT_HINT}` : ''}`
+${output}${input.knowledge ? `\n\n${buildKnowledgePrompt(input.knowledge)}\n${USED_REFS_OUTPUT_HINT}` : ''}`
 }
 
 function asString(value: unknown, fallback = ''): string {
@@ -106,6 +205,19 @@ function asTags(value: unknown): string[] {
     .map(item => String(item).replace(/^#+/, '').trim())
     .filter(item => item.length >= 1 && item.length <= 16)
     .slice(0, 6)
+}
+
+function asTitles(value: unknown, mainTitle: string): string[] {
+  if (!Array.isArray(value)) return []
+  const out: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const title = item.trim().replace(/^["'「《]+|["'」》]+$/g, '').trim()
+    if (!title || title.length > 40 || title === mainTitle || out.includes(title)) continue
+    out.push(title)
+    if (out.length >= 5) break
+  }
+  return out
 }
 
 function asImages(value: unknown): ArticleImagePrompt[] {
@@ -132,6 +244,7 @@ export function parseArticlePipeline(raw: string): ArticlePipelineResult | null 
   if (!markdown || !title) return null
 
   const usedRefIds = readUsedRefIds(json)
+  const titles = asTitles(json.titles, title)
   return {
     title,
     summary: asString(json.summary),
@@ -140,6 +253,7 @@ export function parseArticlePipeline(raw: string): ArticlePipelineResult | null 
     images: asImages(json.images),
     note: asString(json.note) || undefined,
     ...(usedRefIds.length ? { usedRefIds } : {}),
+    ...(titles.length ? { titles } : {}),
   }
 }
 

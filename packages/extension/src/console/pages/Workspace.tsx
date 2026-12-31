@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Flame, GalleryHorizontal, Lightbulb, Loader2, PenLine, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowRight, Flame, GalleryHorizontal, Gauge, Lightbulb, Loader2, PenLine, Sparkles, Trash2, X } from 'lucide-react'
 import {
+  ARTICLE_LENGTH_OPTIONS,
+  WRITE_PLATFORMS,
+  checkPotential,
   scoreAeo,
   HOT_PLATFORM_IDS,
   hotPlatformName,
+  type ArticleLength,
   type ArticlePipelineResult,
   type ContentGoal,
   type ContentProject,
@@ -12,6 +16,10 @@ import {
   type HotPlatformId,
   type ImageTextResult,
   type KnowledgeScope,
+  type PotentialAction,
+  type PotentialCheck,
+  type PotentialHistoryItem,
+  type ViralTemplate,
 } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { listProjects, newProject, removeProject, saveProject } from '../../lib/content/project-service'
@@ -23,6 +31,10 @@ import { getAISettings, isAIReady } from '../../lib/ai-settings'
 import { recordPreferenceSample } from '../../lib/rsi/preferences'
 import { KnowledgeScopePicker, defaultKnowledgeScope } from '../components/KnowledgeScopePicker'
 import { FindTopics, type FindTopicsUsePayload } from '../components/topics/FindTopics'
+import { TemplatePicker } from '../components/TemplatePicker'
+import { PotentialCheckCard } from '../components/PotentialCheckCard'
+import { loadTemplateCatalog, type TemplateCatalog } from '../../lib/viral/templates'
+import { loadPotentialHistory } from '../../lib/viral/history'
 
 type Mode = 'article' | 'imagetext'
 
@@ -62,6 +74,11 @@ export function WorkspacePage() {
   const [activeTopicId, setActiveTopicId] = useState<string | null>(() => searchParams.get('topicId') || null)
   const [audience, setAudience] = useState('')
   const [goal, setGoal] = useState<ContentGoal | ''>('')
+  const [platform, setPlatform] = useState('')
+  const [length, setLength] = useState<ArticleLength>('medium')
+  const [template, setTemplate] = useState<ViralTemplate | null>(null)
+  const [templateCatalog, setTemplateCatalog] = useState<TemplateCatalog>({ builtin: [], mine: [], all: [], stats: {} })
+  const [history, setHistory] = useState<PotentialHistoryItem[]>([])
   const [knowledgeScope, setKnowledgeScope] = useState<KnowledgeScope>(() => defaultKnowledgeScope())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -76,6 +93,49 @@ export function WorkspacePage() {
   useEffect(() => {
     refresh().catch(() => setReady(true))
   }, [refresh])
+
+  // v5.2：模板目录（含本账号实测）与历史表现（供潜力自检）
+  useEffect(() => {
+    let alive = true
+    Promise.all([loadTemplateCatalog(), loadPotentialHistory()])
+      .then(([catalog, items]) => {
+        if (!alive) return
+        setTemplateCatalog(catalog)
+        setHistory(items)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const previewCheck = useMemo(() => {
+    if (mode !== 'article' || !topic.trim()) return null
+    return checkPotential({
+      title: topic.trim(),
+      platform: platform || undefined,
+      hot: hotContext,
+      templateId: template?.id,
+      templateName: template?.name,
+      history,
+    })
+  }, [mode, topic, platform, hotContext, template, history])
+
+  const handlePotentialAction = (action: PotentialAction) => {
+    if (action === 'add-hot') {
+      setSearchParams({ tab: 'topics' }, { replace: true })
+      return
+    }
+    if (action === 'switch-platform') {
+      ;(document.getElementById('write-platform-select') as HTMLElement | null)?.focus()
+      return
+    }
+    if (action === 'use-template') {
+      document.getElementById('write-template-picker')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
+    ;(document.getElementById('write-topic-input') as HTMLElement | null)?.focus()
+  }
 
   const goTab = (next: 'write' | 'topics') => {
     if (next === 'topics') setSearchParams({ tab: 'topics' }, { replace: true })
@@ -110,6 +170,21 @@ export function WorkspacePage() {
     const buildMeta = async (): Promise<Record<string, unknown>> => {
       const meta: Record<string, unknown> = { knowledgeScope: scopeForPayload }
       if (hotContext) meta.hotContext = hotContext
+      if (platform) meta.platform = platform
+      if (mode === 'article') {
+        meta.length = length
+        if (template) {
+          meta.templateId = template.id
+          meta.templateSnapshot = {
+            id: template.id,
+            name: template.name,
+            kind: template.kind,
+            formula: template.formula,
+            ...(template.example ? { example: template.example } : {}),
+            source: template.source,
+          }
+        }
+      }
       if (scopeForPayload.mode === 'selected' && scopeForPayload.docIds?.length) {
         const docs = await listKnowledgeDocs().catch(() => [])
         meta.knowledgeScopeDocs = scopeForPayload.docIds!.map(id => ({
@@ -120,7 +195,7 @@ export function WorkspacePage() {
       return meta
     }
 
-    const linkTopic = async (projectId: string) => {
+    const linkTopic = async (projectId: string, potential?: PotentialCheck) => {
       if (!activeTopicId) return
       try {
         const ideas = await listTopicIdeas()
@@ -131,6 +206,9 @@ export function WorkspacePage() {
           status: 'writing',
           projectId,
           ...(hotContext ? { hotContext } : {}),
+          ...(potential
+            ? { potential: { level: potential.level, score: potential.score, at: potential.checkedAt } }
+            : {}),
           updatedAt: Date.now(),
         })
       } catch {
@@ -142,7 +220,26 @@ export function WorkspacePage() {
       if (mode === 'article') {
         const response = await chrome.runtime.sendMessage({
           type: 'AI_TASK',
-          payload: { type: 'illustrated', topic: text, audience: audience.trim() || undefined, ...knowledgeField },
+          payload: {
+            type: 'illustrated',
+            topic: text,
+            audience: audience.trim() || undefined,
+            length,
+            ...(platform ? { platform } : {}),
+            ...(template
+              ? {
+                  template: {
+                    name: template.name,
+                    kind: template.kind,
+                    formula: template.formula,
+                    ...(template.example ? { example: template.example } : {}),
+                  },
+                }
+              : {}),
+            ...(hotContext ? { hotContext } : {}),
+            titles: true,
+            ...knowledgeField,
+          },
         })
         if (!response?.ok) throw new Error(response?.error || '生成失败')
         const result = response.data as ArticlePipelineResult
@@ -157,6 +254,7 @@ export function WorkspacePage() {
         })
         project.summary = result.summary
         project.knowledgeRefs = (response.meta?.knowledgeRefs || []) as ContentProject['knowledgeRefs']
+        if (result.titles?.length) meta.candidateTitles = result.titles
         project.meta = { ...(project.meta || {}), ...meta }
         let saved = await saveProject(project)
         // 可选：生成后按规则建议自动修订一次（默认关闭，省算力）
@@ -193,7 +291,24 @@ export function WorkspacePage() {
         } catch {
           // 自动修订失败不影响已生成的内容
         }
-        await linkTopic(saved.id)
+        // v5.2：按最终内容做一次潜力自检并写入 meta（发布回填后用于校准）；失败不影响已生成的内容
+        let potentialCheck: PotentialCheck | undefined
+        try {
+          potentialCheck = checkPotential({
+            title: saved.title,
+            platform: platform || undefined,
+            hot: hotContext,
+            templateId: template?.id,
+            templateName: template?.name,
+            markdown: saved.master.markdown,
+            tags: saved.tags,
+            history,
+          })
+          saved = await saveProject({ ...saved, meta: { ...(saved.meta || {}), potentialCheck } })
+        } catch {
+          // 自检失败不阻塞进入工作台
+        }
+        await linkTopic(saved.id, potentialCheck)
         await attachRecentUsageToProject(saved.id, startedAt).catch(() => 0)
         navigate(`/project/${saved.id}`)
       } else {
@@ -323,43 +438,109 @@ export function WorkspacePage() {
               </div>
             )}
 
-            <textarea
-              className="uga-input min-h-28 text-sm"
-              placeholder="今天想写什么？可以是一个主题、一个客户常问的问题，或粘贴参考链接"
-              value={topic}
-              onChange={e => setTopic(e.target.value)}
-            />
+            <div className={`grid gap-4 ${mode === 'article' ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
+              <div className="min-w-0">
+                <textarea
+                  id="write-topic-input"
+                  className="uga-input min-h-28 text-sm"
+                  placeholder="今天想写什么？可以是一个主题、一个客户常问的问题，或粘贴参考链接"
+                  value={topic}
+                  onChange={e => setTopic(e.target.value)}
+                />
 
-            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
-              <input
-                className="uga-input w-44 text-xs"
-                placeholder="目标读者（可选）"
-                value={audience}
-                onChange={e => setAudience(e.target.value)}
-              />
-              <select className="uga-input w-36 text-xs" value={goal} onChange={e => setGoal(e.target.value as ContentGoal | '')}>
-                {GOALS.map(g => (
-                  <option key={g.value} value={g.value}>{g.label}</option>
-                ))}
-              </select>
-              <button
-                className="uga-btn-primary ml-auto px-4 py-2 text-xs"
-                disabled={busy || !topic.trim()}
-                onClick={() => void generate()}
-              >
-                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                {busy ? '生成中…' : '生成'}
-              </button>
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                  <input
+                    className="uga-input w-40 text-xs"
+                    placeholder="目标读者（可选）"
+                    value={audience}
+                    onChange={e => setAudience(e.target.value)}
+                  />
+                  <select className="uga-input w-32 text-xs" value={goal} onChange={e => setGoal(e.target.value as ContentGoal | '')}>
+                    {GOALS.map(g => (
+                      <option key={g.value} value={g.value}>{g.label}</option>
+                    ))}
+                  </select>
+                  <select
+                    id="write-platform-select"
+                    className="uga-input w-36 text-xs"
+                    value={platform}
+                    onChange={e => setPlatform(e.target.value)}
+                    title="目标平台（会影响标题长度与语气）"
+                  >
+                    <option value="">目标平台（可选）</option>
+                    {WRITE_PLATFORMS.map(item => (
+                      <option key={item.id} value={item.id}>{item.name}</option>
+                    ))}
+                  </select>
+                  {mode === 'article' && (
+                    <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                      篇幅
+                      <select
+                        className="uga-input w-32 text-xs"
+                        value={length}
+                        onChange={e => setLength(e.target.value as ArticleLength)}
+                      >
+                        {ARTICLE_LENGTH_OPTIONS.map(option => (
+                          <option key={option.id} value={option.id}>
+                            {option.label}（{option.range[0]}–{option.range[1]}）
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+
+                {mode === 'article' && (
+                  <div className="mt-3" id="write-template-picker">
+                    <TemplatePicker
+                      templates={templateCatalog.all}
+                      stats={templateCatalog.stats}
+                      value={template?.id || ''}
+                      onChange={setTemplate}
+                      disabled={busy}
+                    />
+                  </div>
+                )}
+
+                <div className="mt-3">
+                  <KnowledgeScopePicker value={knowledgeScope} onChange={setKnowledgeScope} disabled={busy} />
+                </div>
+
+                {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-muted-foreground">
+                    生成只引用你选择的知识库资料（最相关的 3–6 段）；没有资料也能直接写。保存后自动进入知识库的「生成内容资产」。
+                  </p>
+                  <button
+                    className="uga-btn-primary ml-auto px-4 py-2 text-xs"
+                    disabled={busy || !topic.trim()}
+                    onClick={() => void generate()}
+                  >
+                    {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                    {busy ? '生成中…' : mode === 'article' ? '生成文章' : '生成图文'}
+                  </button>
+                </div>
+              </div>
+
+              {mode === 'article' && (
+                <div className="min-w-0 space-y-2">
+                  {previewCheck ? (
+                    <>
+                      <PotentialCheckCard check={previewCheck} onAction={handlePotentialAction} />
+                      <p className="px-1 text-[10px] leading-relaxed text-muted-foreground">
+                        生成前按主题、标题、模板与热点估分；成稿后会在工作台按正文重新体检。
+                      </p>
+                    </>
+                  ) : (
+                    <div className="uga-card flex h-full min-h-36 flex-col items-center justify-center gap-1.5 p-4 text-center text-[11px] leading-relaxed text-muted-foreground">
+                      <Gauge className="h-4 w-4 text-muted-foreground/70" />
+                      <p>输入主题后，这里显示发布前体检：标题力 / 平台契合 / 内容结构 / 热点势能。</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-
-            <div className="mt-3">
-              <KnowledgeScopePicker value={knowledgeScope} onChange={setKnowledgeScope} disabled={busy} />
-            </div>
-
-            {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              生成只引用你选择的知识库资料（最相关的 3–6 段）；没有资料也能直接写。保存后自动进入知识库的「生成内容资产」。
-            </p>
           </section>
 
           <section>

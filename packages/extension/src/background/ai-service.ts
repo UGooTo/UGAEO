@@ -24,8 +24,11 @@ import {
   type AeoJudgeInput,
   type AeoScore,
   type AeoSimulateInput,
+  type ArticleLength,
+  type HotContext,
   type KnowledgeRef,
   type RetrievedContext,
+  type ViralTemplate,
 } from '@ugaeo/core'
 import { recordUsage } from '../lib/usage/ledger'
 import { queryFromText, retrieveForQuery } from '../lib/knowledge/search'
@@ -106,6 +109,16 @@ export type AITask =
       audience?: string
       tone?: ArticleTone
       sections?: number
+      /** v5.2：套用的写作模板（只传公式与类型，模板本体留在项目 meta） */
+      template?: { name: string; kind?: ViralTemplate['kind']; formula: string; example?: string }
+      /** v5.2：热点上下文 */
+      hotContext?: HotContext
+      /** v5.2：目标平台 id */
+      platform?: string
+      /** v5.2：篇幅 */
+      length?: ArticleLength
+      /** v5.2：是否要 3 个标题候选 */
+      titles?: boolean
     } & AITaskBase)
   | ({ type: 'brandProfile'; sourceText: string } & AITaskBase)
   | ({ type: 'leadExtract'; text: string; projectTitle?: string; platform?: string } & AITaskBase)
@@ -599,6 +612,11 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
           audience: task.audience,
           tone: task.tone,
           sections: task.sections,
+          ...(task.template ? { template: task.template } : {}),
+          ...(task.hotContext ? { hotContext: task.hotContext } : {}),
+          ...(task.platform ? { platform: task.platform } : {}),
+          ...(task.length ? { length: task.length } : {}),
+          ...(task.titles ? { titles: true } : {}),
           ...(knowledge ? { knowledge } : {}),
         })
         const meta = metaFor(result.usedRefIds)

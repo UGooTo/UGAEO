@@ -2,8 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Activity, BookOpen, Lightbulb, Loader2, RefreshCw, TrendingUp, Users } from 'lucide-react'
 import {
+  POTENTIAL_LEVEL_LABEL,
+  buildCalibrationSamples,
   buildGrowthReport,
   buildKnowledgeRoi,
+  evaluateCalibration,
   formatCompact,
   type ContentProject,
   type Lead,
@@ -92,6 +95,11 @@ export function GrowthPage() {
     [data]
   )
   const roi = useMemo(() => buildKnowledgeRoi(data.projects, data.leads), [data.projects, data.leads])
+  // v5.2：潜力自检校准（样本 ≥ 10 才展示分组对比；相关性 < 0.2 提示分数仅供参考）
+  const calibration = useMemo(
+    () => evaluateCalibration(buildCalibrationSamples(data.projects, data.snapshots, data.leads)),
+    [data]
+  )
 
   const platformName = (id?: string) => (id ? platforms.find(p => p.id === id)?.name || id : '')
   const trendPoints = useMemo(
@@ -275,14 +283,35 @@ export function GrowthPage() {
       </div>
 
       {tab === 'overview' && !loading && (
-        <section className="uga-card flex flex-wrap items-center gap-2 p-3 text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-            <Activity className="h-3.5 w-3.5 text-primary" /> 潜力自检校准
-          </span>
-          <span>样本 n = 0 / 10</span>
-          <span className="min-w-0 flex-1">
-            给文章做「潜力自检」并发布回填后，这里会显示高 / 中 / 低组平均阅读与实际相关性（样本不足不展示分数，V5-2 接入评分）。
-          </span>
+        <section className="uga-card space-y-1.5 p-3 text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+              <Activity className="h-3.5 w-3.5 text-primary" /> 潜力自检校准
+            </span>
+            <span className="tabular-nums">
+              样本 n = {calibration.sampleCount} / {calibration.minSample}
+            </span>
+            {calibration.sufficient && calibration.spearman !== null && (
+              <span
+                className={`rounded border px-1.5 py-0.5 text-[10.5px] ${
+                  calibration.status === 'weak'
+                    ? 'border-amber-200 bg-amber-50 text-amber-700'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                }`}
+              >
+                等级 vs 阅读 ρ = {calibration.spearman.toFixed(2)}
+              </span>
+            )}
+            {calibration.sufficient &&
+              calibration.groups.map(group => (
+                <span key={group.level} className="rounded bg-muted/60 px-1.5 py-0.5">
+                  {POTENTIAL_LEVEL_LABEL[group.level]} n={group.count} · 均阅读 {formatCompact(group.avgViews)} · 均线索 {group.avgLeads}
+                </span>
+              ))}
+          </div>
+          <p className="leading-relaxed">
+            {calibration.message}。给文章做「潜力自检」并发布回填后，样本 ≥ {calibration.minSample} 才展示分组对比；样本不足时分数只作内部参考。
+          </p>
         </section>
       )}
 
