@@ -18,7 +18,6 @@ import { listSnapshots, saveSnapshot } from '../../lib/db/metrics'
 import { listLeads } from '../../lib/db/leads'
 import { listJobs } from '../../lib/db/jobs'
 import { listReviews, saveReview } from '../../lib/db/reviews'
-import { trackEvent } from '../../lib/account/telemetry'
 import { formatRelative } from '../lib/format'
 import { TrendChart } from '../components/charts'
 import { LeadInbox } from '../components/LeadInbox'
@@ -140,7 +139,6 @@ export function GrowthPage() {
         kind: 'ok',
         text: response.cached ? '数据没有变化，沿用上次复盘（未重复消耗算力）' : '已生成本周复盘',
       })
-      trackEvent('review_generated', { status: response.cached ? 'cached' : 'ok' }).catch(() => {})
       await load()
     } catch (error) {
       setNotice({ kind: 'error', text: `复盘失败：${(error as Error).message}` })

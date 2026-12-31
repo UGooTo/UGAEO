@@ -20,7 +20,6 @@ import { getBrandProfile } from '../../lib/db/knowledge'
 import { listJobsByProject } from '../../lib/db/jobs'
 import { listSnapshotsByProject, saveSnapshot } from '../../lib/db/metrics'
 import { getAISettings, isAIReady } from '../../lib/ai-settings'
-import { trackEvent } from '../../lib/account/telemetry'
 import { formatRelative } from '../lib/format'
 import { PublishPreflightDrawer } from '../components/PublishPreflightDrawer'
 import { UsageMeter } from '../components/UsageMeter'
@@ -193,7 +192,6 @@ export function ProjectWorkbench() {
       }
     }
     setPublishing(true)
-    trackEvent('publish_started', { mode, platform_count: platformIds.length }).catch(() => {})
     try {
       const result = await publishProject({
         project: saved,
@@ -216,7 +214,6 @@ export function ProjectWorkbench() {
             ? `已存为草稿：${okCount} 个平台${failCount ? `，${failCount} 个失败` : ''}`
             : `发布完成：${okCount} 个平台${draftOnly ? `（其中 ${draftOnly} 个仅存草稿）` : ''}${failCount ? `，${failCount} 个失败` : ''}`
         setNotice({ kind: failCount && !okCount ? 'error' : 'ok', text })
-        trackEvent('publish_completed', { mode, platform_count: platformIds.length, success: okCount, result: failCount ? 'partial' : 'ok' }).catch(() => {})
       }
     } catch (error) {
       setNotice({ kind: 'error', text: `发布失败：${(error as Error).message}` })

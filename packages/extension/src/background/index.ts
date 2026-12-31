@@ -44,8 +44,6 @@ import { getPublishSettings, resolveDraftOnlyMap } from '../lib/publish-settings
 import { checkForUpdates, isUpdateDismissed } from '../lib/version-check'
 import { fetchRemoteConfig, fetchConfigIfNeeded } from '../lib/remote-config'
 import { ensureMigrated } from '../lib/db/migrations'
-import { getInstallId } from '../lib/account/install'
-import { flushTelemetry, trackEvent } from '../lib/account/telemetry'
 import {
   performSync,
   generateSyncId,
@@ -781,11 +779,6 @@ async function handleMessage(message: MessageAction, sender?: chrome.runtime.Mes
       return { ok: true, data: await getUpdateSettings() }
     }
 
-    case 'TELEMETRY_FLUSH': {
-      const result = await flushTelemetry()
-      return { ok: result.ok, data: result }
-    }
-
     case 'METRICS_SYNC': {
       // 效果页「刷新数据」：只跑支持自动取数的平台，失败不影响其它平台
       return await syncAllMetrics()
@@ -1091,14 +1084,8 @@ chrome.runtime.onInstalled.addListener(async details => {
   // 追踪安装/更新
   trackInstall(details.reason, details.previousVersion).catch(() => {})
 
-  // v4：准备匿名统计标识 + 迁移旧存储（失败不阻塞安装流程）
+  // v4：迁移旧存储（失败不阻塞安装流程）
   ensureMigrated().catch(() => {})
-  getInstallId()
-    .then(() => {
-      if (details.reason === 'install') trackEvent('install', { reason: details.reason })
-      return flushTelemetry()
-    })
-    .catch(() => {})
 
   // 拉取远程配置
   fetchRemoteConfig().catch(() => {})
@@ -1197,7 +1184,6 @@ chrome.runtime.onStartup.addListener(() => {
   logger.info(' Browser started, pre-checking auth...')
   preCheckPlatformsAuth()
   ensureMigrated().catch(() => {})
-  getInstallId().then(() => flushTelemetry()).catch(() => {})
 })
 
 // Service Worker 激活时也预检查（首次加载或唤醒）
@@ -1212,15 +1198,10 @@ chrome.alarms.create('insights_metrics_daily', { periodInMinutes: 24 * 60 })
 chrome.alarms.create('remote_config_fetch', { periodInMinutes: 6 * 60 })
 // 更新检查：48 小时一次（用户指定，避免频繁打扰；GitHub 限流 60/h/IP 更不是问题）
 chrome.alarms.create('ugaeo_update_check', { periodInMinutes: 48 * 60 })
-// 匿名统计上报：失败事件留在本地队列，每 5 分钟补发一次
-chrome.alarms.create('ugaeo_telemetry_flush', { periodInMinutes: 5 })
 // v4 M5：每天采集一次指标（A 层），每周自动做一次复盘（数据没变会走缓存）
 chrome.alarms.create('ugaeo_metrics_v2', { periodInMinutes: 24 * 60 })
 chrome.alarms.create('ugaeo_weekly_review', { periodInMinutes: 7 * 24 * 60 })
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === 'ugaeo_telemetry_flush') {
-    flushTelemetry().catch(() => {})
-  }
   if (alarm.name === 'daily_growth_metrics') {
     trackGrowthMetrics().catch(() => {})
   }

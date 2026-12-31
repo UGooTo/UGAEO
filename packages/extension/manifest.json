@@ -14,8 +14,7 @@
     "tabs",
     "alarms",
     "contextMenus",
-    "downloads",
-    "identity"
+    "downloads"
   ],
   "host_permissions": [
     "http://*/*",

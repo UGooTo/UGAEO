@@ -5,23 +5,10 @@
 
 ---
 
-## 一、先明确一件会咬人的事：扩展 ID 会变
+## 一、关于扩展 ID 与登录回调
 
-| | 本地包（现在） | 商店包 |
-|---|---|---|
-| 扩展 ID | `eejeckifacnncahjnbhnnpgmhcpbgdlb`（manifest.key 固定） | **由商店分配，通常不同** |
-| 登录回调 | `https://eejeckifacnncahjnbhnnpgmhcpbgdlb.chromiumapp.org/` | 新的 `https://<新ID>.chromiumapp.org/` |
-
-**后果**：上架版第一次跑登录会失败，因为 Casdoor 里没有新回调。
-
-**对策（已就绪）**：
-1. 我在商店包构建时自动剥掉 `key`（`pnpm bundle:store`），避免商店拒绝或 ID 冲突；
-2. 你的扩展一旦在商店过审，**把商店页 URL 里的 32 位 ID 发我**，我立刻：
-   - 在 Casdoor 应用里追加一条 `https://<商店ID>.chromiumapp.org/`
-   - 代码里把 `DEFAULT_REDIRECT_URI` 改成商店 ID（本地包那条保留兼容）
-
-> 也可以反过来：**保留 key 让商店沿用同一 ID**。Google 允许带 key 上传，但会增加审核沟通成本。
-> 我的建议是**剥离 key**，走「过审后补一条回调」这条路，风险更低。
+- 当前版本已整体清理自研账号服务、匿名遥测与旧 Casdoor，**不包含任何登录 / OAuth 回调**，扩展 ID 变化不影响功能。
+- 商店包仍用 `pnpm bundle:store` 剥离 `manifest.key`，避免商店拒绝或 ID 冲突；`identity` 权限已移除。
 
 ---
 
@@ -87,21 +74,17 @@ pnpm bundle:store  # 商店包：自动移除 key 与 update_url，直接上传
 | `storage` / `unlimitedStorage` | 在本地保存草稿、同步记录与用户设置 |
 | `alarms` | 定时发布与更新检查（Chrome 要求用 alarm 而非 setInterval） |
 | `downloads` | 导出 Markdown / HTML 到本地 |
-| `identity` | OAuth 登录（Casdoor），用 `launchWebAuthFlow` 获取身份令牌 |
 | `declarativeNetRequest*` | 少量平台需要补 Origin/Referer 头才能通过其接口校验 |
 
 ### 4.3 数据使用声明（最容易被打回的一项）
 
 必须如实勾选：
 
-- **是否收集用户数据**：是
-- 收集什么：**身份信息**（邮箱、OAuth 订阅标识）与**用户内容**（仅在你主动上传时）
-- 用途：账号登录、跨设备同步 AI 配置
-- 是否出售给第三方：**否**
-- 是否用于无关用途：**否**
-- 是否用于判定信用：**否**
+- **是否收集用户数据**：否
+- 说明：当前版本不设账号体系，不收集身份信息、不做匿名遥测；内容、知识库、线索与指标都保存在本机浏览器。
+- 仅当用户主动使用 AI 功能时，扩展会把提示词与素材发给用户配置的官方鱼骨API（使用用户自己的 API Key）。
 
-> 关键表述：文章正文与平台 Cookie **不上传**；只有登录相关的最少字段到 `auth.ugooto.cn`。
+> 关键表述：文章正文与平台 Cookie **不上传**；无登录与服务端账号存储。
 > 这段要写进隐私政策并给出一致 URL，审核会点开看。
 
 ### 4.4 可见性与发布
@@ -158,5 +141,4 @@ pnpm bundle:store  # 商店包：自动移除 key 与 update_url，直接上传
 - [ ] 你：隐私政策页面挂上线
 - [ ] 你：控制台新建条目 → 上传包 → 粘贴文案 → 提交
 - [ ] 双方：等审核；有驳回我改代码/文案，你重新提交
-- [ ] 你：过审后把商店 ID 发我
-- [ ] 我：Casdoor 追加回调 + 代码更新 ID + 发一个补丁版
+- [ ] 你：过审后把商店页链接发我（当前无登录回调，无需回填 ID）

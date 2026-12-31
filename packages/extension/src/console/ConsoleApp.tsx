@@ -9,7 +9,6 @@ import { GrowthPage } from './pages/Growth'
 import { KnowledgePage } from './pages/Knowledge'
 import { SettingsPage } from './pages/Settings'
 import { ensureMigrated } from '../lib/db/migrations'
-import { flushTelemetry, trackEvent } from '../lib/account/telemetry'
 import { bindConsoleProgressListener, bindHandoffListener, useConsoleStore } from './lib/store'
 
 export default function ConsoleApp() {
@@ -24,9 +23,6 @@ export default function ConsoleApp() {
       .catch(() => undefined)
       .finally(() => {
         boot().catch(() => {})
-        trackEvent('app_open', { version: chrome.runtime.getManifest?.()?.version })
-          .then(() => flushTelemetry())
-          .catch(() => {})
       })
   }, [boot])
 

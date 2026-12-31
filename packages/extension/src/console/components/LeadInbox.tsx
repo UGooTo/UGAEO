@@ -5,7 +5,6 @@ import { useConsoleStore } from '../lib/store'
 import { deleteLead, listLeads } from '../../lib/db/leads'
 import { listProjects } from '../../lib/db/projects'
 import { extractLead, patchLead } from '../../lib/attribution/lead-ai'
-import { trackEvent } from '../../lib/account/telemetry'
 import { formatRelative } from '../lib/format'
 
 const STAGES: Array<{ value: LeadStage; label: string }> = [
@@ -84,11 +83,6 @@ export function LeadInbox({ onChanged }: { onChanged?: () => void }) {
           kind: 'ok',
           text: useAI && result.aiUsed ? 'AI 已抽取线索并保存' : '已按原文保存线索（未使用 AI）',
         })
-        trackEvent('lead_created', {
-          channel: result.lead?.channel,
-          inferred: result.lead?.attribution.method === 'inferred',
-          platform: platform || '',
-        }).catch(() => {})
       }
       await reload()
       onChanged?.()

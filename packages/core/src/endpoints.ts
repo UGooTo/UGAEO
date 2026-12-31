@@ -10,9 +10,6 @@
  * - 仓库/发布地址用于「检查更新」「问题反馈」，与产品域名分开维护
  */
 
-/** 自研 UG 通行证账号服务（M7） */
-export const ACCOUNT_ORIGIN = 'https://auth.ugooto.cn'
-
 /** 产品服务端根地址（写死，不读环境变量：扩展分发出去后没有构建期注入的机会） */
 export const API_ORIGIN = 'https://api.ugooto-ai.com'
 

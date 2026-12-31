@@ -8,16 +8,23 @@
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { ENABLE_CASDOOR, ACCOUNT_ENABLED, ENABLE_KNOWLEDGE, ENABLE_AEO } from '../src/lib/feature-flags'
+import { ENABLE_KNOWLEDGE, ENABLE_AEO } from '../src/lib/feature-flags'
 
 const read = (p: string) => readFileSync(p, 'utf8')
 
 describe('特征开关默认值', () => {
-  it('旧 Casdoor 关闭；M7 自研 UG 通行证开启（可选登录）；知识库与采信分默认打开', () => {
-    expect(ENABLE_CASDOOR).toBe(false)
-    expect(ACCOUNT_ENABLED).toBe(true)
+  it('知识库与采信分默认打开（账号服务已整体下线，不再保留登录开关）', () => {
     expect(ENABLE_KNOWLEDGE).toBe(true)
     expect(ENABLE_AEO).toBe(true)
+  })
+
+  it('扩展端不再保留账号面板、账号服务地址与遥测调用', () => {
+    const settings = read('src/console/pages/Settings.tsx')
+    const endpoints = read('../core/src/endpoints.ts')
+    expect(settings).not.toContain('AccountPanel')
+    expect(settings).not.toContain("id: 'account'")
+    expect(endpoints).not.toContain('ACCOUNT_ORIGIN')
+    expect(endpoints).not.toContain('auth.ugooto.cn')
   })
 })
 
