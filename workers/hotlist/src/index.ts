@@ -12,9 +12,10 @@
  * - 未绑定 KV / 无 Cache API 的环境也能工作（退化为实时聚合）。不读取/不返回任何用户数据。
  */
 import {
-  parse60s,
+  parse60sV3List,
   parseBaidu,
-  parseBilibili,
+  parseBilibiliAppTrending,
+  parseBilibiliVideos,
   parseDouyin,
   parseToutiao,
   parseWeibo,
@@ -30,6 +31,12 @@ interface KVLike {
 
 export interface Env {
   HOT_KV?: KVLike
+  /**
+   * 可选：自部署 60s（或自有代理）的 B 站榜单地址，返回 60s v3 数组 [{ id?, title, url? }]
+   * Cloudflare 出口访问 api/app.bilibili.com 会被风控 412、60s 公共实例会 403；
+   * 不配置时 Worker 端 B 站为空，由扩展在本机直连补位（用户侧六平台仍可用）
+   */
+  BILI_SOURCE_URL?: string
 }
 
 interface UpstreamSource {
@@ -59,7 +66,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const SOURCE_TIMEOUT_MS = 5000
 const FRESH_TTL_SEC = 600
 const LAST_TTL_SEC = 86400
-const MAX_SOURCES_PER_PLATFORM = 2
+const MAX_SOURCES_PER_PLATFORM = 4
 /** 公共实例防护：force=1 的同平台最小间隔 */
 const FORCE_MIN_INTERVAL_MS = 60_000
 /** KV last-good 写入节流：每平台每小时最多写一次（6 平台 ≈ 144 次/天，远低于 KV 免费写入上限） */
@@ -82,10 +89,10 @@ const UPSTREAMS: Record<HotPlatformId, UpstreamSource[]> = {
       parse: parseWeibo,
     },
     {
-      id: 'weibo-60s',
-      url: 'https://60s.viki.moe/v2/weibo',
+      id: 'weibo-60s-v3',
+      url: 'https://60s.viki.moe/v3/weibo',
       headers: { 'User-Agent': UA, Accept: 'application/json' },
-      parse: parse60s,
+      parse: parse60sV3List,
     },
   ],
   douyin: [
@@ -96,10 +103,10 @@ const UPSTREAMS: Record<HotPlatformId, UpstreamSource[]> = {
       parse: parseDouyin,
     },
     {
-      id: 'douyin-60s',
-      url: 'https://60s.viki.moe/v2/douyin',
+      id: 'douyin-60s-v3',
+      url: 'https://60s.viki.moe/v3/douyin',
       headers: { 'User-Agent': UA, Accept: 'application/json' },
-      parse: parse60s,
+      parse: parse60sV3List,
     },
   ],
   zhihu: [
@@ -110,18 +117,48 @@ const UPSTREAMS: Record<HotPlatformId, UpstreamSource[]> = {
       parse: parseZhihu,
     },
     {
-      id: 'zhihu-60s',
-      url: 'https://60s.viki.moe/v2/zhihu',
+      id: 'zhihu-60s-v3',
+      url: 'https://60s.viki.moe/v3/zhihu',
       headers: { 'User-Agent': UA, Accept: 'application/json' },
-      parse: parse60s,
+      parse: parse60sV3List,
     },
   ],
   bilibili: [
+    // Cloudflare 边缘出口访问 api.bilibili.com 会被风控返回 HTTP 412（2027-01-01 线上实测：search/square、popular、ranking 均 412）
+    // 因此优先走 B 站 App 热搜接口 + 60s v3 备用源，官方视频榜接口作为后手
     {
-      id: 'bilibili-search',
-      url: 'https://api.bilibili.com/x/web-interface/search/square?limit=20',
-      headers: { Referer: 'https://www.bilibili.com/', 'User-Agent': UA, Accept: 'application/json' },
-      parse: parseBilibili,
+      id: 'bilibili-app-trending',
+      url: 'https://app.bilibili.com/x/v2/search/trending/ranking?limit=20',
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+      parse: parseBilibiliAppTrending,
+    },
+    {
+      id: 'bilibili-60s-v3',
+      url: 'https://60s.viki.moe/v3/bili',
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+      parse: parse60sV3List,
+    },
+    {
+      id: 'bilibili-popular',
+      url: 'https://api.bilibili.com/x/web-interface/popular?ps=20&pn=1',
+      headers: {
+        Referer: 'https://www.bilibili.com/',
+        Origin: 'https://www.bilibili.com',
+        'User-Agent': UA,
+        Accept: 'application/json',
+      },
+      parse: parseBilibiliVideos,
+    },
+    {
+      id: 'bilibili-ranking',
+      url: 'https://api.bilibili.com/x/web-interface/ranking/v2?rid=0&type=all',
+      headers: {
+        Referer: 'https://www.bilibili.com/',
+        Origin: 'https://www.bilibili.com',
+        'User-Agent': UA,
+        Accept: 'application/json',
+      },
+      parse: parseBilibiliVideos,
     },
   ],
   baidu: [
@@ -239,6 +276,22 @@ async function fetchSource(source: UpstreamSource): Promise<HotItem[]> {
   }
 }
 
+function sourcesFor(platform: HotPlatformId, env: Env): UpstreamSource[] {
+  const base = UPSTREAMS[platform] || []
+  if (platform === 'bilibili' && env.BILI_SOURCE_URL) {
+    return [
+      {
+        id: 'bilibili-custom',
+        url: env.BILI_SOURCE_URL,
+        headers: { 'User-Agent': UA, Accept: 'application/json' },
+        parse: parse60sV3List,
+      },
+      ...base,
+    ]
+  }
+  return base
+}
+
 async function loadBoard(
   platform: HotPlatformId,
   env: Env,
@@ -263,7 +316,8 @@ async function loadBoard(
   }
 
   let lastError = ''
-  for (const source of UPSTREAMS[platform].slice(0, MAX_SOURCES_PER_PLATFORM)) {
+  const sourceErrors: string[] = []
+  for (const source of sourcesFor(platform, env).slice(0, MAX_SOURCES_PER_PLATFORM)) {
     try {
       const items = await fetchSource(source)
       if (!items.length) throw new Error('empty list')
@@ -280,8 +334,11 @@ async function loadBoard(
       return { platform, name, items, fetchedAt: nowMs, source: source.id, stale: false }
     } catch (error) {
       lastError = (error as Error)?.message || 'fetch failed'
+      // 记录每个源的失败原因，方便线上排查是哪一个源被风控 / 超时（多个源用 | 连接）
+      sourceErrors.push(`${source.id}:${lastError}`)
     }
   }
+  const allErrors = sourceErrors.join(' | ') || lastError
 
   // 上游全部失败：先用边缘缓存里未过期的数据，再回 KV 的 24 小时 last-good
   const last = (await edgeGet(origin, platform)) || (await kvGet(env, `hot:last:${platform}`))
@@ -293,7 +350,7 @@ async function loadBoard(
       fetchedAt: last.fetchedAt,
       source: last.source,
       stale: true,
-      error: lastError || 'upstream failed',
+      error: allErrors || 'upstream failed',
     }
   }
   return {
@@ -303,7 +360,7 @@ async function loadBoard(
     fetchedAt: nowMs,
     source: 'none',
     stale: false,
-    error: lastError || 'no upstream available',
+    error: allErrors || 'no upstream available',
   }
 }
 

@@ -6,6 +6,15 @@
 
 ## Unreleased
 
+### 热榜 Worker 上线 + B 站源适配 + 60s v3 迁移（2027-01-01）
+- **部署**：`workers/hotlist` 已部署到维护者 Cloudflare 账号（Worker 名 `ugaeo-hotlist`，地址 `https://ugaeo-hotlist.jayibidi.workers.dev`，KV `HOT_KV` 已绑定）并线上验证：`/health` 返回 `{ ok:true, kv:true, edgeCache:true, forceIntervalSec:60 }`；`/hot` 的 weibo / douyin / zhihu / baidu / toutiao 五平台各 15 条正常；边缘缓存命中与 60 秒 `force` 节流生效
+- **B 站线上实测**：Cloudflare 出口访问 `api.bilibili.com`（search/square、popular、ranking）与 `app.bilibili.com` 均被 B 站风控 **HTTP 412**；60s 公共实例 `/v3/bili` 对 Worker 出口 **HTTP 403**。Worker 端默认 `boards.bilibili` 返回空并在 `error` 中列出每个源的失败原因（`bilibili-app-trending:HTTP 412 | bilibili-60s-v3:HTTP 403 | bilibili-popular:HTTP 412 | bilibili-ranking:HTTP 412`）
+- **B 站方案**：Worker 新增可选变量 `BILI_SOURCE_URL`（自部署 60s 或自有代理，返回 60s v3 数组，见 `wrangler.toml` 注释示例）；不配置时扩展 `HotService` 在 Worker 返回空平台时自动改走本机直连补位（直连新增 B 站备用源 popular / App 热搜 / 60s v3），用户侧六平台仍可用
+- **60s 迁移**：`core/hot/parse` 新增 `parse60sV3List`（v3 数组，兼容 `hotValue` / `hot_value_desc`）、`parseBilibiliAppTrending`（`data.list`，跳过商业条与重复标题）、`parseBilibiliVideos`（popular / ranking 视频榜）；扩展直连与 Worker 的 60s 备用源由 v2（2027-07-01 停服）全部迁到 v3（`/v3/weibo|douyin|zhihu|bili`）
+- **体验**：创作页「最近内容」状态由英文 status 改为中文（草稿 / 已定稿 / 排队中 / 发布中 / 已发布 / 部分成功 / 失败 / 已复盘）
+- **文档**：`docs/Cloudflare部署教程-热榜Worker.md` 更新验证预期与 §7.1「B 站数据源说明与可选配置」、§11 排查表；`workers/hotlist/README.md`、`docs/补充开发方案-v5` §3.5/§3.6、`docs/功能清单.md` 同步
+- **测试**：core 390 例、extension 387 例（+2：60s v3 解析、B 站 App 热搜解析）全过；typecheck、bundle、crx 通过（安装包 1.30 MB）
+
 ### 定位纠偏（v5.2.1）：开源多租户口径 + 热榜服务运行时配置 + Worker 公共实例加固
 - **定位口径**：明确本工具开源、面向个人 / 企业 / 公司、开源后使用人数不确定；删除「免费额度够个人使用」「0 元」「所有用户共用一份缓存」等不成立的假设，文档统一按三种角色（普通使用者 / 自部署者 / 公共实例）与四档规模（个人试用 / 小团队与公司内部 / 中型企业与社区 / 全网公共实例）说明请求量、KV 写入、付费建议与账号级额度共享
 - **扩展运行时地址**：新增 `lib/hotlist/worker-origin.ts`——地址规整（只收 `https://`，仅本机调试允许 `http://localhost` / `127.0.0.1`，去结尾斜杠，拒绝带账号密码）、本机设置（`chrome.storage.local` 键 `ugaeo_hotlist_worker_origin`）优先于构建默认 `HOTLIST_WORKER_ORIGIN`、清除回退默认、`probeWorkerOrigin` 校验 `/health` 的 `service=ugaeo-hotlist`；`HotService` 每次抓取动态解析地址（开源默认空 = 直连 + 本机缓存，不写死任何个人地址）；新增「设置 → 平台维护 → 热榜服务（可选）」组件 `HotServiceSettings`：当前生效地址与来源、测试连接（显示平台数 / 边缘缓存 / KV）、保存、恢复默认

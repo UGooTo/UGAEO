@@ -29,7 +29,7 @@
 | | 不部署 Worker | 部署 Worker 后 |
 |---|---|---|
 | 数据怎么来 | 扩展在你浏览器里直连六平台接口 | 扩展 → Worker → 六平台接口 |
-| 六平台可用性 | 微博 / 抖音 / 知乎较稳；B站 / 百度 / 头条受跨域与风控影响，时好时坏 | Worker 端统一抓取，本地实测六平台各 15 条 |
+| 六平台可用性 | 微博 / 抖音 / 知乎较稳；B站 / 百度 / 头条受跨域与风控影响，时好时坏 | Worker 端 5 个平台稳定（微博 / 抖音 / 知乎 / 百度 / 头条，线上实测各 15 条）；**B 站因 Cloudflare 出口 IP 被 B 站风控（HTTP 412）返回空，扩展自动在本机直连补位**；如需 Worker 端 B 站也通，见 §7.1 的 `BILI_SOURCE_URL` |
 | 缓存范围 | 只在你自己的浏览器（IndexedDB） | Worker 端边缘缓存 10 分钟 + KV last-good 24 小时（**只有指向同一个 Worker 地址的人才共享这份缓存**） |
 | 需要服务器吗 | 不需要 | 不需要（Cloudflare 边缘运行） |
 | 扩展怎么接 | 默认就是 | 设置页填地址（运行时生效，不需要重新打包）；或企业定制构建内置默认地址 |
@@ -247,11 +247,26 @@ WORKER_URL/hot?platforms=weibo,douyin,zhihu,bilibili,baidu,toutiao&force=1
 期望：
 
 - `/health`：`"ok":true`、`"kv":true`、`"edgeCache":true`、`"forceIntervalSec":60`；
-- `/hot?...`：六个平台 `items` 都有 15 条左右，`source` 类似 `weibo-ajax`、`douyin-web`、`zhihu-api`、`bilibili-search`、`baidu-board`、`toutiao-hot`；
+- `/hot?...`：微博 / 抖音 / 知乎 / 百度 / 头条 `items` 各 15 条左右，`source` 类似 `weibo-ajax`、`douyin-web`、`zhihu-api`、`baidu-board`、`toutiao-hot`；
+- `boards.bilibili` 在默认配置下为 `items: []`，`error` 类似 `bilibili-app-trending:HTTP 412 | bilibili-60s-v3:HTTP 403 | bilibili-popular:HTTP 412 | bilibili-ranking:HTTP 412`（**这是当前网络环境下的预期结果**，扩展端会自动把 B 站改走本机直连，用户侧六平台仍可用；若要让 Worker 端 B 站也通，见 §7.1）；
 - 立刻再请求一次去掉 `force=1` 的同一地址：`fetchedAt` 与上次相同（走缓存）；60 秒内重复 `force=1` 同样不重新抓取；
 - 在终端 `npx wrangler tail` 可看实时日志（`Ctrl + C` 退出）；控制台 → Workers & Pages → `ugaeo-hotlist` → Logs 也能看。
 
 如果某个平台 `items` 为空，看该平台的 `error` 字段；多数是上游临时超时，稍等重试或检查是否有新的上游变更（日志里会显示 `empty list` / `HTTP xxx`）。
+
+### 7.1 B 站数据源说明与可选配置
+
+- 现象（2027-01-01 线上实测）：从 Cloudflare 边缘访问 `api.bilibili.com`（search/square、popular、ranking）与 `app.bilibili.com`（App 热搜）均被 B 站风控返回 **HTTP 412**；60s 公共实例 `api/v3/bili` 对 Worker 出口返回 **HTTP 403**。本机直连 B 站接口通常正常。
+- 默认行为：Worker 端 B 站返回空 + `error` 列出各源原因；扩展 `HotService` 在 Worker 返回空平台时会自动改走**本机直连**（search/square → popular → App 热搜 → 60s v3），所以用户侧六平台热榜仍然全可用。
+- 如果希望 Worker 端 B 站也返回数据（例如给不装扩展的调用方用），自部署一个 60s（<https://github.com/vikiboss/60s>）或自有 B 站代理，然后取消 `wrangler.toml` 里 `[vars]` 注释并填地址：
+
+  ```toml
+  [vars]
+  BILI_SOURCE_URL = "https://your-60s.example.com/v3/bili"
+  ```
+
+  该地址需返回 60s v3 榜单数组 `[{ id?, title, url? }]`；保存后重新 `npx wrangler deploy`。`/health` 不会暴露这个变量，配置后 `/hot` 的 `source` 会出现 `bilibili-custom`。
+- 60s 备用源说明：/v2 将于 2027-07-01 停服，Worker 与扩展的 60s 备用源已全部迁移到 /v3；公共实例对数据中心出口有严格限流，因此只作为最后备用，各平台主源仍是各自官方接口。
 
 ---
 
@@ -373,6 +388,7 @@ routes = [
 | `/health` 返回 `"kv":false` | `wrangler.toml` 的 KV 绑定没生效 | 检查 `[[kv_namespaces]]` 取消注释、`binding` 是 `HOT_KV`、`id` 正确，然后重新 `deploy` |
 | `/health` 返回 `"edgeCache":false` | 运行环境不支持 Cache API（少见） | Worker 会自动退回 KV fresh 兜底；重新 `deploy` 与检查 Cloudflare 控制台状态 |
 | 某平台 `items` 为空，带 `error` | 上游超时 / 风控 / 接口变动 | 稍等再刷新；`stale:true` 表示用了 last-good；持续为空查日志并更新对应源的 `UPSTREAMS` |
+| `boards.bilibili` 为空，`error` 含 `HTTP 412` / `HTTP 403` | Cloudflare 出口 IP 被 B 站风控（412），60s 公共实例拒绝 Worker 出口（403） | 正常现象：扩展会自动改走本机直连补位；要 Worker 端也通，按 §7.1 配置 `BILI_SOURCE_URL`（自部署 60s 或自有代理） |
 | 点刷新后 `fetchedAt` 没变 | 正常：10 分钟边缘缓存 + 60 秒内 `force=1` 节流 | 需要更新数据等 10 分钟或（不同实例）看缓存时长常量 `FRESH_TTL_SEC` |
 | 提示 KV 写入超限 | 免费 KV 每天 1000 次写；本 Worker 正常 ≤ 144 次 / 天，除非代码被改成高频写入 | 检查是否改动了缓存写入逻辑；升级 Workers Paid 与 KV 付费可解除 |
 | Workers 请求超免费额度 | 免费 10 万次 / 天是账号级，账号内其它服务也占用 | 控制台 Billing 看用量；升级 Workers Paid（$5/月）；加 WAF 限流；或把实例拆到另一个账号 |

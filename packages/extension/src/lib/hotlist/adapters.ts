@@ -2,12 +2,14 @@
  * 扩展直连热榜源（HotService 第 ③ 层）
  *
  * 微博 / 抖音接口需要 Referer：浏览器 fetch 不能自带，由会话级 DNR 规则补齐；
- * DNR 不可用或直连失败时自动退到 60s 备用源。其余四家公开 JSON 可直接请求。
+ * DNR 不可用或直连失败时自动退到 60s v3 备用源（v2 将于 2027-07-01 停服）。其余四家公开 JSON 可直接请求。
  */
 import {
-  parse60s,
+  parse60sV3List,
   parseBaidu,
   parseBilibili,
+  parseBilibiliAppTrending,
+  parseBilibiliVideos,
   parseDouyin,
   parseToutiao,
   parseWeibo,
@@ -25,7 +27,7 @@ export interface DirectSource {
 export const DIRECT_SOURCES: Record<HotPlatformId, DirectSource[]> = {
   weibo: [
     { id: 'weibo-ajax', url: 'https://weibo.com/ajax/side/hotSearch', parse: parseWeibo },
-    { id: 'weibo-60s', url: 'https://60s.viki.moe/v2/weibo', parse: parse60s },
+    { id: 'weibo-60s-v3', url: 'https://60s.viki.moe/v3/weibo', parse: parse60sV3List },
   ],
   douyin: [
     {
@@ -33,17 +35,32 @@ export const DIRECT_SOURCES: Record<HotPlatformId, DirectSource[]> = {
       url: 'https://www.douyin.com/aweme/v1/web/hot/search/list/?device_platform=webapp&aid=6383&channel=channel_pc_web&detail_list=1',
       parse: parseDouyin,
     },
-    { id: 'douyin-60s', url: 'https://60s.viki.moe/v2/douyin', parse: parse60s },
+    { id: 'douyin-60s-v3', url: 'https://60s.viki.moe/v3/douyin', parse: parse60sV3List },
   ],
   zhihu: [
     { id: 'zhihu-api', url: 'https://api.zhihu.com/topstory/hot-list?limit=20', parse: parseZhihu },
-    { id: 'zhihu-60s', url: 'https://60s.viki.moe/v2/zhihu', parse: parse60s },
+    { id: 'zhihu-60s-v3', url: 'https://60s.viki.moe/v3/zhihu', parse: parse60sV3List },
   ],
   bilibili: [
     {
       id: 'bilibili-search',
       url: 'https://api.bilibili.com/x/web-interface/search/square?limit=20',
       parse: parseBilibili,
+    },
+    {
+      id: 'bilibili-popular',
+      url: 'https://api.bilibili.com/x/web-interface/popular?ps=20&pn=1',
+      parse: parseBilibiliVideos,
+    },
+    {
+      id: 'bilibili-app-trending',
+      url: 'https://app.bilibili.com/x/v2/search/trending/ranking?limit=20',
+      parse: parseBilibiliAppTrending,
+    },
+    {
+      id: 'bilibili-60s-v3',
+      url: 'https://60s.viki.moe/v3/bili',
+      parse: parse60sV3List,
     },
   ],
   baidu: [

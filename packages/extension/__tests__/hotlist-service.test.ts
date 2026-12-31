@@ -22,7 +22,8 @@ function memoryCache(initial: HotBoard[] = []) {
 const ZHIHU_FIXTURE = {
   data: [{ card_id: 'Q_9', target: { title: '知乎新问题' }, detail_text: '100 万热度' }],
 }
-const WEIBO_60S_FIXTURE = { data: [{ title: '微博备用热榜', hot_value_desc: '10 万' }] }
+// 60s v3 直接返回数组（v2 将于 2027-07-01 停服）
+const WEIBO_60S_FIXTURE = [{ title: '微博备用热榜', hot_value_desc: '10 万', url: 'https://s.weibo.com/weibo?q=test' }]
 const BILI_FIXTURE = { code: 0, data: { trending: { list: [{ keyword: 'B站热词', show_name: 'B站热搜第一', heat_score: 500000 }] } } }
 
 describe('HotService 三层降级', () => {
@@ -75,7 +76,7 @@ describe('HotService 三层降级', () => {
     expect(store.get('zhihu')?.source).toBe('direct')
   })
 
-  it('多源顺序回退：主源 500 → 60s 备用源成功', async () => {
+  it('多源顺序回退：主源 500 → 60s v3 备用源成功', async () => {
     const { cache } = memoryCache()
     const calls: string[] = []
     const service = createHotService({
@@ -86,7 +87,7 @@ describe('HotService 三层降级', () => {
       fetch: async url => {
         calls.push(url)
         if (url.includes('weibo.com/ajax/side/hotSearch')) return json({ error: 'Forbidden' }, 500)
-        if (url.includes('60s.viki.moe/v2/weibo')) return json(WEIBO_60S_FIXTURE)
+        if (url.includes('60s.viki.moe/v3/weibo')) return json(WEIBO_60S_FIXTURE)
         throw new Error(`unexpected ${url}`)
       },
     })

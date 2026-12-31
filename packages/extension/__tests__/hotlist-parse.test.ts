@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   formatHeat,
   parse60s,
+  parse60sV3List,
   parseBaidu,
   parseBilibili,
+  parseBilibiliAppTrending,
+  parseBilibiliVideos,
   parseDouyin,
   parseToutiao,
   parseWeibo,
@@ -78,6 +81,64 @@ describe('热榜解析 · 六平台', () => {
     expect(parseBilibili({ code: -412, data: {} })).toEqual([])
   })
 
+  it('60s v3 榜单：数组直接解析（hotValue / hot_value_desc 兼容），去重并截断', () => {
+    const items = parse60sV3List([
+      { id: '1', title: '微博第一', url: 'https://s.weibo.com/weibo?q=1' },
+      { id: '2', title: '抖音热榜', hotValue: 11019240 },
+      { id: '3', title: '微博第一', url: 'x' },
+      { id: '4', title: '带描述热度', hot_value_desc: '10 万' },
+      { id: '5', title: '第五条' },
+    ])
+    expect(items.map(item => item.title)).toEqual(['微博第一', '抖音热榜', '带描述热度', '第五条'])
+    expect(items[0]).toMatchObject({ rank: 1, url: 'https://s.weibo.com/weibo?q=1' })
+    expect(items[1]).toMatchObject({ rank: 2, heat: '1101.9万' })
+    expect(items[2]).toMatchObject({ rank: 3, heat: '10 万' })
+    expect(parse60sV3List({ not: 'array' })).toEqual([])
+  })
+
+  it('B站 App 热搜：data.list 解析，跳过商业条与重复标题', () => {
+    const items = parseBilibiliAppTrending({
+      code: 0,
+      data: {
+        list: [
+          { position: 1, keyword: '2027新年贺词', show_name: '2027新年贺词', is_commercial: '0' },
+          { position: 2, keyword: '商单', show_name: '商业推广', is_commercial: '1' },
+          { position: 3, keyword: 'B站跨年晚会', show_name: 'B站跨年晚会全程回顾', is_commercial: '0' },
+          { position: 4, keyword: '2027新年贺词', show_name: '2027新年贺词', is_commercial: '0' },
+        ],
+      },
+    })
+    expect(items).toHaveLength(2)
+    expect(items[0]).toMatchObject({ rank: 1, title: '2027新年贺词' })
+    expect(items[0].url).toContain('search.bilibili.com')
+    expect(items[1]).toMatchObject({ rank: 2, title: 'B站跨年晚会全程回顾' })
+    expect(parseBilibiliAppTrending({ code: -412, data: {} })).toEqual([])
+  })
+
+  it('B站视频榜（popular / ranking）：data.list 解析，带 bvid 链接与播放热度，标题去重', () => {
+    const items = parseBilibiliVideos({
+      code: 0,
+      data: {
+        list: [
+          { title: '“出生那年，我80岁”——《如果人生反着过》', bvid: 'BV1rv2rzpEYd', stat: { view: 1273866 } },
+          { title: '“出生那年，我80岁”——《如果人生反着过》', bvid: 'BVdup', stat: { view: 99 } },
+          { title: '', bvid: 'BVempty', stat: { view: 10 } },
+          { title: 'Молчание', bvid: 'BV16J1fzYEg1', stat: { view: 3915926 } },
+        ],
+      },
+    })
+    expect(items).toHaveLength(2)
+    expect(items[0]).toMatchObject({
+      rank: 1,
+      title: '“出生那年，我80岁”——《如果人生反着过》',
+      heat: '127.4万',
+      url: 'https://www.bilibili.com/video/BV1rv2rzpEYd',
+    })
+    expect(items[1]).toMatchObject({ rank: 2, title: 'Молчание', heat: '391.6万' })
+    expect(parseBilibiliVideos({ code: 0, data: { list: [] } })).toEqual([])
+    expect(parseBilibiliVideos({ code: -412, data: { list: [{ title: 'x' }] } })).toEqual([])
+  })
+
   it('百度：cards[].content[].content[] 去重并保序', () => {
     const items = parseBaidu({
       success: true,
@@ -124,7 +185,7 @@ describe('热榜解析 · 六平台', () => {
   })
 
   it('异常结构返回空数组，不抛错', () => {
-    for (const parse of [parseWeibo, parseDouyin, parseZhihu, parseBilibili, parseBaidu, parseToutiao, parse60s]) {
+    for (const parse of [parseWeibo, parseDouyin, parseZhihu, parseBilibili, parseBilibiliVideos, parseBilibiliAppTrending, parse60s, parse60sV3List, parseBaidu, parseToutiao]) {
       expect(parse(null)).toEqual([])
       expect(parse({ data: 'oops' })).toEqual([])
       expect(parse({})).toEqual([])

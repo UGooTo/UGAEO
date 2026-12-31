@@ -127,6 +127,87 @@ export function parseBilibili(payload: unknown, limit = 15): HotItem[] {
   return out
 }
 
+/**
+ * 60s API v3 榜单（微博 / 抖音 / 知乎 / B 站）：直接返回数组 [{ id?, title, url?, hotValue? }]
+ * v2 将于 2027-07-01 停止服务，扩展直连与 Worker 的 60s 备用源统一走 v3。
+ */
+export function parse60sV3List(payload: unknown, limit = 15): HotItem[] {
+  const list = Array.isArray(payload) ? payload : asArray(asRecord(payload).data)
+  const out: HotItem[] = []
+  const seen = new Set<string>()
+  for (const raw of list) {
+    const item = asRecord(raw)
+    const title = asText(item.title)
+    if (!title || seen.has(title)) continue
+    seen.add(title)
+    const url = asText(item.url)
+    const desc = asText(item.hot_value_desc)
+    const heat = formatHeat(item.hot ?? item.heat ?? item.hot_value ?? item.hotValue) || desc || undefined
+    out.push({
+      rank: out.length + 1,
+      title,
+      ...(heat ? { heat } : {}),
+      ...(url ? { url } : {}),
+    })
+    if (out.length >= limit) break
+  }
+  return out
+}
+
+/** B 站 App 热搜：app.bilibili.com/x/v2/search/trending/ranking → data.list[]（position / keyword / show_name） */
+export function parseBilibiliAppTrending(payload: unknown, limit = 15): HotItem[] {
+  const body = asRecord(payload)
+  if (body.code !== undefined && Number(body.code) !== 0) return []
+  const list = asArray(asRecord(body.data).list)
+  const out: HotItem[] = []
+  const seen = new Set<string>()
+  for (const raw of list) {
+    const item = asRecord(raw)
+    if (asText(item.is_commercial) === '1') continue
+    const keyword = asText(item.keyword)
+    const title = asText(item.show_name) || keyword
+    if (!title || seen.has(title)) continue
+    seen.add(title)
+    const heat = formatHeat(item.heat_score)
+    out.push({
+      rank: out.length + 1,
+      title,
+      ...(heat ? { heat } : {}),
+      url: `https://search.bilibili.com/all?keyword=${encodeURIComponent(keyword || title)}`,
+    })
+    if (out.length >= limit) break
+  }
+  return out
+}
+
+/**
+ * B 站视频榜（popular / ranking）：data.list[] → HotItem[]
+ * Cloudflare 边缘出口访问 search/square 可能被风控返回 HTTP 412，线上 Worker 改用视频榜兜底。
+ */
+export function parseBilibiliVideos(payload: unknown, limit = 15): HotItem[] {
+  const body = asRecord(payload)
+  if (body.code !== undefined && Number(body.code) !== 0) return []
+  const list = asArray(asRecord(body.data).list)
+  const out: HotItem[] = []
+  const seen = new Set<string>()
+  for (const raw of list) {
+    const item = asRecord(raw)
+    const title = asText(item.title)
+    if (!title || seen.has(title)) continue
+    seen.add(title)
+    const heat = formatHeat(asRecord(item.stat).view)
+    const bvid = asText(item.bvid)
+    out.push({
+      rank: out.length + 1,
+      title,
+      ...(heat ? { heat } : {}),
+      ...(bvid ? { url: `https://www.bilibili.com/video/${bvid}` } : {}),
+    })
+    if (out.length >= limit) break
+  }
+  return out
+}
+
 /** 百度：top.baidu.com/api/board → data.cards[].content[].content[] */
 export function parseBaidu(payload: unknown, limit = 15): HotItem[] {
   const cards = asArray(asRecord(asRecord(payload).data).cards)

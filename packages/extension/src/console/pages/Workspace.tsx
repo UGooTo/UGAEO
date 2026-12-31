@@ -38,6 +38,17 @@ import { loadPotentialHistory } from '../../lib/viral/history'
 
 type Mode = 'article' | 'imagetext'
 
+const STATUS_LABEL: Record<ContentProject['status'], string> = {
+  draft: '草稿',
+  ready: '已定稿',
+  queued: '排队中',
+  publishing: '发布中',
+  published: '已发布',
+  partial: '部分成功',
+  failed: '失败',
+  reviewed: '已复盘',
+}
+
 const GOALS: Array<{ value: ContentGoal | ''; label: string }> = [
   { value: '', label: '不指定目标' },
   { value: 'lead', label: '获客询盘' },
@@ -567,7 +578,7 @@ export function WorkspacePage() {
                     >
                       {project.title || '未命名内容'}
                     </button>
-                    <span className="text-muted-foreground">{project.status}</span>
+                    <span className="text-muted-foreground">{STATUS_LABEL[project.status] || project.status}</span>
                     <span className="text-muted-foreground">{formatRelative(project.updatedAt)}</span>
                     <button className="text-primary hover:underline" onClick={() => navigate(`/project/${project.id}`)}>
                       打开 <ArrowRight className="inline h-3 w-3" />

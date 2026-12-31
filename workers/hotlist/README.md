@@ -16,7 +16,8 @@
 | GET | `/health` | `{ ok, service: 'ugaeo-hotlist', platforms, kv, edgeCache, forceIntervalSec }` |
 | GET | `/hot?platforms=weibo,douyin,zhihu,bilibili,baidu,toutiao&force=0` | `{ ok, fetchedAt, boards: { [platform]: { platform, name, items, fetchedAt, source, stale?, error? } } }` |
 
-- 每平台按上游优先级试源（5s 超时，最多 2 源；微博 / 抖音 / 知乎带 60s 备用源），解析失败自动换下一个源。
+- 每平台按上游优先级试源（5s 超时，最多 4 源；微博 / 抖音 / 知乎主源为各自官方接口，备用为 60s v3；B 站默认顺序 app 热搜 → 60s v3 → 官方 popular → 官方 ranking），解析失败自动换下一个源。
+- **B 站说明**：Cloudflare 出口访问 `api/app.bilibili.com` 会被风控 HTTP 412，60s 公共实例对 Worker 出口 403，因此默认配置下 Worker 端 `boards.bilibili` 为空（`error` 列出各源原因）；扩展检测到空平台会自动改走本机直连补位。要给 Worker 端 B 站也供数，自部署 60s 或自有代理后在 `wrangler.toml` 配置 `[vars] BILI_SOURCE_URL = "https://your-60s.example.com/v3/bili"`（返回 60s v3 数组）。
 - `platforms` 只认六个平台 id 并去重；仅允许 GET / OPTIONS。
 - 不读取 / 不返回任何用户数据，不记 IP 日志；CORS `*`，只做公开榜单聚合。
 
@@ -28,7 +29,7 @@
 | last-good | KV `hot:last:{platform}` 24 小时兜底；**每平台每小时最多写一次**（6 平台 ≤ 144 次写 / 天） |
 | 强制刷新节流 | `force=1` 每平台 60 秒内只生效一次（`FORCE_MIN_INTERVAL_MS`） |
 | 上游合并 | 同平台同模式并发请求合并（`inflight`），只发一次上游 |
-| 降级 | 上游全失败 → 未过期边缘缓存 → KV last-good（`stale: true`）→ 空 + error |
+| 降级 | 上游全失败 → 未过期边缘缓存 → KV last-good（`stale: true`）→ 空 + error（多个源时 `error` 用 ` | ` 连接每个源的失败原因） |
 | 无 KV / 无 Cache API 环境 | KV 未绑定时退化为「边缘缓存 + 实时聚合」；无 Cache API 时自动改写 KV fresh |
 
 ## 部署
