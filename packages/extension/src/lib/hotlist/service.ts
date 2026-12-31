@@ -24,8 +24,8 @@ import {
   HOTLIST_PROXY_TIMEOUT_MS,
   HOTLIST_STALE_MS,
   HOTLIST_TTL_MS,
-  HOTLIST_WORKER_ORIGIN,
 } from './config'
+import { normalizeWorkerOrigin, readEffectiveWorkerOrigin } from './worker-origin'
 
 export interface HotCachePort {
   get(platform: HotPlatformId): Promise<HotBoard | null>
@@ -84,8 +84,17 @@ export function createHotService(deps: HotServiceDeps = {}) {
   const fetchImpl = deps.fetch || defaultFetch
   const now = deps.now || (() => Date.now())
   const cache = deps.cache || IDB_CACHE
-  const workerOrigin = (deps.workerOrigin !== undefined ? deps.workerOrigin : HOTLIST_WORKER_ORIGIN).replace(/\/+$/, '')
   const ensureHeaderRules = deps.ensureHeaderRules || ensureHotlistHeaderRules
+
+  // v5.2.1：Worker 地址在每次抓取时解析——本机设置（设置 → 平台维护 → 热榜服务）优先，构建默认值兜底；
+  // 单测可直接注入 deps.workerOrigin（'' 表示明确关闭 Worker）。
+  async function resolveWorkerOrigin(): Promise<string> {
+    if (deps.workerOrigin !== undefined) {
+      const normalized = normalizeWorkerOrigin(deps.workerOrigin)
+      return normalized.ok ? normalized.origin : ''
+    }
+    return readEffectiveWorkerOrigin()
+  }
 
   let proxyDownUntil = 0
   const lastForceAt = new Map<HotPlatformId, number>()
@@ -106,8 +115,8 @@ export function createHotService(deps: HotServiceDeps = {}) {
     }
   }
 
-  function fetchProxy(platforms: HotPlatformId[], force: boolean): Promise<Partial<Record<HotPlatformId, HotBoard>>> {
-    const key = `${platforms.join(',')}|${force ? '1' : '0'}`
+  function fetchProxy(workerOrigin: string, platforms: HotPlatformId[], force: boolean): Promise<Partial<Record<HotPlatformId, HotBoard>>> {
+    const key = `${workerOrigin}|${platforms.join(',')}|${force ? '1' : '0'}`
     const existing = proxyInflight.get(key)
     if (existing) return existing
     const task = (async () => {
@@ -180,11 +189,12 @@ export function createHotService(deps: HotServiceDeps = {}) {
 
     if (force) for (const platform of pending) lastForceAt.set(platform, t)
 
-    // ② Worker 代理（可选）
+    // ② Worker 代理（可选：自建 / 企业 / 公共实例，地址可在设置页配置）
     let remaining = [...pending]
+    const workerOrigin = await resolveWorkerOrigin()
     if (workerOrigin && t >= proxyDownUntil) {
       try {
-        const boards = await fetchProxy(remaining, force)
+        const boards = await fetchProxy(workerOrigin, remaining, force)
         const hit = remaining.filter(platform => Boolean(boards[platform]))
         if (!hit.length && remaining.length) throw new Error('热榜代理未返回数据')
         for (const platform of hit) {

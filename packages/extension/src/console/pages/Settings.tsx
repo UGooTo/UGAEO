@@ -16,6 +16,7 @@ import { UsageMeter } from '../components/UsageMeter'
 import { PlaybookPanel } from '../components/PlaybookPanel'
 import { getAISettings, saveAISettings } from '../../lib/ai-settings'
 import { BackupPanel } from '../components/BackupPanel'
+import { HotServiceSettings } from '../components/HotServiceSettings'
 
 type Tab = 'platforms' | 'groups' | 'ai' | 'usage' | 'playbook' | 'backup' | 'maintenance'
 
@@ -316,8 +317,9 @@ export function SettingsPage() {
         <section className="uga-card p-5">
           <h2 className="mb-2 flex items-center gap-1.5 text-sm font-medium"><Save className="h-4 w-4" /> 平台维护</h2>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            登录态与发布能力由适配器自动检测；发布失败时结果里会直接写出停在哪一页。深度体检与自检报告将在后续版本收进这里。
+            登录态与发布能力由适配器自动检测；发布失败时结果里会直接写出停在哪一页。热榜服务地址也在本页配置。
           </p>
+          <HotServiceSettings />
         </section>
       )}
     </div>

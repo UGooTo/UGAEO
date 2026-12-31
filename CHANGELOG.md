@@ -6,6 +6,13 @@
 
 ## Unreleased
 
+### 定位纠偏（v5.2.1）：开源多租户口径 + 热榜服务运行时配置 + Worker 公共实例加固
+- **定位口径**：明确本工具开源、面向个人 / 企业 / 公司、开源后使用人数不确定；删除「免费额度够个人使用」「0 元」「所有用户共用一份缓存」等不成立的假设，文档统一按三种角色（普通使用者 / 自部署者 / 公共实例）与四档规模（个人试用 / 小团队与公司内部 / 中型企业与社区 / 全网公共实例）说明请求量、KV 写入、付费建议与账号级额度共享
+- **扩展运行时地址**：新增 `lib/hotlist/worker-origin.ts`——地址规整（只收 `https://`，仅本机调试允许 `http://localhost` / `127.0.0.1`，去结尾斜杠，拒绝带账号密码）、本机设置（`chrome.storage.local` 键 `ugaeo_hotlist_worker_origin`）优先于构建默认 `HOTLIST_WORKER_ORIGIN`、清除回退默认、`probeWorkerOrigin` 校验 `/health` 的 `service=ugaeo-hotlist`；`HotService` 每次抓取动态解析地址（开源默认空 = 直连 + 本机缓存，不写死任何个人地址）；新增「设置 → 平台维护 → 热榜服务（可选）」组件 `HotServiceSettings`：当前生效地址与来源、测试连接（显示平台数 / 边缘缓存 / KV）、保存、恢复默认
+- **Worker 公共实例加固**（`workers/hotlist`）：fresh 榜单缓存迁到 Cache API 边缘缓存 600s（不占 KV 写入），KV 只存 last-good 且每平台每小时最多写一次（6 平台 ≤144 次写/天；原实现每次抓取写 2 次约 1728 次/天会超免费 KV 写入），无 Cache API 时才退回 KV fresh；`force=1` 每平台 60 秒节流；`platforms` 去重；失败依次回未过期边缘缓存、KV last-good；`/health` 新增 `edgeCache` 与 `forceIntervalSec`；本地 `wrangler dev` 实测 `/health` 返回 `edgeCache:true`、二次普通请求命中缓存、60 秒内重复 force 被节流
+- **文档**：重写 `docs/Cloudflare部署教程-热榜Worker.md` 为开源多租户版（三种角色、成本与容量四档、账号级额度提醒、运行时接入设置页、企业定制默认值、公共实例 WAF 限流 / 费用告警 / 域名 / 回滚清单、常见问题）；更新 `workers/hotlist/README.md`、`docs/补充开发方案-v5` §3 与 §12、`docs/功能清单.md`
+- **测试**：core 390 例不变、extension 384 例（+16，新增 `hotlist-worker-origin.test.ts`：地址规整、本机设置优先与回退、测试连接、HotService 运行时抓取 / 无地址走直连、Worker 加固与设置页守卫）全过；typecheck、bundle、crx 通过（安装包 1.30MB）
+
 ### V5-2 第一阶段：爆款文章模板 + 潜力自检 + 校准 + 标题候选
 - `core/viral` 新增 `rules`（内容平台写作画像 `VIRAL_PLATFORM_PROFILES`：标题长度区间、偏好词、AI 调性提示；`WRITE_PLATFORMS`；`TEMPLATE_KIND_LABEL`；标题党 / CTA / 案例 / FAQ 词表；`ARTICLE_LENGTH_OPTIONS` 三档篇幅）、`potential`（`checkPotential` 五维规则：热点势能 25 / 平台契合 20 / 标题力 20 / 内容结构 20 / 账号历史 15；等级 ≥80 高、≥60 中、其余低；理由按维度轮流取 ≤4 条、改法 ≤3 条；分数与五维明细折叠展示；`scoreTitleStrength` 输出 0–100 标题力；`levelOfScore`）、`calibrate`（`readPotentialCheck`、`buildCalibrationSamples`、`spearmanCorrelation`、`evaluateCalibration`：样本 ≥10 才出分组结论、ρ<0.2 提示分数仅作改稿参考；`computeTemplateStats` 按 `meta.templateId` 回算已用次数 / 平均阅读 / 平均线索）
 - 生成升级 `ai/illustrated`：`ArticlePipelineInput` 新增 `template`（标题公式 / 结构骨架 / 开头钩子 / 结尾引导分别给出写作要求）、`hotContext`（平台名 + 排名 + 禁止硬蹭）、`platform`（平台调性与标题长度）、`length`（短 800–1200 / 中 1500–2200 / 长 2500–3500，默认中；小节数随篇幅 3/4/5，显式 `sections` 优先）、`titles`（要求 3 个候选标题）；`parseArticlePipeline` 解析 `titles`（去引号、去重、过滤主标题 / 空串 / 超长）；不传新字段时提示词与返回形状保持旧版；后台 `illustrated` 任务透传新字段
