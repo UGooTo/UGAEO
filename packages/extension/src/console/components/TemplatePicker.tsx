@@ -50,16 +50,12 @@ export function TemplatePicker({ templates, stats, value, onChange, disabled }: 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] font-medium">写作模板（可选）</span>
+        <span className="text-[11px] font-semibold text-foreground">写作模板（可选）</span>
         {FILTERS.map(item => (
           <button
             key={item.id}
             type="button"
-            className={`rounded-full border px-2 py-0.5 text-[10.5px] ${
-              filter === item.id
-                ? 'border-primary/50 bg-primary/10 text-primary'
-                : 'text-muted-foreground hover:bg-muted/50'
-            }`}
+            className={filter === item.id ? 'uga-pill-active' : 'uga-pill'}
             onClick={() => setFilter(item.id)}
           >
             {item.label}

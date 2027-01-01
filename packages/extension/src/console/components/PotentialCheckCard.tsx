@@ -44,8 +44,8 @@ export function PotentialCheckCard({ check, onAction, footer, defaultOpen = fals
   return (
     <section className="uga-card p-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 text-sm font-medium">
-          <Gauge className="h-3.5 w-3.5 text-primary" /> 潜力自检
+        <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+          <span className="uga-icon-tile h-7 w-7 rounded-lg"><Gauge className="h-3.5 w-3.5" /></span> 潜力自检
         </h2>
         <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${style.badge}`}>
           {POTENTIAL_LEVEL_LABEL[check.level]}

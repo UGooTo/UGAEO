@@ -89,6 +89,7 @@
     {
       "resources": [
         "assets/*",
+        "src/popup/index.html",
         "src/editor/index.html",
         "src/sync-dialog/index.html",
         "inject-api.js"

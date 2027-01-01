@@ -11,6 +11,22 @@ import { UpdateNotice } from './UpdateNotice'
 import { NAV } from '../lib/nav'
 import { useConsoleStore } from '../lib/store'
 
+/** 打开扩展弹窗：优先让后台开一个小窗口，失败时退到标签页，避免「点了没反应」 */
+async function openExtensionPopup() {
+  const manifest = chrome.runtime.getManifest() as { action?: { default_popup?: string } }
+  const fallbackPath = manifest.action?.default_popup || 'src/popup/index.html'
+  const fallbackUrl = /^https?:\/\//i.test(fallbackPath) ? fallbackPath : chrome.runtime.getURL(fallbackPath)
+  try {
+    const response = (await chrome.runtime.sendMessage({ type: 'OPEN_SYNC_PAGE' })) as
+      | { success?: boolean; error?: string }
+      | undefined
+    if (response?.success) return
+  } catch {
+    // 后台不可用（例如扩展刚重载）时继续走兜底
+  }
+  await chrome.tabs.create({ url: fallbackUrl }).catch(() => {})
+}
+
 function TopBar() {
   const location = useLocation()
   const current =
@@ -22,28 +38,34 @@ function TopBar() {
   const busy = loadingPlatforms || checkingAll
 
   return (
-    <header className="flex items-center justify-between gap-4 border-b bg-background/80 px-8 py-4 backdrop-blur">
-      <div>
-        <h1 className="text-lg font-semibold">{current.label}</h1>
-        <p className="text-xs text-muted-foreground">{current.desc}</p>
+    <header className="uga-topbar">
+      <div className="min-w-0">
+        <div className="flex items-center gap-2 text-[10.5px] font-medium uppercase tracking-[0.18em] text-primary/80">
+          <span className="inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
+          UG·AEO 控制台
+          <span className="text-muted-foreground/50">/</span>
+          <span className="text-muted-foreground/80">{current.label}</span>
+        </div>
+        <h1 className="mt-1 truncate text-lg font-semibold tracking-tight">{current.label}</h1>
+        <p className="truncate text-xs text-muted-foreground">{current.desc}</p>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-shrink-0 items-center gap-2">
         <UpdateNotice />
         <button
-          className="uga-btn-secondary"
+          className="uga-btn-secondary px-3 py-2 text-xs"
           onClick={() => refreshPlatforms(true)}
           disabled={busy}
           title="重新检测所有平台登录状态"
         >
-          <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
           {busy ? '检测中' : '检测登录态'}
         </button>
         <button
-          className="uga-btn-ghost"
-          onClick={() => chrome.runtime.sendMessage({ type: 'OPEN_SYNC_PAGE' }).catch(() => {})}
+          className="uga-btn-ghost px-3 py-2 text-xs"
+          onClick={() => void openExtensionPopup()}
           title="打开扩展弹窗"
         >
-          <Settings2 className="h-4 w-4" />
+          <Settings2 className="h-3.5 w-3.5" />
           扩展弹窗
         </button>
       </div>
@@ -64,20 +86,25 @@ function NoticeBar() {
 
   const tone =
     notice.kind === 'ok'
-      ? 'border-green-200 bg-green-50 text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-300'
+      ? 'border-emerald-200/80 bg-emerald-50/95 text-emerald-800 shadow-[0_16px_36px_-22px_rgba(5,150,105,0.55)]'
       : notice.kind === 'error'
-        ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
-        : 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300'
+        ? 'border-rose-200/80 bg-rose-50/95 text-rose-700 shadow-[0_16px_36px_-22px_rgba(225,29,72,0.5)]'
+        : 'border-sky-200/80 bg-sky-50/95 text-sky-800 shadow-[0_16px_36px_-22px_rgba(2,132,199,0.5)]'
 
   const Icon = notice.kind === 'ok' ? CheckCircle2 : notice.kind === 'error' ? AlertTriangle : Info
 
   return (
-    <div className={`mx-8 mt-4 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${tone}`}>
-      <Icon className="mt-0.5 h-4 w-4 flex-shrink-0" />
-      <span className="flex-1">{notice.text}</span>
-      <button onClick={() => setNotice(null)} className="opacity-60 hover:opacity-100">
-        <X className="h-4 w-4" />
-      </button>
+    <div className="pointer-events-none fixed right-6 top-5 z-50 w-[min(420px,calc(100vw-3rem))]">
+      <div
+        className={`pointer-events-auto flex items-start gap-2 rounded-2xl border px-3.5 py-3 text-xs backdrop-blur ${tone}`}
+        role="status"
+      >
+        <Icon className="mt-0.5 h-4 w-4 flex-shrink-0" />
+        <span className="min-w-0 flex-1 leading-relaxed">{notice.text}</span>
+        <button onClick={() => setNotice(null)} className="opacity-60 transition-opacity hover:opacity-100" aria-label="关闭提示">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   )
 }
@@ -117,10 +144,12 @@ function AIStatusCard() {
 
   return (
     <>
-      <div className="mx-3 mb-2 rounded-lg border bg-background p-3 text-xs">
+      <div className="uga-sidebar-card mx-3 mb-2.5">
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 font-medium">
-            <Sparkles className={`h-3.5 w-3.5 ${ready ? 'text-violet-500' : 'text-muted-foreground'}`} />
+          <span className="flex items-center gap-1.5 text-xs font-medium text-white">
+            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-white/12">
+              <Sparkles className={`h-3 w-3 ${ready ? 'text-sky-200' : 'text-sky-100/60'}`} />
+            </span>
             AI 能力
           </span>
           <Switch3D
@@ -132,28 +161,28 @@ function AIStatusCard() {
         </div>
 
         {ready ? (
-          <>
-            <div className="mt-1.5 flex items-start gap-1">
-              <div className="min-w-0 flex-1 space-y-0.5 text-[10.5px] text-muted-foreground">
-                <span className="block truncate" title={settings?.model}>
-                  文本 · {settings?.model}
-                </span>
-                <span className="block truncate" title={settings?.imageModel || '未选生图模型'}>
-                  生图 · {settings?.imageModel || '未选'}
-                </span>
-              </div>
-              <button
-                onClick={() => setDialogOpen(true)}
-                className="flex-shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                title="调整模型"
-              >
-                <Settings2 className="h-3.5 w-3.5" />
-              </button>
+          <div className="mt-2 flex items-start gap-1">
+            <div className="min-w-0 flex-1 space-y-1 text-[10.5px] text-sky-100/70">
+              <span className="flex items-center gap-1.5 truncate" title={settings?.model}>
+                <span className="h-1 w-1 rounded-full bg-emerald-300" />
+                文本 · {settings?.model}
+              </span>
+              <span className="flex items-center gap-1.5 truncate" title={settings?.imageModel || '未选生图模型'}>
+                <span className={`h-1 w-1 rounded-full ${settings?.imageModel ? 'bg-emerald-300' : 'bg-sky-100/40'}`} />
+                生图 · {settings?.imageModel || '未选'}
+              </span>
             </div>
-          </>
+            <button
+              onClick={() => setDialogOpen(true)}
+              className="flex-shrink-0 rounded-lg p-1 text-sky-100/70 transition-colors hover:bg-white/10 hover:text-white"
+              title="调整模型"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
         ) : (
           <>
-            <p className="mt-1.5 leading-relaxed text-muted-foreground">
+            <p className="mt-1.5 text-[10.5px] leading-relaxed text-sky-100/65">
               {enabled ? '还差 API Key 或模型，补全后即可使用' : '接入官方鱼骨API后可用一键成稿、改写与配图'}
             </p>
             {/* 这里是控制台里唯一的配置入口，做成实心按钮，别再藏成一行小字 */}
@@ -185,62 +214,83 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-full">
-      <aside className="flex w-60 flex-shrink-0 flex-col border-r bg-muted/30">
-        <div className="flex items-center gap-2.5 px-5 py-5">
-          <img src="/assets/icon-48.png" alt="UG·AEO" className="h-8 w-8 rounded-lg" />
-          <div>
-            <div className="text-sm font-semibold leading-tight">UG·AEO鱼骨</div>
-            <div className="text-[11px] text-muted-foreground">多平台运维控制台</div>
+      <aside className="uga-sidebar flex w-[264px] flex-shrink-0 flex-col">
+        <div className="flex items-center gap-3 px-5 pb-5 pt-6">
+          <div className="relative">
+            <img src="/assets/icon-48.png" alt="UG·AEO" className="h-10 w-10 rounded-2xl shadow-lg ring-1 ring-white/25" />
+            <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[hsl(214_74%_16%)] bg-sky-300" />
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold tracking-tight text-white">UG·AEO鱼骨</div>
+            <div className="mt-0.5 truncate text-[10.5px] text-sky-100/60">多平台智能增长控制台</div>
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3">
+        <div className="px-5 pb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-sky-200/45">工作区</div>
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3">
           {NAV.map(item => (
             <NavLink
               key={item.to}
               to={item.to}
               end={item.to === '/'}
               className={({ isActive }) =>
-                `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${
+                `group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-200 ${
                   isActive
-                    ? 'bg-background shadow-sm ring-1 ring-border'
-                    : 'text-muted-foreground hover:bg-background/70 hover:text-foreground'
+                    ? 'bg-white/12 text-white shadow-sm ring-1 ring-white/15'
+                    : 'text-sky-100/70 hover:bg-white/8 hover:text-white'
                 }`
               }
             >
-              <item.icon className="h-4 w-4" />
-              {item.label}
+              {({ isActive }) => (
+                <>
+                  <span
+                    className={`absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-sky-300 transition-opacity ${
+                      isActive ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  />
+                  <span
+                    className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      isActive ? 'bg-white/14 text-white' : 'bg-white/5 text-sky-100/70 group-hover:bg-white/10 group-hover:text-white'
+                    }`}
+                  >
+                    <item.icon className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                </>
+              )}
             </NavLink>
           ))}
         </nav>
 
-        <AIStatusCard />
+        <div className="mt-3 space-y-2.5">
+          <AIStatusCard />
 
-        <div className="m-3 rounded-lg border bg-background p-3 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">登录状态</span>
-            <span className="font-medium">
-              {authedCount}/{platformCount}
-            </span>
+          <div className="uga-sidebar-card mx-3 mb-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10.5px] text-sky-100/65">登录状态</span>
+              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium tabular-nums text-white">
+                {authedCount}/{platformCount}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/12">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-sky-300 to-white transition-all"
+                style={{ width: `${platformCount ? (authedCount / platformCount) * 100 : 0}%` }}
+              />
+            </div>
+            <p className="mt-2 text-[10.5px] leading-relaxed text-sky-100/55">
+              状态由各平台 Cookie 实测得出，不读取浏览器登录缓存。
+            </p>
           </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full bg-primary transition-all"
-              style={{ width: `${platformCount ? (authedCount / platformCount) * 100 : 0}%` }}
-            />
-          </div>
-          <p className="mt-2 leading-relaxed text-muted-foreground">
-            状态由各平台 Cookie 实测得出，并非浏览器登录缓存。
-          </p>
+
+          <QuickStartGuide />
         </div>
-
-        <QuickStartGuide />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
         <NoticeBar />
-        <main className="flex-1 overflow-y-auto px-8 py-6">
+        <main className="flex-1 overflow-y-auto px-8 py-7">
           {/* 用 flex 撑满高度：AI 对话这类需要垂直居中的页面才有确定的可用高度 */}
           <div className="mx-auto flex min-h-full w-full max-w-[1320px] flex-col">{children}</div>
         </main>

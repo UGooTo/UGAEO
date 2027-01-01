@@ -8,15 +8,15 @@ const STEPS: Array<{ title: string; desc: string }> = [
   },
   {
     title: '开始创作',
-    desc: '到「创作」选长文或图文卡片，输入主题（可填目标读者与目标），生成后进入工作台：改稿、看采信分、按建议修复。',
+    desc: '到「创作」选爆款文章或爆款图文，输入主题（可填读者、平台与篇幅），生成后进入工作台：套模板、看潜力自检、改稿与配图。',
   },
   {
     title: '攒一份自己的知识库',
-    desc: '到「知识库」粘贴资料、导入文件（docx / pdf / md / HTML）或抓取当前页，也可以让 AI 整理品牌档案；创作时勾选「参考我的知识库」就会自动引用。',
+    desc: '到「知识库」粘贴资料、导入文件（docx / pdf / md / HTML）或抓取当前页，也可以让 AI 整理品牌档案；创作时在「知识库引用」选择全部 / 指定资料，生成会自动附上引用来源。',
   },
   {
     title: '去发布',
-    desc: '在工作台点「发布」，选平台组、看预检结果，存草稿或立即发布；图文卡片还能一键导出图片包。',
+    desc: '在工作台点「发布」，选平台组、看预检结果，存草稿或立即发布；爆款图文还能一键导出图片包。',
   },
   {
     title: '看效果与复盘',
@@ -46,32 +46,36 @@ export function QuickStartGuide() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="mx-3 mb-3 flex items-center gap-2 rounded-lg border bg-background px-3 py-2.5 text-left text-xs transition-colors hover:bg-muted/50"
+        className="mx-3 mb-3 flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.06] px-3 py-2.5 text-left text-xs text-sky-50 transition-colors hover:border-white/20 hover:bg-white/[0.12]"
       >
-        <BookOpen className="h-4 w-4 flex-shrink-0 text-primary" />
-        <span className="min-w-0 flex-1">
-          <span className="block font-medium">一分钟上手操作指南</span>
-          <span className="block text-[10.5px] text-muted-foreground">5 步跑通创作 → 发布 → 复盘</span>
+        <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-white/12">
+          <BookOpen className="h-3.5 w-3.5 text-sky-100" />
         </span>
-        <ArrowUpRight className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[11.5px] font-medium text-white">一分钟上手操作指南</span>
+          <span className="block text-[10px] text-sky-100/60">5 步跑通创作 → 发布 → 复盘</span>
+        </span>
+        <ArrowUpRight className="h-3.5 w-3.5 flex-shrink-0 text-sky-100/60" />
       </button>
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[hsl(215_56%_10%_/_0.55)] p-4 backdrop-blur-sm"
           onClick={() => setOpen(false)}
           role="dialog"
           aria-modal="true"
           aria-label="一分钟上手操作指南"
         >
           <div
-            className="w-full max-w-lg rounded-xl border bg-background p-5 shadow-xl"
+            className="w-full max-w-lg rounded-2xl border bg-card p-6 shadow-[0_30px_70px_-30px_rgba(11,37,69,0.55)]"
             onClick={event => event.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="flex items-center gap-1.5 text-base font-semibold">
-                  <BookOpen className="h-4 w-4 text-primary" />
+                <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+                  <span className="uga-icon-tile h-8 w-8">
+                    <BookOpen className="h-4 w-4" />
+                  </span>
                   一分钟上手操作指南
                 </h2>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -90,7 +94,7 @@ export function QuickStartGuide() {
             <ol className="mt-4 space-y-3">
               {STEPS.map((step, index) => (
                 <li key={step.title} className="flex items-start gap-3">
-                  <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10.5px] font-semibold text-primary">
+                  <span className="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-skydeep text-[10.5px] font-semibold text-white shadow-sm">
                     {index + 1}
                   </span>
                   <div className="min-w-0 flex-1">

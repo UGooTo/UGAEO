@@ -4,49 +4,65 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    /* —— 海洋蓝 × 天空深蓝（2027-01-02 WEB-UI 重塑） —— */
+    --background: 206 62% 97%;
+    --foreground: 215 56% 15%;
+    --muted: 207 46% 93%;
+    --muted-foreground: 214 22% 47%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
+    --popover-foreground: 215 56% 15%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --primary: 142.1 76.2% 36.3%;
-    --primary-foreground: 355.7 100% 97.3%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --ring: 142.1 76.2% 36.3%;
-    --radius: 0.6rem;
+    --card-foreground: 215 56% 15%;
+    --border: 210 42% 88%;
+    --input: 210 40% 84%;
+    --primary: 204 90% 42%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 208 58% 95%;
+    --secondary-foreground: 214 68% 24%;
+    --accent: 205 84% 94%;
+    --accent-foreground: 214 68% 24%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --ring: 204 90% 42%;
+    --radius: 0.9rem;
+    /* 品牌色阶：海洋蓝 → 天空深蓝 */
+    --ocean: 204 90% 42%;
+    --ocean-soft: 204 92% 94%;
+    --sky-deep: 211 80% 30%;
+    --sky-deep-soft: 212 74% 93%;
+    --navy: 217 62% 12%;
+    --success: 158 68% 36%;
+    --warning: 33 92% 46%;
   }
 
   @media (prefers-color-scheme: dark) {
     :root {
-      --background: 222.2 47.4% 8%;
-      --foreground: 210 40% 96%;
-      --muted: 217.2 32.6% 15%;
-      --muted-foreground: 215 20.2% 66%;
-      --popover: 222.2 47.4% 10%;
-      --popover-foreground: 210 40% 96%;
-      --card: 222.2 47.4% 11%;
-      --card-foreground: 210 40% 96%;
-      --border: 217.2 32.6% 20%;
-      --input: 217.2 32.6% 20%;
-      --primary: 142.1 70% 45%;
-      --primary-foreground: 144.9 80.4% 6%;
-      --secondary: 217.2 32.6% 17.6%;
-      --secondary-foreground: 210 40% 96%;
-      --accent: 217.2 32.6% 17.6%;
-      --accent-foreground: 210 40% 96%;
-      --destructive: 0 62.8% 50.6%;
-      --destructive-foreground: 210 40% 98%;
-      --ring: 142.4 71.8% 40%;
+      --background: 217 52% 8%;
+      --foreground: 207 45% 95%;
+      --muted: 217 38% 15%;
+      --muted-foreground: 213 24% 68%;
+      --popover: 217 46% 10%;
+      --popover-foreground: 207 45% 95%;
+      --card: 217 46% 11%;
+      --card-foreground: 207 45% 95%;
+      --border: 217 36% 20%;
+      --input: 217 36% 23%;
+      --primary: 204 90% 56%;
+      --primary-foreground: 217 60% 8%;
+      --secondary: 217 38% 17%;
+      --secondary-foreground: 207 45% 95%;
+      --accent: 214 42% 19%;
+      --accent-foreground: 207 45% 95%;
+      --destructive: 0 64% 52%;
+      --destructive-foreground: 0 0% 100%;
+      --ring: 204 90% 56%;
+      --ocean: 204 90% 56%;
+      --ocean-soft: 214 45% 20%;
+      --sky-deep: 210 80% 62%;
+      --sky-deep-soft: 216 44% 20%;
+      --navy: 220 60% 6%;
+      --success: 158 62% 46%;
+      --warning: 36 92% 56%;
     }
   }
 
@@ -63,38 +79,371 @@
   body {
     @apply bg-background text-foreground antialiased;
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
       'Microsoft YaHei', sans-serif;
+    letter-spacing: -0.003em;
+    background-image:
+      radial-gradient(1100px 560px at 88% -12%, hsl(204 90% 42% / 0.10), transparent 62%),
+      radial-gradient(900px 520px at -8% 112%, hsl(211 80% 30% / 0.08), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: hsl(204 90% 42% / 0.18);
   }
 }
 
 @layer components {
+  /* —— 基础容器 —— */
   .uga-card {
-    @apply rounded-xl border bg-card text-card-foreground;
+    @apply relative rounded-2xl border bg-card text-card-foreground;
+    box-shadow: 0 1px 2px hsl(215 56% 15% / 0.04), 0 10px 30px -22px hsl(215 56% 15% / 0.28);
   }
 
-  .uga-chip {
-    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium;
+  .uga-card-hover {
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
   }
 
+  .uga-card-hover:hover {
+    transform: translateY(-2px);
+    border-color: hsl(var(--primary) / 0.32);
+    box-shadow: 0 2px 4px hsl(215 56% 15% / 0.05), 0 18px 38px -22px hsl(204 90% 42% / 0.45);
+  }
+
+  .uga-panel {
+    @apply rounded-2xl border bg-card;
+    box-shadow: 0 1px 2px hsl(215 56% 15% / 0.04), 0 8px 24px -20px hsl(215 56% 15% / 0.25);
+  }
+
+  /* 深蓝 → 海洋蓝渐变主视觉面板（总控台问候、工作台上头） */
+  .uga-hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: 1.5rem;
+    color: #ffffff;
+    background-image: linear-gradient(128deg, hsl(214 78% 24%) 0%, hsl(207 84% 34%) 46%, hsl(199 90% 46%) 100%);
+    box-shadow: 0 22px 48px -28px hsl(211 80% 30% / 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+
+  .uga-hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      radial-gradient(440px 260px at 88% 8%, rgba(255, 255, 255, 0.22), transparent 66%),
+      radial-gradient(380px 220px at 6% 112%, rgba(125, 211, 252, 0.30), transparent 62%);
+  }
+
+  .uga-hero::after {
+    content: '';
+    position: absolute;
+    right: -70px;
+    top: -80px;
+    width: 300px;
+    height: 300px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    pointer-events: none;
+  }
+
+  .uga-hero > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .uga-glass {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(8px);
+  }
+
+  .uga-glass-hover {
+    transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+  }
+
+  .uga-glass-hover:hover {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.32);
+    transform: translateY(-1px);
+  }
+
+  /* —— 文字层级 —— */
+  .uga-eyebrow {
+    @apply text-[11px] font-semibold uppercase;
+    letter-spacing: 0.16em;
+    color: hsl(var(--primary));
+  }
+
+  .uga-page-title {
+    @apply text-[22px] font-semibold;
+    line-height: 1.28;
+    letter-spacing: -0.02em;
+  }
+
+  .uga-page-desc {
+    @apply mt-1 text-xs leading-relaxed text-muted-foreground;
+  }
+
+  .uga-section-title {
+    @apply flex items-center gap-2 text-sm font-semibold;
+    letter-spacing: -0.01em;
+  }
+
+  .uga-panel-head {
+    @apply flex items-center justify-between gap-2;
+  }
+
+  .uga-link {
+    @apply text-[11px] font-medium text-primary transition-colors hover:text-[hsl(211_80%_30%)];
+  }
+
+  .uga-muted-link {
+    @apply flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-primary;
+  }
+
+  /* —— 图标底座 —— */
+  .uga-icon-tile {
+    @apply flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl;
+    background-image: linear-gradient(135deg, hsl(var(--ocean-soft)), hsl(var(--sky-deep-soft)));
+    color: hsl(var(--sky-deep));
+    box-shadow: inset 0 0 0 1px hsl(var(--primary) / 0.12);
+  }
+
+  .uga-icon-tile-solid {
+    @apply flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg;
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+  }
+
+  /* —— 按钮 —— */
   .uga-btn {
-    @apply inline-flex flex-shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex flex-shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium transition-all duration-150 disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .uga-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px hsl(var(--ring) / 0.28);
   }
 
   .uga-btn-primary {
-    @apply uga-btn bg-primary text-primary-foreground hover:opacity-90;
+    @apply uga-btn text-white;
+    background-image: linear-gradient(135deg, hsl(204 92% 44%) 0%, hsl(211 82% 32%) 100%);
+    box-shadow: 0 10px 22px -14px hsl(204 90% 42% / 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+
+  .uga-btn-primary:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+  }
+
+  .uga-btn-primary:active {
+    transform: translateY(0);
+    filter: brightness(0.98);
   }
 
   .uga-btn-secondary {
-    @apply uga-btn border bg-background hover:bg-muted;
+    @apply uga-btn border bg-card text-foreground;
+    box-shadow: 0 1px 2px hsl(215 56% 15% / 0.04);
+  }
+
+  .uga-btn-secondary:hover {
+    border-color: hsl(var(--primary) / 0.42);
+    color: hsl(var(--primary));
+    background-color: hsl(var(--accent));
   }
 
   .uga-btn-ghost {
-    @apply uga-btn text-muted-foreground hover:bg-muted hover:text-foreground;
+    @apply uga-btn text-muted-foreground;
   }
 
+  .uga-btn-ghost:hover {
+    background-color: hsl(var(--accent));
+    color: hsl(var(--sky-deep));
+  }
+
+  /* —— 输入控件 —— */
   .uga-input {
-    @apply w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring/40;
+    @apply w-full rounded-xl border bg-card px-3.5 py-2.5 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/70;
+    box-shadow: 0 1px 2px hsl(215 56% 15% / 0.03);
+  }
+
+  .uga-input:hover {
+    border-color: hsl(var(--primary) / 0.32);
+  }
+
+  .uga-input:focus {
+    border-color: hsl(var(--primary));
+    box-shadow: 0 0 0 4px hsl(var(--primary) / 0.14);
+  }
+
+  /* —— 徽标 / 胶囊 —— */
+  .uga-chip {
+    @apply inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium;
+    border-color: hsl(var(--primary) / 0.18);
+    background-color: hsl(var(--accent));
+    color: hsl(var(--sky-deep));
+  }
+
+  .uga-chip-amber {
+    @apply inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-700;
+  }
+
+  .uga-chip-emerald {
+    @apply inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700;
+  }
+
+  .uga-chip-rose {
+    @apply inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-medium text-rose-700;
+  }
+
+  .uga-badge-ocean {
+    @apply inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium;
+    background-color: hsl(var(--ocean-soft));
+    color: hsl(var(--sky-deep));
+  }
+
+  .uga-badge-sky {
+    @apply inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium;
+    background-color: hsl(211 82% 93%);
+    color: hsl(214 80% 32%);
+  }
+
+  .uga-badge-slate {
+    @apply inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground;
+  }
+
+  /* —— 分段标签（Tab） —— */
+  .uga-seg {
+    @apply inline-flex w-fit flex-wrap items-center gap-1 rounded-2xl border bg-card/80 p-1 text-xs;
+    box-shadow: 0 1px 2px hsl(215 56% 15% / 0.04);
+  }
+
+  .uga-seg-item {
+    @apply flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-muted-foreground transition-all duration-150;
+  }
+
+  .uga-seg-item:hover {
+    color: hsl(var(--sky-deep));
+    background-color: hsl(var(--accent) / 0.7);
+  }
+
+  .uga-seg-item-active {
+    @apply flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium text-white;
+    background-image: linear-gradient(135deg, hsl(204 92% 44%) 0%, hsl(211 82% 34%) 100%);
+    box-shadow: 0 8px 18px -12px hsl(204 90% 42% / 0.9);
+  }
+
+  /* —— 筛选胶囊 —— */
+  .uga-pill {
+    @apply rounded-full border px-2.5 py-1 text-[11px] text-muted-foreground transition-colors;
+  }
+
+  .uga-pill:hover {
+    border-color: hsl(var(--primary) / 0.32);
+    background-color: hsl(var(--accent) / 0.7);
+    color: hsl(var(--sky-deep));
+  }
+
+  .uga-pill-active {
+    @apply rounded-full border px-2.5 py-1 text-[11px] font-medium;
+    border-color: hsl(var(--primary) / 0.36);
+    background-color: hsl(var(--accent));
+    color: hsl(var(--sky-deep));
+    box-shadow: inset 0 0 0 1px hsl(var(--primary) / 0.08);
+  }
+
+  /* —— 列表行 —— */
+  .uga-row {
+    @apply flex items-center gap-3 rounded-xl px-2 py-2 transition-colors;
+  }
+
+  .uga-row:hover {
+    background-color: hsl(var(--accent) / 0.65);
+  }
+
+  /* —— KPI —— */
+  .uga-kpi-value {
+    @apply text-2xl font-semibold tabular-nums;
+    letter-spacing: -0.03em;
+  }
+
+  .uga-kpi-label {
+    @apply text-[11px] text-muted-foreground;
+  }
+
+  /* —— 表格 —— */
+  .uga-table {
+    @apply w-full border-separate border-spacing-0 text-xs;
+  }
+
+  .uga-table thead th {
+    @apply px-3 py-2 text-left text-[10.5px] font-medium uppercase text-muted-foreground;
+    letter-spacing: 0.06em;
+    background-color: hsl(var(--muted) / 0.6);
+  }
+
+  .uga-table thead th:first-child {
+    border-top-left-radius: 0.75rem;
+    border-bottom-left-radius: 0.75rem;
+  }
+
+  .uga-table thead th:last-child {
+    border-top-right-radius: 0.75rem;
+    border-bottom-right-radius: 0.75rem;
+  }
+
+  .uga-table tbody td {
+    @apply border-b px-3 py-2.5;
+  }
+
+  .uga-table tbody tr:last-child td {
+    border-bottom-width: 0;
+  }
+
+  .uga-table tbody tr:hover td {
+    background-color: hsl(var(--accent) / 0.45);
+  }
+
+  /* —— 侧边栏 —— */
+  .uga-sidebar {
+    background-image: linear-gradient(180deg, hsl(216 64% 13%) 0%, hsl(212 72% 19%) 48%, hsl(207 78% 26%) 100%);
+    color: #e8f3ff;
+    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .uga-sidebar-card {
+    @apply rounded-xl p-3 text-xs;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  /* —— 顶栏 —— */
+  .uga-topbar {
+    @apply sticky top-0 z-20 flex items-center justify-between gap-4 border-b px-8 py-4;
+    background: hsl(var(--background) / 0.78);
+    backdrop-filter: blur(14px);
+  }
+
+  /* —— 空态 —— */
+  .uga-empty {
+    @apply flex flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-8 text-center text-[11px] leading-relaxed text-muted-foreground;
+    background-color: hsl(var(--muted) / 0.28);
+  }
+
+  /* —— 引导条 —— */
+  .uga-banner {
+    @apply flex items-start gap-2 rounded-2xl border px-3.5 py-3 text-xs leading-relaxed;
+  }
+
+  .uga-banner-info {
+    border-color: hsl(var(--primary) / 0.22);
+    background-color: hsl(var(--accent) / 0.7);
+    color: hsl(var(--sky-deep));
+  }
+
+  .uga-banner-warn {
+    @apply border-amber-200 bg-amber-50 text-amber-800;
   }
 }
 
@@ -104,8 +453,15 @@
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--border));
+  background: hsl(210 34% 80%);
+  border: 2px solid transparent;
+  background-clip: content-box;
   border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(208 40% 68%);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -137,6 +493,7 @@
 #root .text-base { font-size: 17px; }
 #root .text-lg { font-size: 19px; }
 #root .text-xl { font-size: 21px; }
+#root .text-2xl { font-size: 25px; }
 
 /* 这几个类用 @apply 内联了字号，上面的 utilities 覆盖不到，单独抬一号 */
 #root .uga-chip { font-size: 12px; }

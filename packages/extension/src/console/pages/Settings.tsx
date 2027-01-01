@@ -104,8 +104,13 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1080px] space-y-4">
-      <div className="flex flex-wrap gap-2">
+    <div className="mx-auto w-full max-w-[1120px] space-y-5">
+      <div>
+        <p className="uga-eyebrow">设置</p>
+        <h1 className="uga-page-title mt-1">平台、AI 与数据</h1>
+        <p className="uga-page-desc">平台登录态、分组、官方鱼骨API、算力账本、经验库、备份与平台维护。</p>
+      </div>
+      <div className="uga-seg">
         {TABS.map(item => {
           const Icon = item.icon
           const active = tab === item.id
@@ -113,9 +118,7 @@ export function SettingsPage() {
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${
-                active ? 'border-primary/50 bg-primary/10 font-medium text-primary' : 'bg-background text-muted-foreground hover:bg-muted/50'
-              }`}
+              className={active ? 'uga-seg-item-active' : 'uga-seg-item'}
             >
               <Icon className="h-3.5 w-3.5" /> {item.label}
             </button>
@@ -124,10 +127,10 @@ export function SettingsPage() {
       </div>
 
       {tab === 'platforms' && (
-        <section className="uga-card p-5">
-          <div className="mb-3 flex items-center justify-between">
+        <section className="uga-card p-5 sm:p-6">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-medium">平台账号</h2>
+              <h2 className="text-base font-semibold">平台账号</h2>
               <p className="mt-0.5 text-[11px] text-muted-foreground">在浏览器正常登录各平台后，这里会显示已登录状态。</p>
             </div>
             <button className="uga-btn-secondary px-3 py-1.5 text-xs" onClick={() => void refreshPlatforms(true)} disabled={loadingPlatforms}>
@@ -137,7 +140,7 @@ export function SettingsPage() {
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
             {selectable.slice(0, 60).map(p => (
-              <div key={p.id} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs">
+              <div key={p.id} className="flex items-center gap-2 rounded-xl border bg-card px-3 py-2.5 text-xs transition-colors hover:border-primary/30 hover:bg-accent/40">
                 <span className={`h-2 w-2 flex-shrink-0 rounded-full ${p.isAuthenticated ? 'bg-emerald-500' : p.needsProbe ? 'bg-amber-400' : 'bg-muted-foreground/40'}`} />
                 <span className="min-w-0 flex-1 truncate">{p.name}</span>
                 <span className="text-[10.5px] text-muted-foreground">
@@ -162,7 +165,7 @@ export function SettingsPage() {
           <section className="uga-card p-5">
             <div className="mb-3 flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-medium">我的平台分组</h2>
+                <h2 className="text-base font-semibold">我的平台分组</h2>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">发布页默认按「推荐组」展示平台，可自由增删成员；内置组可改不可删。</p>
               </div>
               <div className="flex items-center gap-1.5">
@@ -177,7 +180,7 @@ export function SettingsPage() {
             ) : (
               <div className="space-y-3">
                 {presets.map(preset => (
-                  <div key={preset.id} className="rounded-lg border p-3">
+                  <div key={preset.id} className="rounded-2xl border bg-muted/15 p-4">
                     <div className="mb-2 flex items-center gap-2 text-xs">
                       <span className="font-medium">{preset.name}</span>
                       {preset.builtin && <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">内置</span>}
@@ -237,7 +240,7 @@ export function SettingsPage() {
           </section>
 
           <section className="uga-card p-5">
-            <h2 className="mb-1 text-sm font-medium">收纳平台（不在推荐区展示）</h2>
+            <h2 className="mb-1 text-base font-semibold">收纳平台（不在推荐区展示）</h2>
             <p className="mb-3 text-[11px] text-muted-foreground">取消勾选即收纳；发布时仍可在「更多平台」里找到。</p>
             <div className="flex flex-wrap gap-1.5">
               {selectable.map(p => {
@@ -260,11 +263,11 @@ export function SettingsPage() {
       {tab === 'ai' && (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
           <section className="uga-card p-5">
-            <h2 className="mb-3 text-sm font-medium">官方鱼骨API</h2>
+            <h2 className="mb-3 text-base font-semibold">官方鱼骨API</h2>
             <AIModelSettings />
           </section>
           <section className="uga-card p-5 text-xs leading-relaxed text-muted-foreground">
-            <h2 className="mb-2 text-sm font-medium text-foreground">算力说明</h2>
+            <h2 className="mb-2 text-base font-semibold text-foreground">算力说明</h2>
             <p>所有 AI 请求固定走官方鱼骨API，只保存你自己的 API Key 在本机浏览器。</p>
             <p className="mt-2">知识库检索只会把相关的少量资料片段发给模型；没有资料时不注入、不产生额外费用。向量检索接口不可用时自动退回本地 BM25。</p>
             <p className="mt-2">详细的本月算力账本与预算提醒将在后续更新中显示在这里。</p>
@@ -278,7 +281,7 @@ export function SettingsPage() {
             <UsageMeter showOfficial />
           </section>
           <section className="uga-card space-y-3 p-5 text-xs">
-            <h2 className="text-sm font-medium">算力预算提醒</h2>
+            <h2 className="text-base font-semibold">算力预算提醒</h2>
             <p className="text-[11px] leading-relaxed text-muted-foreground">
               本月估算费用达到提醒线时，在设置页与工作台显示提醒。只提醒，不会自动停止你的创作与发布。
             </p>
@@ -315,7 +318,7 @@ export function SettingsPage() {
 
       {tab === 'maintenance' && (
         <section className="uga-card p-5">
-          <h2 className="mb-2 flex items-center gap-1.5 text-sm font-medium"><Save className="h-4 w-4" /> 平台维护</h2>
+          <h2 className="uga-section-title mb-2"><span className="uga-icon-tile h-7 w-7 rounded-lg"><Save className="h-3.5 w-3.5" /></span> 平台维护</h2>
           <p className="text-xs leading-relaxed text-muted-foreground">
             登录态与发布能力由适配器自动检测；发布失败时结果里会直接写出停在哪一页。热榜服务地址也在本页配置。
           </p>

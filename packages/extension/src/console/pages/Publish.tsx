@@ -135,20 +135,28 @@ export function PublishPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] space-y-4">
+    <div className="mx-auto w-full max-w-[1180px] space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="uga-eyebrow">发布</p>
+          <h1 className="uga-page-title mt-1">草稿、发布队列与异常处理</h1>
+          <p className="uga-page-desc">这里集中看每篇内容的平台发布结果：存草稿、立即发布、失败原因与重试入口。</p>
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        {FILTERS.map(item => (
-          <button
-            key={item.id}
-            onClick={() => setFilter(item.id)}
-            className={`rounded-lg border px-3 py-1.5 ${
-              filter === item.id ? 'border-primary/50 bg-primary/10 font-medium text-primary' : 'bg-background text-muted-foreground hover:bg-muted/50'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-        <div className="ml-auto flex items-center gap-2 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap gap-1.5">
+          {FILTERS.map(item => (
+            <button
+              key={item.id}
+              onClick={() => setFilter(item.id)}
+              className={filter === item.id ? 'uga-pill-active' : 'uga-pill'}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
           {counts.failed > 0 && (
             <span className="flex items-center gap-1 text-amber-700">
               <AlertTriangle className="h-3.5 w-3.5" /> {counts.failed} 个待处理
@@ -171,7 +179,7 @@ export function PublishPage() {
       {loading ? (
         <p className="py-16 text-center text-xs text-muted-foreground"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></p>
       ) : filtered.length === 0 ? (
-        <div className="uga-card p-8 text-center text-xs text-muted-foreground">
+        <div className="uga-empty py-12">
           还没有发布记录。到「创作」生成并打开一篇内容，点「发布」即可存草稿或一键发布。
         </div>
       ) : (
@@ -179,13 +187,13 @@ export function PublishPage() {
           {filtered.map(({ project, latest }) => {
             const draftPlatforms = (latest?.results || []).filter(r => r.success && r.draftOnly !== false).map(r => r.platform)
             return (
-              <div key={project.id} className="uga-card space-y-2 p-3 text-xs">
+              <div key={project.id} className="uga-card uga-card-hover space-y-2.5 p-4 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`rounded px-1.5 py-0.5 text-[10px] ${STATUS_CLS[project.status]}`}>
                     {STATUS_LABEL[project.status]}
                   </span>
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                    {project.type === 'imagetext' ? '图文' : '长文'}
+                  <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${project.type === 'imagetext' ? 'bg-rose-50 text-rose-700' : 'uga-badge-ocean'}`}>
+                    {project.type === 'imagetext' ? '图文' : '文章'}
                   </span>
                   <button
                     className="min-w-0 flex-1 truncate text-left font-medium hover:text-primary"

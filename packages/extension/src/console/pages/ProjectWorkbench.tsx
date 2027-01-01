@@ -30,6 +30,7 @@ import { PublishPreflightDrawer } from '../components/PublishPreflightDrawer'
 import { PotentialCheckCard } from '../components/PotentialCheckCard'
 import { TitleCandidates } from '../components/article/TitleCandidates'
 import { ArticleStudio } from '../components/article/ArticleStudio'
+import { ImageTextStudio } from '../components/imagetext/ImageTextStudio'
 import { loadPotentialHistory } from '../../lib/viral/history'
 import { UsageMeter } from '../components/UsageMeter'
 import { downloadBytes } from '../../lib/package/io'
@@ -529,13 +530,17 @@ export function ProjectWorkbench() {
 
   return (
     <div className="mx-auto w-full max-w-[1360px] space-y-4">
-      <div className="flex items-center gap-2 text-xs">
+      <div className="uga-card sticky top-0 z-10 flex flex-wrap items-center gap-2 px-4 py-3 text-xs">
         <button className="uga-btn-ghost px-2 py-1" onClick={() => navigate('/workspace')}>
           <ArrowLeft className="h-3.5 w-3.5" /> 返回创作
         </button>
-        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{STATUS_LABEL[project.status]}</span>
-        <span className="text-muted-foreground">v{project.version}</span>
-        {project.parentId && <span className="text-[10px] text-muted-foreground">迭代自上一版</span>}
+        <span className="text-muted-foreground">/</span>
+        <span className={`rounded-md px-2 py-0.5 text-[10px] font-medium ${project.type === 'imagetext' ? 'bg-rose-50 text-rose-700' : 'uga-badge-ocean'}`}>
+          {project.type === 'imagetext' ? '爆款图文' : '爆款文章'}
+        </span>
+        <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">{STATUS_LABEL[project.status]}</span>
+        <span className="text-[10.5px] text-muted-foreground">v{project.version}</span>
+        {project.parentId && <span className="text-[10.5px] text-muted-foreground">迭代自上一版</span>}
         <div className="ml-auto flex items-center gap-2">
           <button className="uga-btn-secondary px-3 py-1.5" onClick={() => void save()} disabled={saving}>
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CopyCheck className="h-3.5 w-3.5" />}
@@ -544,16 +549,16 @@ export function ProjectWorkbench() {
           <button className="uga-btn-ghost px-3 py-1.5" onClick={() => void makeNext()}>
             基于此出新版
           </button>
-          <button className="uga-btn-primary px-3 py-1.5" onClick={() => setDrawerOpen(true)} disabled={publishing || renderingCards}>
+          <button id="workbench-publish-btn" className="uga-btn-primary px-3.5 py-1.5" onClick={() => setDrawerOpen(true)} disabled={publishing || renderingCards}>
             {publishing || renderingCards ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
             发布
           </button>
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">
-          <section className="uga-card space-y-3 p-5">
+          <section className="uga-card space-y-3 p-5 sm:p-6">
             <input
               id="project-title-input"
               className="uga-input text-base font-semibold"
@@ -589,59 +594,20 @@ export function ProjectWorkbench() {
                 onPersist={persistProject}
               />
             ) : (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground">图文卡片（{project.master.imageText?.pages?.length || 0} 页）</span>
-                  <div className="flex items-center gap-1.5">
-                    <button className="uga-btn-secondary px-2.5 py-1 text-xs" onClick={() => void renderCards()} disabled={renderingCards}>
-                      {renderingCards ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                      生成卡片图
-                    </button>
-                    <button className="uga-btn-ghost px-2.5 py-1 text-xs" onClick={() => void exportPack()} disabled={renderingCards}>
-                      导出图片包
-                    </button>
-                  </div>
-                </div>
-                <textarea
-                  className="uga-input min-h-24 text-xs"
-                  value={project.master.imageText?.caption || ''}
-                  placeholder="图文正文文案"
-                  onChange={e => patchImageText({ caption: e.target.value })}
-                />
-                {(project.master.imageText?.pages || []).map((page, index) => (
-                  <div key={page.id || index} className="grid gap-2 rounded-lg border p-2 sm:grid-cols-[160px_minmax(0,1fr)]">
-                    <input
-                      className="uga-input text-xs"
-                      value={page.heading}
-                      placeholder={`第 ${index + 1} 页结论`}
-                      onChange={e => {
-                        const pages = (project.master.imageText?.pages || []).map(p => (p.id === page.id ? { ...p, heading: e.target.value } : p))
-                        patchImageText({ pages })
-                      }}
-                    />
-                    <input
-                      className="uga-input text-xs"
-                      value={page.body}
-                      placeholder="一句解释"
-                      onChange={e => {
-                        const pages = (project.master.imageText?.pages || []).map(p => (p.id === page.id ? { ...p, body: e.target.value } : p))
-                        patchImageText({ pages })
-                      }}
-                    />
-                    {page.cardImage && (
-                      <img src={page.cardImage} alt={page.heading} className="sm:col-span-2 h-40 rounded-md border object-contain" />
-                    )}
-                  </div>
-                ))}
-              </div>
+              <ImageTextStudio
+                project={project}
+                aiReady={aiReady}
+                onChange={next => setProject(next)}
+                onPersist={persistProject}
+              />
             )}
           </section>
 
           {/* 发布记录与效果回填（M5） */}
-          <section className="uga-card space-y-3 p-5">
+          <section className="uga-card space-y-3 p-5 sm:p-6">
             <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-1.5 text-sm font-medium">
-                <History className="h-4 w-4" /> 发布记录
+              <h2 className="uga-section-title">
+                <span className="uga-icon-tile h-7 w-7 rounded-lg"><History className="h-3.5 w-3.5" /></span> 发布记录
               </h2>
               <button className="text-[11px] text-primary hover:underline" onClick={() => navigate('/publish')}>
                 查看全部

@@ -4,6 +4,8 @@ import { ArrowRight, Flame, GalleryHorizontal, Gauge, Lightbulb, Loader2, PenLin
 import {
   ARTICLE_LENGTH_OPTIONS,
   WRITE_PLATFORMS,
+  getImageTextStylePreset,
+  normalizeImageTextDraft,
   checkPotential,
   scoreAeo,
   HOT_PLATFORM_IDS,
@@ -336,7 +338,20 @@ export function WorkspacePage() {
         })
         if (!response?.ok) throw new Error(response?.error || '生成失败')
         const result = response.data as ImageTextResult
-        const pages = result.pages.map((p, i) => ({ ...p, id: p.id || `p${i + 1}` }))
+        const pages = (result.pages || []).map((p, i) => ({ ...p, id: p.id || `p${i + 1}` }))
+        const stylePreset = getImageTextStylePreset('清爽白底')
+        const imageText = normalizeImageTextDraft({
+          title: result.title,
+          ...(result.titles?.length ? { titles: result.titles } : {}),
+          ...(result.subtitle ? { subtitle: result.subtitle } : {}),
+          caption: result.caption,
+          tags: result.tags,
+          pages,
+          style: stylePreset.name,
+          stylePresetId: stylePreset.id,
+          coverPrompt: result.coverPrompt,
+          updatedAt: Date.now(),
+        })
         const meta = await buildMeta()
         const project = await newProject({
           type: 'imagetext',
@@ -344,17 +359,7 @@ export function WorkspacePage() {
           goal: goal || undefined,
           audience: audience.trim() || undefined,
           tags: result.tags,
-          master: {
-            imageText: {
-              title: result.title,
-              caption: result.caption,
-              tags: result.tags,
-              pages,
-              style: '清爽白底',
-              coverPrompt: result.coverPrompt,
-              updatedAt: Date.now(),
-            },
-          },
+          master: { imageText },
         })
         project.knowledgeRefs = (response.meta?.knowledgeRefs || []) as ContentProject['knowledgeRefs']
         project.meta = { ...(project.meta || {}), ...meta }
@@ -378,38 +383,44 @@ export function WorkspacePage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] space-y-4">
-      {/* 顶部 Tab：写作 / 找选题 */}
-      <div className="flex w-fit items-center gap-1 rounded-lg border bg-muted/30 p-1 text-xs">
-        <button
-          onClick={() => goTab('write')}
-          className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 ${
-            tab === 'write' ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <PenLine className="h-3.5 w-3.5" />
-          写作
-        </button>
-        <button
-          onClick={() => goTab('topics')}
-          className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 ${
-            tab === 'topics' ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <Lightbulb className="h-3.5 w-3.5" />
-          找选题
-        </button>
+    <div className="mx-auto w-full max-w-[1180px] space-y-5">
+      {/* 页头 + 顶部 Tab：写作 / 找选题 */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="uga-eyebrow">内容创作</p>
+          <h1 className="uga-page-title mt-1">把今天的热点，变成你的内容</h1>
+          <p className="uga-page-desc">
+            一句话主题 → 套模板 / 选引用 / 看体检 → 生成爆款文章或爆款图文，保存后进入工作台精修与发布。
+          </p>
+        </div>
+        <div className="uga-seg">
+          <button
+            onClick={() => goTab('write')}
+            className={tab === 'write' ? 'uga-seg-item-active' : 'uga-seg-item'}
+          >
+            <PenLine className="h-3.5 w-3.5" />
+            写作
+          </button>
+          <button
+            onClick={() => goTab('topics')}
+            className={tab === 'topics' ? 'uga-seg-item-active' : 'uga-seg-item'}
+          >
+            <Lightbulb className="h-3.5 w-3.5" />
+            找选题
+          </button>
+        </div>
       </div>
 
       {tab === 'topics' ? (
         <FindTopics onUse={applyUse} />
       ) : (
-        <div className="space-y-5">
-          <section className="uga-card p-5">
-            <div className="mb-3 flex flex-wrap gap-2">
+        <div className="space-y-6">
+          <section className="uga-card p-5 sm:p-6">
+            {/* 形态切换 */}
+            <div className="mb-5 grid gap-2.5 sm:grid-cols-2">
               {([
-                { id: 'article' as const, label: '爆款文章', desc: '公众号 / 知乎 / 头条', icon: PenLine },
-                { id: 'imagetext' as const, label: '爆款图文', desc: '小红书 / 抖音图文', icon: GalleryHorizontal },
+                { id: 'article' as const, label: '爆款文章', desc: '公众号 / 知乎 / 头条 · 模板 + 潜力自检 + 双栏编辑', icon: PenLine },
+                { id: 'imagetext' as const, label: '爆款图文', desc: '小红书 / 抖音图文 · 卡片工作台 + 图片包导出', icon: GalleryHorizontal },
               ]).map(item => {
                 const active = mode === item.id
                 const Icon = item.icon
@@ -417,14 +428,24 @@ export function WorkspacePage() {
                   <button
                     key={item.id}
                     onClick={() => setMode(item.id)}
-                    className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
-                      active ? 'border-emerald-600 bg-emerald-600 text-white' : 'bg-background hover:bg-muted/50'
+                    className={`group flex items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-all ${
+                      active
+                        ? 'border-transparent bg-gradient-to-br from-[hsl(204_92%_44%)] to-[hsl(211_82%_32%)] text-white shadow-[0_14px_30px_-18px_hsl(204_90%_42%_/_0.9)]'
+                        : 'bg-card hover:border-primary/35 hover:bg-accent/50'
                     }`}
                   >
-                    <Icon className="h-4 w-4" />
-                    <span>
-                      <span className="block font-medium">{item.label}</span>
-                      <span className={`block text-[10px] ${active ? 'text-white/75' : 'text-muted-foreground'}`}>{item.desc}</span>
+                    <span
+                      className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl transition-colors ${
+                        active ? 'bg-white/18 text-white' : 'uga-icon-tile'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold">{item.label}</span>
+                      <span className={`mt-0.5 block text-[11px] ${active ? 'text-sky-50/80' : 'text-muted-foreground'}`}>
+                        {item.desc}
+                      </span>
                     </span>
                   </button>
                 )
@@ -432,7 +453,7 @@ export function WorkspacePage() {
             </div>
 
             {hotContext && (
-              <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1.5 text-[11px] text-orange-700">
+              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-orange-200/80 bg-orange-50/80 px-3 py-2 text-[11px] text-orange-700">
                 <Flame className="h-3.5 w-3.5 flex-shrink-0" />
                 <span className="min-w-0 flex-1 truncate">
                   来自 {hotPlatformName(hotContext.platform)} 热点 第 {hotContext.rank} 位：{hotContext.title}
@@ -442,18 +463,21 @@ export function WorkspacePage() {
                     setHotContext(null)
                   }}
                   title="移除热点上下文"
-                  className="flex-shrink-0 hover:text-orange-900"
+                  className="flex-shrink-0 rounded-md p-0.5 hover:bg-orange-100 hover:text-orange-900"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
             )}
 
-            <div className={`grid gap-4 ${mode === 'article' ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
+            <div className={`grid gap-5 ${mode === 'article' ? 'lg:grid-cols-[minmax(0,1fr)_320px]' : ''}`}>
               <div className="min-w-0">
+                <label className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                  <Sparkles className="h-3 w-3 text-primary" /> 主题 / 选题
+                </label>
                 <textarea
                   id="write-topic-input"
-                  className="uga-input min-h-28 text-sm"
+                  className="uga-input min-h-[120px] resize-y text-sm leading-relaxed"
                   placeholder="今天想写什么？可以是一个主题、一个客户常问的问题，或粘贴参考链接"
                   value={topic}
                   onChange={e => setTopic(e.target.value)}
@@ -473,7 +497,7 @@ export function WorkspacePage() {
                   </select>
                   <select
                     id="write-platform-select"
-                    className="uga-input w-36 text-xs"
+                    className="uga-input w-40 text-xs"
                     value={platform}
                     onChange={e => setPlatform(e.target.value)}
                     title="目标平台（会影响标题长度与语气）"
@@ -484,10 +508,10 @@ export function WorkspacePage() {
                     ))}
                   </select>
                   {mode === 'article' && (
-                    <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <label className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-muted-foreground">
                       篇幅
                       <select
-                        className="uga-input w-32 text-xs"
+                        className="uga-input w-44 text-xs"
                         value={length}
                         onChange={e => setLength(e.target.value as ArticleLength)}
                       >
@@ -502,7 +526,10 @@ export function WorkspacePage() {
                 </div>
 
                 {mode === 'article' && (
-                  <div className="mt-3" id="write-template-picker">
+                  <div className="mt-4 rounded-2xl border bg-muted/20 p-3" id="write-template-picker">
+                    <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                      <GalleryHorizontal className="h-3 w-3" /> 写作模板
+                    </p>
                     <TemplatePicker
                       templates={templateCatalog.all}
                       stats={templateCatalog.stats}
@@ -513,18 +540,18 @@ export function WorkspacePage() {
                   </div>
                 )}
 
-                <div className="mt-3">
+                <div className="mt-4">
                   <KnowledgeScopePicker value={knowledgeScope} onChange={setKnowledgeScope} disabled={busy} />
                 </div>
 
-                {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+                {error && <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p>}
 
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+                <div className="mt-5 flex flex-wrap items-center gap-3 border-t pt-4">
                   <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-muted-foreground">
                     生成只引用你选择的知识库资料（最相关的 3–6 段）；没有资料也能直接写。保存后自动进入知识库的「生成内容资产」。
                   </p>
                   <button
-                    className="uga-btn-primary ml-auto px-4 py-2 text-xs"
+                    className="uga-btn-primary ml-auto px-5 py-2.5 text-xs"
                     disabled={busy || !topic.trim()}
                     onClick={() => void generate()}
                   >
@@ -544,8 +571,10 @@ export function WorkspacePage() {
                       </p>
                     </>
                   ) : (
-                    <div className="uga-card flex h-full min-h-36 flex-col items-center justify-center gap-1.5 p-4 text-center text-[11px] leading-relaxed text-muted-foreground">
-                      <Gauge className="h-4 w-4 text-muted-foreground/70" />
+                    <div className="flex h-full min-h-40 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed bg-muted/25 p-5 text-center text-[11px] leading-relaxed text-muted-foreground">
+                      <span className="uga-icon-tile h-9 w-9">
+                        <Gauge className="h-4 w-4" />
+                      </span>
                       <p>输入主题后，这里显示发布前体检：标题力 / 平台契合 / 内容结构 / 热点势能。</p>
                     </div>
                   )}
@@ -555,35 +584,40 @@ export function WorkspacePage() {
           </section>
 
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-medium">最近内容</h2>
-              <span className="text-[11px] text-muted-foreground">共 {projects.length} 篇</span>
+            <div className="mb-3 flex items-end justify-between">
+              <div>
+                <h2 className="uga-section-title">最近内容</h2>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">工作台里保存的项目都会出现在这里</p>
+              </div>
+              <span className="uga-chip">共 {projects.length} 篇</span>
             </div>
             {!ready ? (
               <p className="py-8 text-center text-xs text-muted-foreground"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></p>
             ) : projects.length === 0 ? (
-              <div className="uga-card p-8 text-center text-xs text-muted-foreground">
-                还没有内容。上面输入一个主题开始你的第一条内容。
-              </div>
+              <div className="uga-empty py-10">还没有内容。上面输入一个主题开始你的第一条内容。</div>
             ) : (
               <div className="space-y-2">
                 {projects.slice(0, 30).map(project => (
-                  <div key={project.id} className="uga-card flex items-center gap-3 p-3 text-xs">
-                    <span className={`rounded px-1.5 py-0.5 text-[10px] ${project.type === 'imagetext' ? 'bg-rose-50 text-rose-700' : 'bg-sky-50 text-sky-700'}`}>
+                  <div key={project.id} className="uga-card uga-card-hover flex items-center gap-3 px-4 py-3 text-xs">
+                    <span
+                      className={`flex-shrink-0 rounded-md px-2 py-1 text-[10px] font-medium ${
+                        project.type === 'imagetext' ? 'bg-rose-50 text-rose-700' : 'uga-badge-ocean'
+                      }`}
+                    >
                       {project.type === 'imagetext' ? '图文' : '文章'}
                     </span>
                     <button
-                      className="min-w-0 flex-1 truncate text-left font-medium hover:text-primary"
+                      className="min-w-0 flex-1 truncate text-left text-[13px] font-medium transition-colors hover:text-primary"
                       onClick={() => navigate(`/project/${project.id}`)}
                     >
                       {project.title || '未命名内容'}
                     </button>
-                    <span className="text-muted-foreground">{STATUS_LABEL[project.status] || project.status}</span>
-                    <span className="text-muted-foreground">{formatRelative(project.updatedAt)}</span>
-                    <button className="text-primary hover:underline" onClick={() => navigate(`/project/${project.id}`)}>
+                    <span className="hidden flex-shrink-0 text-muted-foreground sm:inline">{STATUS_LABEL[project.status] || project.status}</span>
+                    <span className="hidden flex-shrink-0 text-muted-foreground md:inline">{formatRelative(project.updatedAt)}</span>
+                    <button className="uga-link flex-shrink-0" onClick={() => navigate(`/project/${project.id}`)}>
                       打开 <ArrowRight className="inline h-3 w-3" />
                     </button>
-                    <button className="text-muted-foreground hover:text-red-600" onClick={() => void remove(project)} title="删除">
+                    <button className="flex-shrink-0 rounded-lg p-1 text-muted-foreground transition-colors hover:bg-rose-50 hover:text-rose-600" onClick={() => void remove(project)} title="删除">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>

@@ -186,11 +186,26 @@ export function KnowledgePage() {
   const generated = docs.filter(d => d.namespace === 'generated')
 
   return (
-    <div className="space-y-5">
-      <section className="uga-card p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="flex items-center gap-1.5 text-sm font-medium">
-            <BookOpen className="h-4 w-4" /> 品牌档案
+    <div className="mx-auto w-full max-w-[1180px] space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="uga-eyebrow">知识库</p>
+          <h1 className="uga-page-title mt-1">把品牌资料，变成 AI 写对的内容</h1>
+          <p className="uga-page-desc">
+            品牌档案 + 原始资料 + 生成内容资产。创作时按你的引用范围检索最相关的片段注入，资料只保存在本机。
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="uga-chip">资料 {brandDocs.length} 篇</span>
+          <span className="uga-chip">生成资产 {generated.length} 篇</span>
+        </div>
+      </div>
+
+      <section className="uga-card p-5 sm:p-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="uga-section-title">
+            <span className="uga-icon-tile h-7 w-7 rounded-lg"><BookOpen className="h-3.5 w-3.5" /></span>
+            品牌档案
           </h2>
           <div className="flex items-center gap-2">
             <button
@@ -287,9 +302,9 @@ export function KnowledgePage() {
         </div>
       </section>
 
-      <section className="uga-card p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-medium">导入资料 <span className="font-normal text-muted-foreground">· 已有 {brandDocs.length} 篇 / {docs.filter(d => d.namespace === 'brand').reduce((sum, d) => sum + d.rawText.length, 0)} 字</span></h2>
+      <section className="uga-card p-5 sm:p-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">导入资料 <span className="font-normal text-muted-foreground">· 已有 {brandDocs.length} 篇 / {docs.filter(d => d.namespace === 'brand').reduce((sum, d) => sum + d.rawText.length, 0)} 字</span></h2>
           <div className="flex items-center gap-1.5">
             <label className="uga-btn-secondary cursor-pointer px-2.5 py-1 text-xs" title="支持 .md / .txt / .html / .docx / .pdf，单文件最多 10MB">
               {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}
@@ -340,16 +355,16 @@ export function KnowledgePage() {
         </div>
       </section>
 
-      <section className="uga-card p-5">
-        <h2 className="mb-3 text-sm font-medium">资料文档（{brandDocs.length}）</h2>
+      <section className="uga-card p-5 sm:p-6">
+        <h2 className="mb-3 text-sm font-semibold">资料文档（{brandDocs.length}）</h2>
         {!ready ? (
           <p className="py-6 text-center text-xs text-muted-foreground"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></p>
         ) : brandDocs.length === 0 ? (
-          <p className="py-6 text-center text-xs text-muted-foreground">还没有资料。先导入企业介绍、产品说明或客户案例，生成时会自动引用。</p>
+          <div className="uga-empty py-8">还没有资料。先导入企业介绍、产品说明或客户案例，生成时会自动引用。</div>
         ) : (
           <div className="divide-y">
             {brandDocs.map(doc => (
-              <div key={doc.id} className="flex items-center gap-3 py-2.5 text-xs">
+              <div key={doc.id} className="uga-row px-2 text-xs">
                 <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                   {KINDS.find(k => k.value === doc.kind)?.label || doc.kind}
                 </span>
@@ -365,8 +380,8 @@ export function KnowledgePage() {
       </section>
 
       {generated.length > 0 && (
-        <section className="uga-card p-5">
-          <h2 className="mb-2 text-sm font-medium">生成内容资产（{generated.length}）</h2>
+        <section className="uga-card p-5 sm:p-6">
+          <h2 className="mb-2 text-sm font-semibold">生成内容资产（{generated.length}）</h2>
           <p className="text-[11px] text-muted-foreground">
             保存的文章与图文会自动进入这里，仅作为「同类范例」检索，不会当作事实来源注入。
           </p>

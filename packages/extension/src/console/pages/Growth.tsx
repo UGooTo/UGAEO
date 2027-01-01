@@ -254,23 +254,31 @@ export function GrowthPage() {
   const backfillRow = backfillProjectId ? report.contents.find(row => row.projectId === backfillProjectId) : null
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] space-y-4">
+    <div className="mx-auto w-full max-w-[1180px] space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="uga-eyebrow">增长</p>
+          <h1 className="uga-page-title mt-1">效果、线索与复盘</h1>
+          <p className="uga-page-desc">以有效询盘与成交为核心：看内容效果、记线索、做复盘、算资料回报。</p>
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
-        {TABS.map(item => {
-          const Icon = item.icon
-          const active = tab === item.id
-          return (
-            <button
-              key={item.id}
-              onClick={() => setTab(item.id)}
-              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${
-                active ? 'border-primary/50 bg-primary/10 font-medium text-primary' : 'bg-background text-muted-foreground hover:bg-muted/50'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" /> {item.label}
-            </button>
-          )
-        })}
+        <div className="uga-seg">
+          {TABS.map(item => {
+            const Icon = item.icon
+            const active = tab === item.id
+            return (
+              <button
+                key={item.id}
+                onClick={() => setTab(item.id)}
+                className={active ? 'uga-seg-item-active' : 'uga-seg-item'}
+              >
+                <Icon className="h-3.5 w-3.5" /> {item.label}
+              </button>
+            )
+          })}
+        </div>
         <div className="ml-auto flex items-center gap-2 text-[11px] text-muted-foreground">
           <span>
             数据来源：自动 {report.sourceCounts.api} / 页面 {report.sourceCounts.page} / 手填 {report.sourceCounts.manual}
@@ -283,7 +291,7 @@ export function GrowthPage() {
       </div>
 
       {tab === 'overview' && !loading && (
-        <section className="uga-card space-y-1.5 p-3 text-[11px] text-muted-foreground">
+        <section className="uga-card space-y-1.5 p-4 text-[11px] text-muted-foreground">
           <div className="flex flex-wrap items-center gap-2">
             <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
               <Activity className="h-3.5 w-3.5 text-primary" /> 潜力自检校准
@@ -320,8 +328,8 @@ export function GrowthPage() {
       ) : tab === 'overview' ? (
         <div className="space-y-4">
           {isEmpty ? (
-            <section className="uga-card space-y-2 p-8 text-center text-xs text-muted-foreground">
-              <p className="text-sm text-foreground">发布并打开归因短链后，这里会出现线索与数据</p>
+            <section className="uga-empty space-y-2 py-12">
+              <p className="text-sm font-medium text-foreground">发布并打开归因短链后，这里会出现线索与数据</p>
               <p>先把内容发布到一个平台，或在「线索」里粘贴第一条咨询。</p>
               <button className="uga-btn-secondary mx-auto px-3 py-1.5" onClick={() => setTab('leads')}>
                 粘贴第一条咨询
@@ -340,17 +348,17 @@ export function GrowthPage() {
                   },
                   { label: '已分发内容', value: String(report.kpi.distributed), hint: `内容共 ${report.kpi.contents} 篇` },
                 ].map(card => (
-                  <div key={card.label} className="uga-card p-4">
-                    <p className="text-[11px] text-muted-foreground">{card.label}</p>
-                    <p className="mt-1 text-2xl font-semibold tabular-nums">{card.value}</p>
+                  <div key={card.label} className="uga-card uga-card-hover p-4">
+                    <p className="uga-kpi-label">{card.label}</p>
+                    <p className="uga-kpi-value mt-1.5">{card.value}</p>
                     <p className="mt-1 text-[10.5px] text-muted-foreground">{card.hint}</p>
                   </div>
                 ))}
               </div>
 
-              <section className="uga-card p-4">
-                <div className="mb-2 flex items-center justify-between">
-                  <h2 className="text-sm font-medium">近 14 天趋势</h2>
+              <section className="uga-card p-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="uga-section-title">近 14 天趋势</h2>
                   <div className="flex gap-1 text-[11px]">
                     {([
                       ['views', '阅读'],
@@ -372,14 +380,14 @@ export function GrowthPage() {
 
               <section className="uga-card overflow-hidden">
                 <div className="flex items-center justify-between border-b px-4 py-3">
-                  <h2 className="text-sm font-medium">内容效果（按有效询盘 / 成交排序）</h2>
+                  <h2 className="uga-section-title">内容效果（按有效询盘 / 成交排序）</h2>
                   <span className="text-[11px] text-muted-foreground">阅读合计 {formatCompact(report.kpi.views)}</span>
                 </div>
                 {report.contents.length === 0 ? (
                   <p className="p-6 text-center text-xs text-muted-foreground">还没有内容。「创作」里生成第一篇后回来查看。</p>
                 ) : (
-                  <table className="w-full text-[11px]">
-                    <thead className="bg-muted/40 text-muted-foreground">
+                  <table className="uga-table">
+                    <thead>
                       <tr>
                         <th className="px-4 py-2 text-left font-medium">标题</th>
                         <th className="px-2 py-2 text-right font-medium">平台</th>
@@ -394,7 +402,7 @@ export function GrowthPage() {
                     </thead>
                     <tbody>
                       {report.contents.map(row => (
-                        <tr key={row.projectId} className="border-t">
+                        <tr key={row.projectId}>
                           <td className="max-w-[260px] px-4 py-2">
                             <button className="block w-full truncate text-left font-medium hover:text-primary" onClick={() => navigate(`/project/${row.projectId}`)} title={row.title}>
                               {row.title}

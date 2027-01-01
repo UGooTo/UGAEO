@@ -54,8 +54,8 @@ export function HotBoardGrid({
     <section className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-1.5 text-base font-semibold">
-            <Flame className="h-4 w-4 text-orange-500" />
+          <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+            <span className="uga-icon-tile h-8 w-8"><Flame className="h-4 w-4 text-orange-500" /></span>
             热点雷达
           </h2>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
@@ -76,9 +76,7 @@ export function HotBoardGrid({
 
       <div className="flex flex-wrap gap-1.5">
         <button
-          className={`rounded-full border px-2.5 py-1 text-[11px] ${
-            activePlatform === 'all' ? 'border-primary/50 bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/50'
-          }`}
+          className={activePlatform === 'all' ? 'uga-pill-active' : 'uga-pill'}
           onClick={() => onActivePlatform('all')}
         >
           全部
@@ -89,9 +87,7 @@ export function HotBoardGrid({
           return (
             <button
               key={meta.id}
-              className={`rounded-full border px-2.5 py-1 text-[11px] ${
-                active ? 'border-primary/50 bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/50'
-              }`}
+              className={active ? 'uga-pill-active' : 'uga-pill'}
               onClick={() => onActivePlatform(meta.id)}
             >
               {meta.name}
@@ -124,7 +120,7 @@ export function HotBoardGrid({
           {visible.map(board => {
             const meta = HOT_PLATFORMS.find(p => p.id === board.platform)
             return (
-              <div key={board.platform} className="uga-card flex flex-col p-3">
+              <div key={board.platform} className="uga-card flex flex-col p-4">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-medium">{board.name || meta?.name || board.platform}</span>
                   <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{board.items.length} 条</span>

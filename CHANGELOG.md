@@ -6,6 +6,16 @@
 
 ## Unreleased
 
+### WEB-UI 重塑（海洋蓝 × 天空深蓝）+ V5-3A 爆款图文工作台 + 扩展弹窗修复（2027-01-02）
+- **UI 设计系统**：重写 `console/styles.css`（`--ocean` / `--sky-deep` / `--navy` 色阶、浅色 + 深色双套令牌、`uga-hero` 渐变主视觉、`uga-card` / `uga-card-hover` / `uga-panel` / `uga-btn*` 渐变主按钮 / `uga-input` 焦点环 / `uga-chip` / `uga-badge` / `uga-seg` 分段标签 / `uga-pill` 筛选胶囊 / `uga-icon-tile` / `uga-table` / `uga-empty` / `uga-banner` / `uga-sidebar` / `uga-topbar`），扩展 `tailwind.config.ts`（ocean / skydeep / navy / success / warning 与阴影），保留并扩展字号抬升规则
+- **导航与页面**：`Layout` 重做（深蓝渐变侧边栏 + 激活指示条 + 玻璃顶栏 + 悬浮提示条；AI 卡 / 登录状态卡 / 上手指南入口适配深色侧边栏）；总控台改为渐变主视觉问候区 + 6 个快捷入口 + KPI 卡 + 三栏面板 + 底部数据区；创作页（分段 Tab、形态选择卡、模板区、双栏体检）、工作台（置顶操作条、卡片、图文工作台）、知识库 / 发布 / 增长 / 设置（统一页头、分段标签、胶囊筛选、KPI、表格、空态）、模板选择器 / 潜力自检 / 热点雷达同步改版
+- **扩展弹窗修复**：`OPEN_SYNC_PAGE` 改为读取 manifest 的 `action.default_popup`（兼容开发态 CRXJS 改写，修复硬编码 `src/popup/index.html` 在开发态 ERR_FILE_NOT_FOUND）；`windows.create` 失败自动退到 `chrome.tabs.create`；控制台按钮 `openExtensionPopup` 增加兜底；`manifest.json` 的 `web_accessible_resources` 补 `src/popup/index.html`
+- **V5-3A 图文数据层**：`core/compose/image-text/presets.ts`（6 套风格 tokens：清爽白底 / 暖色手账 / 深色杂志 / 简约图表 / 薄荷便签 / 科技蓝，含背景、主色、文字色、徽标、进度点、装饰、字体栈）；`ImageTextPage` 增加 `type / layout / subtitle / bullets`，`ImageTextDraft` 增加 `titles / subtitle / stylePresetId`；新增 `normalizeImageTextDraft`（旧草稿按位置推断页型版式）、`resolvePageShape`、`inferPageType`、`inferPageLayout`；`imageTextPrompt` 升级为 3~9 页（含封面与总结）、`titles` / `subtitle` / 页型版式 / bullets 要求；`parseImageText` 解析新字段并归一化；`checkImageText` 新增封面 / 总结 / 清单条数与长度 / 观点重复检查（共 13 项）
+- **V5-3A 卡片合成**：`card-render.ts` 重写为 4 版式分派（`drawCoverHero` / `drawPoints` / `drawList` / `drawSummary`），使用风格 tokens 绘制背景（纯色或渐变）+ 装饰（圆环 / 网格 / 点阵）+ 品牌与进度点；支持 AI 插画叠加遮罩；`cardInputHash` 纳入页型 / 版式 / 预设 / 副标题 / bullets / 品牌；`renderImageTextCards` 先归一化草稿，hash 不变跳过
+- **V5-3A 工作台**：新增 `ImageTextStudio`（生成 / 内容与页面 / 风格 / 成品 四段单页）：标题候选点选、逐页页型与版式切换、上移下移 / 删除 / 设为封面 / 加一页、清单要点编辑、6 套风格点选即时重合成、单页重绘 / 下载、全部重合成、导出 PNG 图片包、图文体检条；`ProjectWorkbench` 图文分支接入、置顶操作条固定；创作页图文生成写入 v5.3 结构；`ai-service` 的 `imagetext` 任务透传新提示词
+- **测试**：core 414（+12：`imagetext-v53.test.ts` 风格预设 / 旧草稿归一化 / 提示词与解析 / 体检升级）；extension 411（+10：`imagetext-studio.test.ts` 工作台与接入守卫、卡片 hash、UI 重塑守卫、扩展弹窗修复守卫）；typecheck、bundle、crx 通过（安装包 1.33MB）
+- **文档**：`docs/补充开发方案-v5` 标记 V5-3A 已实现、V5-3B 收窄为轮播预览与增量提示；`docs/功能清单.md` 增加爆款图文工作台 / 卡片合成 / 界面风格说明；新增零基础 `docs/Cloudflare部署教程-热榜Worker.md` 已在上一轮同步
+
 ### V5-2 完成（编辑 v1）+ 热榜自定义域 hot.ugooto-ai.com 上线（2027-01-01）
 - **热榜 Worker**：`hot.ugooto-ai.com` 自定义域已绑定并验证（`wrangler.toml` 顶层 `routes` + `custom_domain = true`，deploy 输出含 `hot.ugooto-ai.com (custom domain)`；`https://hot.ugooto-ai.com/health` 返回 `ok:true / kv:true / edgeCache:true / forceIntervalSec:60`）；`workers.dev` 保留双入口；B 站确认采用「扩展直连补位」（Worker 端默认空，`BILI_SOURCE_URL` 保留可选）；个人免费账号，不追加付费加固
 - **V5-2 编辑 v1（方案 §5.5 全部）· core**：新增 `ContentAsset` / `ArticleRevision` 类型与 `master.assets`；`content/assets.ts`（`assetUrl` / `resolveAssets` / `extractAssetIds`）；`ai/outline.ts`（`articleOutlinePrompt` / `parseArticleOutline`）+ `processor.generateArticleOutline`；`illustrated` 支持 `outline`（按大纲重写）；router `articleOutline: standard`；后台新增 `articleOutline` 任务并透传 `outline`

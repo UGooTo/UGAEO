@@ -287,34 +287,49 @@ async function handleMessage(message: MessageAction, sender?: chrome.runtime.Mes
     }
 
     case 'OPEN_SYNC_PAGE': {
-      // 获取扩展的 popup 页面 URL (支持 hash 路由)
+      // 解析扩展弹窗地址：优先读 manifest 的 action.default_popup
+      // （开发态 CRXJS 会把 default_popup 改写成 Vite 地址；硬编码 src/popup/index.html 在开发态会 ERR_FILE_NOT_FOUND）
+      const manifest = chrome.runtime.getManifest() as { action?: { default_popup?: string } }
+      const popupPath = manifest.action?.default_popup || 'src/popup/index.html'
+      const baseUrl = /^https?:\/\//i.test(popupPath) ? popupPath : chrome.runtime.getURL(popupPath)
       const path = message.path || ''
-      const popupUrl = chrome.runtime.getURL('src/popup/index.html') + (path ? `#${path}` : '')
+      const popupUrl = baseUrl + (path ? `#${path}` : '')
 
       // 窗口尺寸
       const width = 396
       const height = 560
 
-      // 获取当前窗口信息以计算居中位置
-      const currentWindow = await chrome.windows.getCurrent()
-      const left = currentWindow.left !== undefined && currentWindow.width !== undefined
-        ? Math.round(currentWindow.left + (currentWindow.width - width) / 2)
-        : undefined
-      const top = currentWindow.top !== undefined && currentWindow.height !== undefined
-        ? Math.round(currentWindow.top + (currentWindow.height - height) / 2)
-        : undefined
+      // 获取当前窗口信息以计算居中位置（service worker 里可能取不到，失败不阻塞）
+      let left: number | undefined
+      let top: number | undefined
+      try {
+        const currentWindow = await chrome.windows.getCurrent()
+        if (currentWindow.left !== undefined && currentWindow.width !== undefined) {
+          left = Math.round(currentWindow.left + (currentWindow.width - width) / 2)
+        }
+        if (currentWindow.top !== undefined && currentWindow.height !== undefined) {
+          top = Math.round(currentWindow.top + (currentWindow.height - height) / 2)
+        }
+      } catch {
+        // 没有可用窗口时直接用默认位置
+      }
 
-      // 在新窗口中打开同步页面（居中显示）
-      await chrome.windows.create({
-        url: popupUrl,
-        type: 'popup',
-        width,
-        height,
-        left,
-        top,
-        focused: true,
-      })
-      return { success: true }
+      // 在新窗口中打开弹窗；新建窗口失败（如开发者模式受限）则退到普通标签页
+      try {
+        await chrome.windows.create({
+          url: popupUrl,
+          type: 'popup',
+          width,
+          height,
+          ...(left !== undefined ? { left } : {}),
+          ...(top !== undefined ? { top } : {}),
+          focused: true,
+        })
+        return { success: true, url: popupUrl, mode: 'window' }
+      } catch (error) {
+        await chrome.tabs.create({ url: popupUrl })
+        return { success: true, url: popupUrl, mode: 'tab', warning: (error as Error)?.message }
+      }
     }
 
     case 'OPEN_CONSOLE': {
