@@ -146,9 +146,9 @@ function AIStatusCard() {
     <>
       <div className="uga-sidebar-card mx-3 mb-2.5">
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-xs font-medium text-white">
-            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-white/12">
-              <Sparkles className={`h-3 w-3 ${ready ? 'text-sky-200' : 'text-sky-100/60'}`} />
+          <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-accent text-primary">
+              <Sparkles className={`h-3 w-3 ${ready ? 'text-primary' : 'text-muted-foreground/70'}`} />
             </span>
             AI 能力
           </span>
@@ -162,19 +162,19 @@ function AIStatusCard() {
 
         {ready ? (
           <div className="mt-2 flex items-start gap-1">
-            <div className="min-w-0 flex-1 space-y-1 text-[10.5px] text-sky-100/70">
+            <div className="min-w-0 flex-1 space-y-1 text-[10.5px] text-muted-foreground">
               <span className="flex items-center gap-1.5 truncate" title={settings?.model}>
-                <span className="h-1 w-1 rounded-full bg-emerald-300" />
+                <span className="h-1 w-1 rounded-full bg-emerald-500" />
                 文本 · {settings?.model}
               </span>
               <span className="flex items-center gap-1.5 truncate" title={settings?.imageModel || '未选生图模型'}>
-                <span className={`h-1 w-1 rounded-full ${settings?.imageModel ? 'bg-emerald-300' : 'bg-sky-100/40'}`} />
+                <span className={`h-1 w-1 rounded-full ${settings?.imageModel ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`} />
                 生图 · {settings?.imageModel || '未选'}
               </span>
             </div>
             <button
               onClick={() => setDialogOpen(true)}
-              className="flex-shrink-0 rounded-lg p-1 text-sky-100/70 transition-colors hover:bg-white/10 hover:text-white"
+              className="flex-shrink-0 rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               title="调整模型"
             >
               <Settings2 className="h-3.5 w-3.5" />
@@ -182,7 +182,7 @@ function AIStatusCard() {
           </div>
         ) : (
           <>
-            <p className="mt-1.5 text-[10.5px] leading-relaxed text-sky-100/65">
+            <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted-foreground">
               {enabled ? '还差 API Key 或模型，补全后即可使用' : '接入官方鱼骨API后可用一键成稿、改写与配图'}
             </p>
             {/* 这里是控制台里唯一的配置入口，做成实心按钮，别再藏成一行小字 */}
@@ -217,16 +217,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <aside className="uga-sidebar flex w-[264px] flex-shrink-0 flex-col">
         <div className="flex items-center gap-3 px-5 pb-5 pt-6">
           <div className="relative">
-            <img src="/assets/icon-48.png" alt="UG·AEO" className="h-10 w-10 rounded-2xl shadow-lg ring-1 ring-white/25" />
-            <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[hsl(214_74%_16%)] bg-sky-300" />
+            <img src="/assets/icon-48.png" alt="UG·AEO" className="h-10 w-10 rounded-2xl shadow-md ring-1 ring-black/5" />
+            <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-400" />
           </div>
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold tracking-tight text-white">UG·AEO鱼骨</div>
-            <div className="mt-0.5 truncate text-[10.5px] text-sky-100/60">多平台智能增长控制台</div>
+            <div className="truncate text-sm font-semibold tracking-tight text-foreground">UG·AEO鱼骨</div>
+            <div className="mt-0.5 truncate text-[10.5px] text-muted-foreground">多平台智能增长控制台</div>
           </div>
         </div>
 
-        <div className="px-5 pb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-sky-200/45">工作区</div>
+        <div className="px-5 pb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground/70">工作区</div>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3">
           {NAV.map(item => (
             <NavLink
@@ -236,21 +236,23 @@ export function Layout({ children }: { children: React.ReactNode }) {
               className={({ isActive }) =>
                 `group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-200 ${
                   isActive
-                    ? 'bg-white/12 text-white shadow-sm ring-1 ring-white/15'
-                    : 'text-sky-100/70 hover:bg-white/8 hover:text-white'
+                    ? 'bg-card text-[hsl(211_80%_30%)] shadow-sm ring-1 ring-[hsl(204_90%_42%_/_0.18)]'
+                    : 'text-muted-foreground hover:bg-white/70 hover:text-foreground'
                 }`
               }
             >
               {({ isActive }) => (
                 <>
                   <span
-                    className={`absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-sky-300 transition-opacity ${
+                    className={`absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-primary to-skydeep transition-opacity ${
                       isActive ? 'opacity-100' : 'opacity-0'
                     }`}
                   />
                   <span
                     className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
-                      isActive ? 'bg-white/14 text-white' : 'bg-white/5 text-sky-100/70 group-hover:bg-white/10 group-hover:text-white'
+                      isActive
+                        ? 'bg-gradient-to-br from-primary to-skydeep text-white shadow-sm'
+                        : 'bg-white/60 text-muted-foreground group-hover:bg-white group-hover:text-foreground'
                     }`}
                   >
                     <item.icon className="h-3.5 w-3.5" />
@@ -267,18 +269,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
           <div className="uga-sidebar-card mx-3 mb-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[10.5px] text-sky-100/65">登录状态</span>
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium tabular-nums text-white">
+              <span className="text-[10.5px] text-muted-foreground">登录状态</span>
+              <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium tabular-nums text-primary">
                 {authedCount}/{platformCount}
               </span>
             </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/12">
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-primary/10">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-sky-300 to-white transition-all"
+                className="h-full rounded-full bg-gradient-to-r from-primary to-skydeep transition-all"
                 style={{ width: `${platformCount ? (authedCount / platformCount) * 100 : 0}%` }}
               />
             </div>
-            <p className="mt-2 text-[10.5px] leading-relaxed text-sky-100/55">
+            <p className="mt-2 text-[10.5px] leading-relaxed text-muted-foreground">
               状态由各平台 Cookie 实测得出，不读取浏览器登录缓存。
             </p>
           </div>

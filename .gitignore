@@ -47,3 +47,27 @@ packages/core/src/adapters/platforms/private/
 .claude/
 # Wrangler 本地开发状态（workers/hotlist 的 dev 缓存，不入库）
 .wrangler/
+
+# 根目录解包 / 构建产物（本地加载扩展时产生，不入库）
+/.vite/
+/assets/
+/lib/
+/platform-icons/
+/manifest.json
+/Readability.js
+/reader.js
+/inject-api.js
+/service-worker-loader.js
+/ugaeo-v2.*/
+
+# 根目录解包 / 构建产物（本地加载扩展时产生，不入库）
+/.vite/
+/assets/
+/lib/
+/platform-icons/
+/manifest.json
+/Readability.js
+/reader.js
+/inject-api.js
+/service-worker-loader.js
+/ugaeo-v2.*/

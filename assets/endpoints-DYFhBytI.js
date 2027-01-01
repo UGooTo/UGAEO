@@ -1,1 +1,0 @@
-const o="https://api.ugooto-ai.com",s=`${o}/v1`,t=`${o}/console`,c=`${o}/config.json`,n=`${o}/version.json`,R="https://github.com/UGooTo/UGAEO",a="https://go.ugooto-ai.com";export{s as A,t as C,R,a as T,n as V,o as a,c as b};

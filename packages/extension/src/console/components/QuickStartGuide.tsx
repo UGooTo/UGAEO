@@ -46,16 +46,16 @@ export function QuickStartGuide() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="mx-3 mb-3 flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.06] px-3 py-2.5 text-left text-xs text-sky-50 transition-colors hover:border-white/20 hover:bg-white/[0.12]"
+        className="mx-3 mb-3 flex items-center gap-2 rounded-xl border bg-card/80 px-3 py-2.5 text-left text-xs text-foreground shadow-[0_1px_2px_hsl(215_56%_15%_/_0.04)] transition-colors hover:border-primary/35 hover:bg-card"
       >
-        <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-white/12">
-          <BookOpen className="h-3.5 w-3.5 text-sky-100" />
+        <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
+          <BookOpen className="h-3.5 w-3.5" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[11.5px] font-medium text-white">一分钟上手操作指南</span>
-          <span className="block text-[10px] text-sky-100/60">5 步跑通创作 → 发布 → 复盘</span>
+          <span className="block text-[11.5px] font-medium text-foreground">一分钟上手操作指南</span>
+          <span className="block text-[10px] text-muted-foreground">5 步跑通创作 → 发布 → 复盘</span>
         </span>
-        <ArrowUpRight className="h-3.5 w-3.5 flex-shrink-0 text-sky-100/60" />
+        <ArrowUpRight className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
       </button>
 
       {open && (
