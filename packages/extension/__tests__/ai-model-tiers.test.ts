@@ -120,9 +120,14 @@ describe('AI 模型弹窗收敛（2027-01-02 改版）', () => {
   })
 
   it('《一分钟上手操作指南》更新到最新版（7 步，覆盖最新功能）', () => {
-    expect(quick).toContain('7 步跑通')
     for (const keyword of ['密钥保险箱', '拉取模型', '找选题', '热点雷达', '选题库', 'ImageTextStudio', '图文兜底发布', '不要点「移除」']) {
       expect(quick, keyword).toContain(keyword)
     }
+  })
+
+  it('侧边栏上手指南是单行长条按钮，不带副标题', () => {
+    expect(quick).toContain('whitespace-nowrap')
+    expect(quick).toContain('一分钟上手操作指南')
+    expect(quick).not.toContain('7 步跑通')
   })
 })

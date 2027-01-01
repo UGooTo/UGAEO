@@ -150,6 +150,97 @@ export const PLATFORM_CATALOG: Record<string, PlatformCatalogEntry> = {
   'taobao-guanghe': { id: 'taobao-guanghe', name: '淘宝光合', contentType: 'video', geo: 'D', roles: ['enterprise'], adapted: false, note: '淘内闭环内容，非公开索引，做转化不做 GEO', siteUrl: 'https://guanghe.taobao.com/' },
 }
 
+/**
+ * 平台性质与定位（约 10 字，平台账号页在名称后展示，如「知乎（中文问答原创内容平台）」）
+ */
+export const PLATFORM_INTRO: Record<string, string> = {
+  zhihu: '中文问答原创内容平台',
+  xiaohongshu: '生活方式种草图文社区',
+  baijiahao: '百度系内容分发平台',
+  csdn: '中文IT技术开发者社区',
+  weixin: '私域图文内容主阵地',
+  smzdm: '消费决策种草社区',
+  juejin: '开发者技术分享社区',
+  kuaidong: '百科词条内容平台',
+  baiduzhidao: '中文问答知识平台',
+  douyin: '短视频与直播平台',
+  'wechat-channels': '微信内短视频平台',
+  toutiao: '算法推荐资讯平台',
+  netease: '网易系内容分发平台',
+  'tencent-om': '腾讯系内容分发平台',
+  sohu: '搜狐系资讯分发平台',
+  jiemian: '商业财经新闻媒体',
+  eastmoney: '财经证券资讯平台',
+  xueqiu: '投资者财经社区',
+  ithome: '科技数码资讯媒体',
+  cnblogs: '开发者技术博客社区',
+  aliyun: '云计算技术开发者社区',
+  sspai: '数字生活效率媒体',
+  'douyin-graphic': '短视频平台图文种草',
+  sohufocus: '房产家居垂直媒体',
+  dewu: '潮流消费电商社区',
+  bilibili: '年轻群体视频社区',
+  weibo: '中文社交媒体广场',
+  jianshu: '轻量图文创作社区',
+  douban: '兴趣文化生活社区',
+  segmentfault: '开发者问答技术社区',
+  infoq: '软件工程资讯媒体',
+  woshipm: '产品运营垂直社区',
+  '51cto': 'IT运维技术社区',
+  oschina: '开源技术开发者社区',
+  kuaishou: '短视频与直播平台',
+  acfun: '二次元弹幕视频社区',
+  'tencent-video': '长视频内容平台',
+  iqiyi: '长视频内容平台',
+  imooc: 'IT在线学习社区',
+  yuque: '团队文档知识库',
+  bafang: 'B2B企业信息平台',
+  huangye88: 'B2B企业黄页平台',
+  pipixia: '轻娱乐短视频社区',
+  yidian: '资讯聚合分发平台',
+  dayu: '阿里系内容分发平台',
+  kuaichuan: '360系内容分发平台',
+  'sohu-tv': '长视频内容平台',
+  'tencent-weishi': '短视频内容平台',
+  meipai: '短视频社交社区',
+  'duoduo-video': '电商站内短视频',
+  'taobao-guanghe': '淘宝内容种草平台',
+}
+
+export function getPlatformIntro(platformId: string): string {
+  return PLATFORM_INTRO[platformId] || ''
+}
+
+/**
+ * 平台账号页展示顺序：热门主流 → 主流资讯与垂直社区 → 行业专属 → 长尾 → 视频平台（仅登记）
+ *
+ * 不追求精确排名，只保证知名大站靠前、冷门与行业专属靠后。
+ */
+export const PLATFORM_DISPLAY_ORDER: string[] = [
+  // 一、热门主流（头部综合 / 高流量）
+  'weixin', 'zhihu', 'xiaohongshu', 'douyin', 'bilibili', 'weibo', 'toutiao', 'baijiahao', 'csdn', 'juejin',
+  // 二、主流资讯与垂直社区
+  'jianshu', 'netease', 'sohu', 'tencent-om', 'jiemian', 'eastmoney', 'xueqiu', 'smzdm', 'woshipm', 'douban',
+  'ithome', 'cnblogs', 'segmentfault', 'oschina', '51cto', 'aliyun', 'infoq', 'sspai', 'imooc',
+  // 三、行业专属 / 场景型
+  'kuaidong', 'baiduzhidao', 'douyin-graphic', 'dewu', 'sohufocus', 'yuque', 'bafang', 'huangye88',
+  // 四、长尾资讯
+  'yidian', 'dayu', 'kuaichuan',
+  // 五、视频平台（仅登记）
+  'wechat-channels', 'kuaishou', 'acfun', 'tencent-video', 'iqiyi', 'pipixia', 'sohu-tv', 'tencent-weishi',
+  'meipai', 'duoduo-video', 'taobao-guanghe',
+]
+
+const PLATFORM_DISPLAY_INDEX: Record<string, number> = Object.fromEntries(
+  PLATFORM_DISPLAY_ORDER.map((id, index) => [id, index])
+)
+
+/** 展示排序权重：未登记的平台排在最后 */
+export function platformDisplayOrder(platformId: string): number {
+  const index = PLATFORM_DISPLAY_INDEX[platformId]
+  return index === undefined ? Number.MAX_SAFE_INTEGER : index
+}
+
 export const CATALOG_PLATFORM_COUNT = Object.keys(PLATFORM_CATALOG).length
 
 export function getCatalogEntry(platformId: string): PlatformCatalogEntry | undefined {

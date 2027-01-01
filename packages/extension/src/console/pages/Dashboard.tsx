@@ -32,6 +32,7 @@ import { listSnapshots } from '../../lib/db/metrics'
 import { listTopicIdeas } from '../../lib/db/topic-ideas'
 import { getAISettings, isAIReady } from '../../lib/ai-settings'
 import { buildPlatformData, greetingOf } from '../lib/dashboard'
+import { CosmicHeroBackground } from '../components/CosmicHeroBackground'
 import { fetchHotBoards } from '../../lib/hotlist/service'
 import { formatRelative } from '../lib/format'
 
@@ -153,6 +154,7 @@ export function DashboardPage() {
     <div className="mx-auto w-full max-w-[1180px] space-y-4">
       {/* 主视觉问候区 */}
       <section className="uga-hero px-6 py-6 sm:px-7 sm:py-7">
+        <CosmicHeroBackground />
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 max-w-xl">
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-sky-100/70">

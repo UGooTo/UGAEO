@@ -6,6 +6,13 @@
 
 ## Unreleased
 
+### v2.16.0 总控台动态宇宙主视觉 + 平台账号卡片改版（排序 / 图标 / 定位 / 状态）+ 上手指南长条按钮（2027-01-02）
+- **上手指南按钮**：侧边栏《一分钟上手操作指南》改成单行长条按钮（只写标题 + 右侧「点击展开」胶囊，`whitespace-nowrap` 不换行、去掉「7 步跑通…」副标题），仍位于 AI 能力卡下方、登录状态上方
+- **主视觉动态宇宙**：新增 `console/components/CosmicHeroBackground.tsx`（纯 Canvas 2D，无第三方库）——蓝色系星云呼吸漂移 + 百余颗景深星点闪烁 + 偶尔流星；鼠标移入/移动时星点视差、邻近星点被吸向光标并连成星座线、光标泛柔光，移出回落常态；`prefers-reduced-motion` 只绘静态帧；DPR + ResizeObserver 自适应；`.uga-hero` 层级调整（画布 z0、光晕 z1、内容 z2），保留原蓝色渐变与时令问候/快捷入口
+- **平台目录展示口径（core `accounts/catalog.ts`）**：新增 `PLATFORM_INTRO / getPlatformIntro`（51 个平台约 10 字定位说明，如知乎=中文问答原创内容平台、小红书=生活方式种草图文社区）、`PLATFORM_DISPLAY_ORDER / platformDisplayOrder`（热门主流 → 主流资讯/垂直社区 → 行业专属 → 长尾 → 视频平台）
+- **设置 → 平台账号改版（`pages/Settings.tsx`）**：标题旁显示「共 N 个平台」与已登录/待检测/未登录/无需登录统计；卡片间距与内边距加大（`gap-3` / `rounded-2xl px-4 py-3.5`）；加 `PlatformIcon` 站点图标、名称后「（定位说明）」；状态胶囊（绿已登录 / 橙待检测 / 灰未登录 / 蓝无需登录）；已登录与无需登录整卡可点/回车进入站点并显示「进入站点」，未登录与待检测显示加粗蓝色「去登录」；去掉 `slice(0, 60)` 截断
+- **测试**：core 421（+2：定位说明覆盖率/长度、展示顺序覆盖全部平台与冷热先后）；extension 457（+10：`console-ui-cosmos-platforms.test.ts` 守卫 + 上手指南按钮断言更新）；typecheck、bundle、crx 通过
+
 ### v2.15.0 AI 设置收敛（填 Key 即启用、测试连接变绿）+ 测试空内容修复 + 导航「去创作」与上手指南升级（2027-01-02）
 - **AI 设置收敛**：去掉「官方鱼骨API」卡里的「启用 AI 能力」勾选；API Key 区块提上来并加说明「填入你的 API Key 即可使用 AI 全部能力」；`saveAISettings` 收到非空 `apiKey` 且未显式传 `enabled` 时自动启用 AI；`AISettingsDialog` 点「完成」自动写 `enabled: true`；测试连接通过也顺手打开开关；成功时按钮变绿（CheckCircle2 + emerald）；「高级（模型档位与模型选择）」默认展开；弹窗设置（`SettingsDrawer`）同步去掉启用开关、加取 Key 入口与绿色测试按钮
 - **侧边栏 AI 卡同步**：`Layout` 的 `AIStatusCard` 改用 `describeRouting(档位, null, { chat: models, image: imageModels })` + `manualModel / imageModel` 覆盖，显示实际生效的文本与生图模型（不再出现「生图 · 未选」或改档位后不刷新）

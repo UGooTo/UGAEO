@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest'
 import {
   CATALOG_PLATFORM_COUNT,
   PLATFORM_CATALOG,
+  PLATFORM_DISPLAY_ORDER,
   VIDEO_PLATFORM_COUNT,
   catalogConsistencyIssues,
   getCatalogEntry,
+  getPlatformIntro,
   isAdaptedPlatform,
   listRegistryPlatforms,
   listVideoPlatforms,
+  platformDisplayOrder,
 } from '../catalog'
 import { buildSlotCode, defaultDailyQuota, parseSlotCode, sortSlots, type AccountSlot } from '../slot'
 import { resolveAccountCategory, resolveCapabilityTier } from '../view'
@@ -71,6 +74,28 @@ describe('平台目录口径', () => {
     expect(isAdaptedPlatform('zhihu')).toBe(true)
     expect(isAdaptedPlatform('douyin')).toBe(false)
     expect(isAdaptedPlatform('unknown-platform')).toBe(false)
+  })
+})
+
+describe('平台账号页展示口径', () => {
+  it('每个平台都有 10 字左右的定位说明', () => {
+    for (const id of Object.keys(PLATFORM_CATALOG)) {
+      const intro = getPlatformIntro(id)
+      expect(intro.length, `${id} 缺定位说明`).toBeGreaterThanOrEqual(4)
+      expect(intro.length, `${id} 定位说明过长`).toBeLessThanOrEqual(14)
+    }
+    expect(getPlatformIntro('zhihu')).toBe('中文问答原创内容平台')
+    expect(getPlatformIntro('unknown-platform')).toBe('')
+  })
+
+  it('展示顺序：热门主流在前，行业专属与长尾在后，且覆盖全部平台', () => {
+    expect([...PLATFORM_DISPLAY_ORDER].sort()).toEqual(Object.keys(PLATFORM_CATALOG).sort())
+    expect(new Set(PLATFORM_DISPLAY_ORDER).size).toBe(PLATFORM_DISPLAY_ORDER.length)
+    expect(platformDisplayOrder('zhihu')).toBeLessThan(platformDisplayOrder('juejin'))
+    expect(platformDisplayOrder('juejin')).toBeLessThan(platformDisplayOrder('dewu'))
+    expect(platformDisplayOrder('dewu')).toBeLessThan(platformDisplayOrder('yidian'))
+    expect(platformDisplayOrder('yidian')).toBeLessThan(platformDisplayOrder('taobao-guanghe'))
+    expect(platformDisplayOrder('unknown-platform')).toBe(Number.MAX_SAFE_INTEGER)
   })
 })
 

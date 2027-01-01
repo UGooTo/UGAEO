@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Archive, BookMarked, BookOpen, Coins, KeyRound, Loader2, Plus, RefreshCw, Save, Trash2, Users } from 'lucide-react'
-import { isLocalToolPlatform } from '@ugaeo/core'
+import { getCatalogEntry, getPlatformIntro, isLocalToolPlatform, platformDisplayOrder } from '@ugaeo/core'
+import type { Platform } from '../lib/types'
+import { PlatformIcon } from '../../components/platform-icon'
 import { useConsoleStore } from '../lib/store'
 import {
   getPlatformPrefs,
@@ -29,6 +31,21 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof Users }> = [
   { id: 'backup', label: '数据与备份', icon: Archive },
   { id: 'maintenance', label: '平台维护', icon: RefreshCw },
 ]
+
+type PlatformStatusKind = 'logged' | 'probe' | 'loggedOut' | 'public'
+
+const PLATFORM_STATUS_META: Record<PlatformStatusKind, { label: string; dot: string; pill: string }> = {
+  logged: { label: '已登录', dot: 'bg-emerald-500', pill: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+  probe: { label: '待检测', dot: 'bg-amber-400', pill: 'border-amber-200 bg-amber-50 text-amber-700' },
+  loggedOut: { label: '未登录', dot: 'bg-slate-400', pill: 'border-border bg-muted text-muted-foreground' },
+  public: { label: '无需登录', dot: 'bg-sky-500', pill: 'border-sky-200 bg-sky-50 text-sky-700' },
+}
+
+function platformStatusOf(p: Platform): PlatformStatusKind {
+  if (p.authMode === 'public') return 'public'
+  if (p.isAuthenticated) return 'logged'
+  return p.needsProbe ? 'probe' : 'loggedOut'
+}
 
 export function SettingsPage() {
   const { platforms, refreshPlatforms, loadingPlatforms, setNotice } = useConsoleStore()
@@ -65,6 +82,16 @@ export function SettingsPage() {
   }
 
   const selectable = platforms.filter(p => !isLocalToolPlatform(p.id))
+  // 平台账号列表：热门主流 → 主流资讯/垂直社区 → 行业专属 → 长尾 → 视频平台
+  const sortedPlatforms = [...selectable].sort((a, b) => platformDisplayOrder(a.id) - platformDisplayOrder(b.id))
+  const statusCounts: Record<PlatformStatusKind, number> = { logged: 0, probe: 0, loggedOut: 0, public: 0 }
+  for (const p of sortedPlatforms) statusCounts[platformStatusOf(p)] += 1
+
+  const openPlatformSite = (p: Platform) => {
+    const url = p.homepage || getCatalogEntry(p.id)?.siteUrl || ''
+    if (!url) return
+    chrome.tabs.create({ url }).catch(() => {})
+  }
 
   const toggleHidden = async (id: string) => {
     const hidden = new Set(prefs.hiddenPlatformIds)
@@ -127,35 +154,109 @@ export function SettingsPage() {
       </div>
 
       {tab === 'platforms' && (
-        <section className="uga-card p-5 sm:p-6">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold">平台账号</h2>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">在浏览器正常登录各平台后，这里会显示已登录状态。</p>
+        <section className="uga-card p-5 sm:p-7">
+          <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold">平台账号</h2>
+                <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-medium text-primary">
+                  共 {sortedPlatforms.length} 个平台
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                在浏览器正常登录各平台后，这里会显示已登录状态；已登录的平台点一下即可进入站点。
+              </p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                {(Object.keys(PLATFORM_STATUS_META) as PlatformStatusKind[]).map(kind => {
+                  const meta = PLATFORM_STATUS_META[kind]
+                  return (
+                    <span key={kind} className="inline-flex items-center gap-1.5">
+                      <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
+                      {meta.label}
+                      <span className="font-medium tabular-nums text-foreground">{statusCounts[kind]}</span>
+                    </span>
+                  )
+                })}
+              </div>
             </div>
-            <button className="uga-btn-secondary px-3 py-1.5 text-xs" onClick={() => void refreshPlatforms(true)} disabled={loadingPlatforms}>
+            <button className="uga-btn-secondary flex-shrink-0 px-3 py-1.5 text-xs" onClick={() => void refreshPlatforms(true)} disabled={loadingPlatforms}>
               {loadingPlatforms ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
               重新检测
             </button>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {selectable.slice(0, 60).map(p => (
-              <div key={p.id} className="flex items-center gap-2 rounded-xl border bg-card px-3 py-2.5 text-xs transition-colors hover:border-primary/30 hover:bg-accent/40">
-                <span className={`h-2 w-2 flex-shrink-0 rounded-full ${p.isAuthenticated ? 'bg-emerald-500' : p.needsProbe ? 'bg-amber-400' : 'bg-muted-foreground/40'}`} />
-                <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                <span className="text-[10.5px] text-muted-foreground">
-                  {p.authMode === 'public' ? '无需登录' : p.isAuthenticated ? '已登录' : p.needsProbe ? '待检测' : '未登录'}
-                </span>
-                {!p.isAuthenticated && (
-                  <button
-                    className="text-[10.5px] text-primary hover:underline"
-                    onClick={() => chrome.tabs.create({ url: p.homepage }).catch(() => {})}
-                  >
-                    去登录
-                  </button>
-                )}
-              </div>
-            ))}
+
+          <div className="grid gap-3 md:grid-cols-2">
+            {sortedPlatforms.map(p => {
+              const status = platformStatusOf(p)
+              const meta = PLATFORM_STATUS_META[status]
+              const intro = getPlatformIntro(p.id)
+              const clickable = status === 'logged' || status === 'public'
+              return (
+                <div
+                  key={p.id}
+                  role={clickable ? 'button' : undefined}
+                  tabIndex={clickable ? 0 : undefined}
+                  onClick={clickable ? () => openPlatformSite(p) : undefined}
+                  onKeyDown={
+                    clickable
+                      ? event => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            openPlatformSite(p)
+                          }
+                        }
+                      : undefined
+                  }
+                  title={clickable ? `进入 ${p.name}（已登录状态）` : undefined}
+                  className={`flex items-center gap-3 rounded-2xl border bg-card px-4 py-3.5 text-xs transition-all ${
+                    clickable
+                      ? 'cursor-pointer hover:border-primary/45 hover:bg-accent/30 hover:shadow-[0_10px_24px_-18px_hsl(211_80%_30%_/_0.5)]'
+                      : 'hover:border-primary/25'
+                  }`}
+                >
+                  <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-border/70 bg-white/85 shadow-sm">
+                    <PlatformIcon platformId={p.id} icon={p.icon} name={p.name} size={24} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 leading-snug">
+                      <span className="text-[13px] font-medium text-foreground">{p.name}</span>
+                      {intro && <span className="text-[10.5px] text-muted-foreground">（{intro}）</span>}
+                    </p>
+                    {p.error && (
+                      <p className="mt-0.5 truncate text-[10px] text-muted-foreground" title={p.error}>
+                        {p.error}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-shrink-0 flex-col items-end gap-1.5">
+                    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-medium ${meta.pill}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+                      {meta.label}
+                    </span>
+                    {clickable ? (
+                      <button
+                        type="button"
+                        className="text-[11px] font-semibold text-primary hover:underline"
+                        onClick={event => {
+                          event.stopPropagation()
+                          openPlatformSite(p)
+                        }}
+                      >
+                        进入站点
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-[11px] font-semibold text-primary hover:underline"
+                        onClick={() => openPlatformSite(p)}
+                      >
+                        去登录
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </section>
       )}

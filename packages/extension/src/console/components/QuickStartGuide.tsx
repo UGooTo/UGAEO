@@ -97,21 +97,17 @@ export function QuickStartGuide() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="点击打开《一分钟上手操作指南》"
-        className="uga-sidebar-card group mx-3 mb-2.5 flex cursor-pointer items-center gap-2.5 text-left transition-colors hover:border-primary/35 hover:bg-card"
+        title="点击展开《一分钟上手操作指南》"
+        aria-label="点击展开一分钟上手操作指南"
+        className="uga-sidebar-card group mx-3 mb-2.5 flex w-auto cursor-pointer items-center gap-1.5 whitespace-nowrap text-left transition-colors hover:border-primary/35 hover:bg-card"
       >
-        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
-          <BookOpen className="h-4 w-4" />
+        <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
+          <BookOpen className="h-3 w-3" />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[11.5px] font-medium text-foreground">一分钟上手操作指南</span>
-          <span className="mt-0.5 block text-[10px] leading-snug text-muted-foreground">
-            7 步跑通 AI 配置 → 找选题 → 创作 → 发布
-          </span>
-        </span>
-        <span className="flex flex-shrink-0 items-center gap-0.5 rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+        <span className="flex-1 text-[11.5px] font-medium leading-none text-foreground">一分钟上手操作指南</span>
+        <span className="flex flex-shrink-0 items-center gap-0.5 rounded-full bg-accent px-1.5 py-0.5 text-[9.5px] font-medium leading-none text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
           点击展开
-          <ChevronRight className="h-3 w-3" />
+          <ChevronRight className="h-2.5 w-2.5" />
         </span>
       </button>
 
