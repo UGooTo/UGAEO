@@ -6,6 +6,12 @@
 
 ## Unreleased
 
+### v2.13.0 API Key 密钥保险箱（重装 / 换机不用再重填 Key）（2027-01-02）
+- **密钥保险箱**：新增 `packages/extension/src/lib/key-vault.ts`——用户设置 ≥6 位口令，PBKDF2-SHA256（310,000 次）派生密钥 + AES-256-GCM 加密 API Key，把密文信封（`iterations / salt / iv / cipher / preview`，AAD 绑定版本）写入 `chrome.storage.sync`；口令不落盘、不上传，密文里不含明文 Key，口令错误统一报「口令不正确」；解锁后口令只暂存 `chrome.storage.session`（内存，关浏览器失效），同会话改 Key 由 `saveAISettings` 防抖触发 `syncVaultIfUnlocked` 静默重加密（锁定状态不覆盖旧密文）
+- **恢复与备份**：`unlockVault / restoreVaultKey / getVaultStatus / removeVault / importVaultEnvelope`；导出 / 导入 `ugaeo-key-vault.json`（仅密文，文件不含口令）；`components/key-vault-panel.tsx` 挂到「设置 → AI 设置」与扩展弹窗「设置 → AI 模型」的 API Key 下方（开启 / 解锁恢复 / 导出 / 导入 / 关闭二次确认）；`console/components/KeyVaultRecoveryBanner.tsx` 在「本机无 Key 且存在保险箱」时于控制台顶部出现「立即恢复」引导条
+- **与更新机制融合**：`UpdateNotice` 安装步骤补充「不要点移除」与保险箱恢复提示；`docs/安装与使用.md` 新增 §7.1 与升级注意事项；`docs/自动更新-方案.md` 新增 §八「升级时哪些数据会保留」（覆盖 / 重新加载与重新登录与移除的数据边界）；`docs/功能清单.md` 记入密钥保险箱
+- **测试**：extension 428（+13：`__tests__/key-vault.test.ts` 覆盖加解密与错误口令、创建 / 解锁 / 关闭、模拟重装（清 local+session 保留 sync）恢复、覆盖升级零操作、解锁态改 Key 同步密文 / 锁定态不覆盖、`saveAISettings` 防抖同步、备份文件导出导入、`manifest.key` 推导扩展 ID 固定守卫）；core 414 不变；typecheck、bundle、crx 通过
+
 ### V5-3B 轮播预览与增量渲染提示 + V5-3C 图文兜底发布（2027-01-02）
 - **V5-3B 轮播预览**：`ImageTextStudio` 成品区新增「网格 / 轮播」视图切换——轮播大图（3:4）+ 左右箭头 + 方向键翻页 + 页码点 + 当前页信息与配文预览（与 caption.txt 一致）；点击网格缩略图进入对应页轮播；`card-render` 新增 `listStalePageIds`（按 hash 找出没有卡片图或内容 / 版式 / 风格 / 品牌变动的页）与 `collectCardImages`（按页序收集 dataURL）
 - **V5-3B 增量提示**：待重绘页显示「待重绘」角标，工具栏与底部提示显示「待重绘 N 页 / 重绘待更新（N）」，点击只重合成变化页（hash 未变跳过）；成品区新增「复制文案」（标题 + 文案 + 话题）

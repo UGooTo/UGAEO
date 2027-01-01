@@ -10,6 +10,7 @@ import {
   type AIConfig,
   type ModelTier,
 } from '@ugaeo/core'
+import { scheduleVaultSync } from './key-vault'
 
 export const AI_SETTINGS_KEY = 'aiSettings'
 
@@ -111,6 +112,8 @@ export async function saveAISettings(patch: Partial<AISettings>): Promise<AISett
     const current = await getAISettings()
     const next = normalize({ ...current, ...patch })
     await chrome.storage.local.set({ [AI_SETTINGS_KEY]: next })
+    // 开启过密钥保险箱且本次会话已解锁时，Key 改动后同步重加密（内部防抖，不影响逐字保存）
+    if (patch.apiKey !== undefined) scheduleVaultSync(next.apiKey)
     return next
   })
   // 队列不能因为某次失败就卡死：吞掉错误只影响这次的返回值

@@ -204,6 +204,10 @@ export function UpdateNotice() {
                   3. 用 crx 的话，直接把这个文件拖进扩展管理页即可（同一扩展 ID 会被替换）。
                 </p>
                 <p className="mt-1.5">
+                  ⚠️ 全程<span className="font-medium text-foreground">不要点「移除」</span>：移除会清空本机数据与 API Key；
+                  覆盖 + 重新加载不会丢。若已经移除过，装回后到「设置 → AI 设置 → 密钥保险箱」输入口令即可恢复 Key。
+                </p>
+                <p className="mt-1.5">
                   浏览器不允许扩展自己替换文件，所以这一步必须你点一下 —— 这是 Chrome 的安全限制，不是工具偷懒。
                 </p>
               </div>

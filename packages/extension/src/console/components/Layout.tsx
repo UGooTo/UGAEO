@@ -6,6 +6,7 @@ import { Switch3D } from '../../components/switch-3d'
 import { getAISettings, saveAISettings, type AISettings } from '../../lib/ai-settings'
 import { openOfficialTokenPage } from '../../lib/official-site'
 import { AISettingsDialog } from './AISettingsDialog'
+import { KeyVaultRecoveryBanner } from './KeyVaultRecoveryBanner'
 import { QuickStartGuide } from './QuickStartGuide'
 import { UpdateNotice } from './UpdateNotice'
 import { NAV } from '../lib/nav'
@@ -291,6 +292,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
+        <KeyVaultRecoveryBanner />
         <NoticeBar />
         <main className="flex-1 overflow-y-auto px-8 py-7">
           {/* 用 flex 撑满高度：AI 对话这类需要垂直居中的页面才有确定的可用高度 */}

@@ -10,6 +10,8 @@ import { PlatformIcon } from '../../components/platform-icon'
 import { ApiBaseUrlField } from '../../components/api-base-url-field'
 import { Switch3D } from '../../components/switch-3d'
 import { openOfficialTokenPage } from '../../lib/official-site'
+import { flushVaultSync } from '../../lib/key-vault'
+import { KeyVaultPanel } from '../../components/key-vault-panel'
 import type { UpdateInfo } from '../../background/update-service'
 import { trackFeatureDiscovery } from '../../lib/analytics'
 import {
@@ -698,6 +700,7 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
                     type={showKey ? 'text' : 'password'}
                     value={ai?.apiKey ?? ''}
                     onChange={(e) => updateAi({ apiKey: e.target.value })}
+                    onBlur={() => void flushVaultSync()}
                     placeholder="sk-..."
                     className="w-full bg-muted/50 p-2 pr-8 rounded border border-border text-xs font-mono focus:outline-none focus:ring-1 focus:ring-primary"
                   />
@@ -712,6 +715,8 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
                   仅保存在本机浏览器，{ai?.apiKey ? `当前 ${maskApiKey(ai.apiKey)}` : '不会上传到任何服务器'}
                 </p>
               </div>
+
+              <KeyVaultPanel apiKey={ai?.apiKey ?? ''} />
 
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-1">

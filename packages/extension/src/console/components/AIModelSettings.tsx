@@ -9,6 +9,8 @@ import {
   type AISettings,
 } from '../../lib/ai-settings'
 import { OFFICIAL_SITE_URL, openOfficialTokenPage } from '../../lib/official-site'
+import { flushVaultSync } from '../../lib/key-vault'
+import { KeyVaultPanel } from '../../components/key-vault-panel'
 
 interface Props {
   focus?: 'text' | 'image'
@@ -132,6 +134,7 @@ export function AIModelSettings({ focus }: Props) {
               placeholder="粘贴你在鱼骨算力平台创建的 Key"
               value={settings.apiKey}
               onChange={e => void update({ apiKey: e.target.value.trim() })}
+              onBlur={() => void flushVaultSync()}
               autoComplete="off"
             />
             <button
@@ -155,6 +158,8 @@ export function AIModelSettings({ focus }: Props) {
           </button>
         </div>
       </div>
+
+      <KeyVaultPanel apiKey={settings.apiKey} />
 
       {message && (
         <p

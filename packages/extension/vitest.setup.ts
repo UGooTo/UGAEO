@@ -4,8 +4,37 @@
  */
 import { vi, beforeEach } from 'vitest'
 
-// 内存存储，模拟 chrome.storage.local
+// 内存存储，模拟 chrome.storage.local / sync / session
 const mockStorage: Record<string, any> = {}
+const mockSyncStorage: Record<string, any> = {}
+const mockSessionStorage: Record<string, any> = {}
+
+function createStorageArea(store: Record<string, any>) {
+  return {
+    get: vi.fn((keys?: string | string[] | null) => {
+      if (keys === undefined || keys === null) return Promise.resolve({ ...store })
+      if (typeof keys === 'string') return Promise.resolve({ [keys]: store[keys] })
+      const result: Record<string, any> = {}
+      keys.forEach(key => {
+        result[key] = store[key]
+      })
+      return Promise.resolve(result)
+    }),
+    set: vi.fn((items: Record<string, any>) => {
+      Object.assign(store, items)
+      return Promise.resolve()
+    }),
+    remove: vi.fn((keys: string | string[]) => {
+      const keysArray = typeof keys === 'string' ? [keys] : keys
+      keysArray.forEach(key => delete store[key])
+      return Promise.resolve()
+    }),
+    clear: vi.fn(() => {
+      Object.keys(store).forEach(key => delete store[key])
+      return Promise.resolve()
+    }),
+  }
+}
 
 // Mock chrome API
 const chromeMock = {
@@ -18,26 +47,12 @@ const chromeMock = {
     getURL: vi.fn((path: string) => `chrome-extension://mock-id/${path}`),
   },
   storage: {
-    local: {
-      get: vi.fn((keys: string | string[]) => {
-        if (typeof keys === 'string') {
-          return Promise.resolve({ [keys]: mockStorage[keys] })
-        }
-        const result: Record<string, any> = {}
-        keys.forEach(key => {
-          result[key] = mockStorage[key]
-        })
-        return Promise.resolve(result)
-      }),
-      set: vi.fn((items: Record<string, any>) => {
-        Object.assign(mockStorage, items)
-        return Promise.resolve()
-      }),
-      remove: vi.fn((keys: string | string[]) => {
-        const keysArray = typeof keys === 'string' ? [keys] : keys
-        keysArray.forEach(key => delete mockStorage[key])
-        return Promise.resolve()
-      }),
+    local: createStorageArea(mockStorage),
+    sync: createStorageArea(mockSyncStorage),
+    session: createStorageArea(mockSessionStorage),
+    onChanged: {
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
     },
   },
   tabs: {
@@ -409,11 +424,13 @@ vi.mock('../src/lib/logger', () => ({
 }))
 
 // 导出以便测试中使用
-export { chromeMock, mockStorage, mockAdapterRegistry }
+export { chromeMock, mockStorage, mockSyncStorage, mockSessionStorage, mockAdapterRegistry }
 
 // 每个测试前重置
 beforeEach(() => {
   vi.clearAllMocks()
   // 清空 mock storage
   Object.keys(mockStorage).forEach(key => delete mockStorage[key])
+  Object.keys(mockSyncStorage).forEach(key => delete mockSyncStorage[key])
+  Object.keys(mockSessionStorage).forEach(key => delete mockSessionStorage[key])
 })
