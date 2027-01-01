@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, PlugZap, Sparkles } from 'lucide-react'
-import { describeRouting } from '@ugaeo/core'
+import { useEffect, useRef, useState } from 'react'
+import { CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, PlugZap, RefreshCw, Sparkles } from 'lucide-react'
+import { describeRouting, describeTier } from '@ugaeo/core'
 import {
   DEFAULT_AI_SETTINGS,
   getAISettings,
@@ -27,8 +27,10 @@ export function AIModelSettings({ focus }: Props) {
   const [loaded, setLoaded] = useState(false)
   const [showKey, setShowKey] = useState(false)
   const [testing, setTesting] = useState(false)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [pulling, setPulling] = useState<'text' | 'image' | null>(null)
+  const [advancedOpen, setAdvancedOpen] = useState(Boolean(focus))
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'info'; text: string } | null>(null)
+  const autoPulled = useRef(false)
 
   useEffect(() => {
     getAISettings()
@@ -56,6 +58,53 @@ export function AIModelSettings({ focus }: Props) {
     }
   }
 
+  // 已拉取到的模型库（文本/推理 与 生图 两组），档位默认模型据此挑在架的最新款
+  const catalog = { chat: settings.models, image: settings.imageModels }
+  const routing = describeRouting(settings.modelTier, null, catalog)
+
+  /**
+   * 拉取模型库（官方鱼骨API /models → 按能力分类成 AI 逻辑/文本 与 生图/成片两组）
+   * 结果写回 aiSettings.models / imageModels，后续下拉直接选，不再手输模型名。
+   */
+  const pullModels = async (kind: 'text' | 'image') => {
+    if (pulling) return
+    if (!settings.apiKey?.trim()) {
+      setMessage({ kind: 'error', text: '先填入 API Key，再拉取模型' })
+      return
+    }
+    setPulling(kind)
+    setMessage(null)
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: 'AI_LIST_MODEL_LIBRARY',
+        payload: { apiKey: settings.apiKey },
+      })
+      if (!response?.ok || !response?.data) {
+        setMessage({ kind: 'error', text: response?.error || '拉取模型失败，请检查 API Key 与网络' })
+        return
+      }
+      const data = response.data as { chat?: string[]; image?: string[] }
+      const chat = Array.isArray(data.chat) ? data.chat : []
+      const image = Array.isArray(data.image) ? data.image : []
+      await update({ models: chat, imageModels: image })
+      setMessage({ kind: 'ok', text: `已拉取模型：AI逻辑/文本 ${chat.length} 个 · 生图/成片 ${image.length} 个` })
+    } catch (error) {
+      setMessage({ kind: 'error', text: `拉取模型失败：${(error as Error).message}` })
+    } finally {
+      setPulling(null)
+    }
+  }
+
+  // 已有 Key 但还没拉过模型时，打开设置自动拉一次（静默，失败等用户手动点「拉取模型」）
+  useEffect(() => {
+    if (!loaded || autoPulled.current) return
+    if (!settings.apiKey?.trim()) return
+    if (settings.models.length > 0 || settings.imageModels.length > 0) return
+    autoPulled.current = true
+    void pullModels('text')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, settings.apiKey, settings.models.length, settings.imageModels.length])
+
   const test = async () => {
     if (testing) return
     if (!settings.apiKey?.trim()) {
@@ -67,7 +116,7 @@ export function AIModelSettings({ focus }: Props) {
     try {
       const response = await chrome.runtime.sendMessage({
         type: 'AI_TEST',
-        payload: { baseUrl: settings.baseUrl, apiKey: settings.apiKey, model: settings.manualModel?.trim() || settings.model },
+        payload: { baseUrl: settings.baseUrl, apiKey: settings.apiKey, model: settings.manualModel?.trim() || routing.standard },
       })
       if (response?.ok) {
         setMessage({ kind: 'ok', text: `官方鱼骨API · 已连接${response.data?.model ? `（${response.data.model}）` : ''}` })
@@ -81,7 +130,6 @@ export function AIModelSettings({ focus }: Props) {
     }
   }
 
-  const routing = describeRouting(settings.modelTier)
   const ready = settings.enabled && !!settings.apiKey?.trim()
 
   return (
@@ -180,7 +228,7 @@ export function AIModelSettings({ focus }: Props) {
           className="flex w-full items-center justify-between px-3 py-2 text-[11px] font-medium"
           onClick={() => setAdvancedOpen(prev => !prev)}
         >
-          <span>高级（模型档位与手动指定 — 不推荐修改）</span>
+          <span>高级（模型档位与模型选择 — 不推荐修改）</span>
           <span className="text-muted-foreground">{advancedOpen ? '收起' : '展开'}</span>
         </button>
         {advancedOpen && (
@@ -188,48 +236,94 @@ export function AIModelSettings({ focus }: Props) {
             <div>
               <p className="mb-1 text-[11px] text-muted-foreground">模型档位</p>
               <div className="flex gap-1.5">
-                {([
-                  ['economy', '省算力'],
-                  ['balanced', '均衡（推荐）'],
-                  ['quality', '高质量'],
-                ] as const).map(([tier, label]) => (
-                  <button
-                    key={tier}
-                    className={`rounded-md border px-2 py-1 text-[11px] ${
-                      settings.modelTier === tier ? 'border-primary/50 bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/50'
-                    }`}
-                    onClick={() => void update({ modelTier: tier })}
-                  >
-                    {label}
-                  </button>
-                ))}
+                {(['economy', 'balanced', 'quality'] as const).map(tier => {
+                  const info = describeTier(tier, catalog)
+                  return (
+                    <button
+                      key={tier}
+                      className={`rounded-md border px-2 py-1 text-[11px] ${
+                        settings.modelTier === tier ? 'border-primary/50 bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/50'
+                      }`}
+                      title={`AI逻辑/文本：${info.text} · 生图/成片：${info.image}`}
+                      onClick={() => void update({ modelTier: tier })}
+                    >
+                      {info.label}
+                    </button>
+                  )
+                })}
               </div>
               <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted-foreground">
-                当前路由：短任务 {routing.light} · 常规 {routing.standard} · 长文/复盘 {routing.deep} · 生图 {routing.image} · 向量 {routing.embedding}
+                当前档位默认：AI逻辑/文本 {routing.standard} · 生图/成片 {routing.image} · 向量 {routing.embedding}
               </p>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               <div>
-                <p className="mb-1 text-[11px] text-muted-foreground">手动指定文本模型（留空自动）</p>
-                <input
+                <div className="mb-1 flex items-center justify-between gap-1">
+                  <p className="text-[11px] text-muted-foreground">【AI逻辑/文本】</p>
+                  <button
+                    type="button"
+                    onClick={() => void pullModels('text')}
+                    disabled={pulling !== null || !settings.apiKey?.trim()}
+                    className="flex items-center gap-1 text-[10.5px] text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {pulling === 'text'
+                      ? <Loader2 className="h-3 w-3 animate-spin" />
+                      : <RefreshCw className="h-3 w-3" />}
+                    拉取模型
+                  </button>
+                </div>
+                <select
                   className="uga-input w-full text-[11px]"
-                  placeholder="例如 gpt-4o-mini"
                   value={settings.manualModel || ''}
-                  onChange={e => void update({ manualModel: e.target.value.trim() })}
-                  autoComplete="off"
-                />
+                  onChange={e => void update({ manualModel: e.target.value })}
+                >
+                  <option value="">自动（当前档位：{routing.standard}）</option>
+                  {settings.manualModel && !settings.models.includes(settings.manualModel) && (
+                    <option value={settings.manualModel}>{settings.manualModel}（当前已选）</option>
+                  )}
+                  {settings.models.map(model => (
+                    <option key={model} value={model}>{model}</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[10px] text-muted-foreground">
+                  {settings.models.length > 0
+                    ? `来自官方鱼骨API 的文本 / 推理模型（${settings.models.length} 个），留「自动」按档位选`
+                    : '点右上角「拉取模型」，从官方鱼骨API 返回的文本 / 推理模型里选'}
+                </p>
               </div>
               <div>
-                <p className="mb-1 text-[11px] text-muted-foreground">
-                  手动指定生图模型（留空用默认{settings.imageModel ? '' : ` ${routing.image}`}）
-                </p>
-                <input
+                <div className="mb-1 flex items-center justify-between gap-1">
+                  <p className="text-[11px] text-muted-foreground">【生图/成片】</p>
+                  <button
+                    type="button"
+                    onClick={() => void pullModels('image')}
+                    disabled={pulling !== null || !settings.apiKey?.trim()}
+                    className="flex items-center gap-1 text-[10.5px] text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {pulling === 'image'
+                      ? <Loader2 className="h-3 w-3 animate-spin" />
+                      : <RefreshCw className="h-3 w-3" />}
+                    拉取模型
+                  </button>
+                </div>
+                <select
                   className="uga-input w-full text-[11px]"
-                  placeholder={focus === 'image' ? '例如 gpt-image-1' : '留空自动'}
                   value={settings.imageModel || ''}
-                  onChange={e => void update({ imageModel: e.target.value.trim() })}
-                  autoComplete="off"
-                />
+                  onChange={e => void update({ imageModel: e.target.value })}
+                >
+                  <option value="">自动（当前档位：{routing.image}）</option>
+                  {settings.imageModel && !settings.imageModels.includes(settings.imageModel) && (
+                    <option value={settings.imageModel}>{settings.imageModel}（当前已选）</option>
+                  )}
+                  {settings.imageModels.map(model => (
+                    <option key={model} value={model}>{model}</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[10px] text-muted-foreground">
+                  {settings.imageModels.length > 0
+                    ? `来自官方鱼骨API 的生图模型（${settings.imageModels.length} 个），留「自动」按档位选`
+                    : '点右上角「拉取模型」，从官方鱼骨API 返回的生图模型里选'}
+                </p>
               </div>
             </div>
             <label className="flex cursor-pointer items-start gap-1.5 text-[11px] text-muted-foreground">
@@ -244,7 +338,7 @@ export function AIModelSettings({ focus }: Props) {
               </span>
             </label>
             <p className="text-[10.5px] leading-relaxed text-muted-foreground">
-              省钱建议：保持「均衡」即可。标题、摘要、标签等短任务会自动用轻模型，长文与周复盘才用大模型；知识库只注入相关片段。
+              省钱建议：保持「均衡」即可。省算力 = deepseek-v4.1-flash + 豆包 Seedream 5.5；均衡 = deepseek-v4-pro + 豆包 Seedream 5.5；高质量 = GPT 最新版 + GPT 最新生图。
             </p>
           </div>
         )}

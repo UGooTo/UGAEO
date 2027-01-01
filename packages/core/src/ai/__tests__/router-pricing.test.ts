@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_AI_MODELS,
+  EMBEDDING_MODEL,
+  TIER_MODEL_DEFAULTS,
   applyTier,
   complexityOfTask,
   describeRouting,
+  describeTier,
+  pickTierModel,
   resolveModel,
 } from '../router'
 import { DEFAULT_MODEL_PRICES, estimateCost, findModelPrice } from '../pricing'
@@ -31,23 +35,86 @@ describe('模型路由', () => {
     expect(applyTier('embedding', 'economy')).toBe('embedding')
   })
 
-  it('解析模型：显式覆盖 > 手动模型 > 档位路由 > 远程默认', () => {
-    expect(resolveModel({ taskType: 'title' })).toBe(DEFAULT_AI_MODELS.light)
-    expect(resolveModel({ taskType: 'illustrated' })).toBe(DEFAULT_AI_MODELS.deep)
-    expect(resolveModel({ taskType: 'title', tier: 'quality' })).toBe(DEFAULT_AI_MODELS.deep)
-    expect(resolveModel({ taskType: 'draft', tier: 'economy' })).toBe(DEFAULT_AI_MODELS.light)
-    expect(resolveModel({ taskType: 'title', override: 'my-model' })).toBe('my-model')
+  it('三档默认模型：省算力 flash、均衡 v4 pro、高质量 GPT 最新 + 生图', () => {
+    expect(TIER_MODEL_DEFAULTS.economy).toEqual({ text: 'deepseek-v4.1-flash', image: 'doubao-seedream-5-5-261028' })
+    expect(TIER_MODEL_DEFAULTS.balanced).toEqual({ text: 'deepseek-v4-pro', image: 'doubao-seedream-5-5-261028' })
+    expect(TIER_MODEL_DEFAULTS.quality).toEqual({ text: 'gpt-6.3-astra', image: 'gpt-image-2.6-sunburst' })
+    expect(DEFAULT_AI_MODELS).toEqual({
+      light: 'deepseek-v4-pro',
+      standard: 'deepseek-v4-pro',
+      deep: 'deepseek-v4-pro',
+      image: 'doubao-seedream-5-5-261028',
+      embedding: EMBEDDING_MODEL,
+    })
+  })
+
+  it('解析模型：手动模型（override）> 远程默认 > 档位默认', () => {
+    // 默认档 = 均衡 → 文本/推理统一 deepseek-v4-pro，生图豆包 Seedream 5.5
+    expect(resolveModel({ taskType: 'title' })).toBe('deepseek-v4-pro')
+    expect(resolveModel({ taskType: 'draft' })).toBe('deepseek-v4-pro')
+    expect(resolveModel({ taskType: 'illustrated' })).toBe('deepseek-v4-pro')
+    expect(resolveModel({ taskType: 'draft', tier: 'balanced' })).toBe('deepseek-v4-pro')
+    // 省算力 → deepseek-v4.1-flash
+    expect(resolveModel({ taskType: 'title', tier: 'economy' })).toBe('deepseek-v4.1-flash')
+    expect(resolveModel({ taskType: 'illustrated', tier: 'economy' })).toBe('deepseek-v4.1-flash')
+    // 高质量 → GPT 最新版
+    expect(resolveModel({ taskType: 'title', tier: 'quality' })).toBe('gpt-6.3-astra')
+    expect(resolveModel({ taskType: 'weeklyReview', tier: 'quality' })).toBe('gpt-6.3-astra')
+    // 生图：省算力 / 均衡用豆包 Seedream 5.5，高质量用 GPT 最新生图
+    expect(resolveModel({ taskType: 'image', tier: 'economy' })).toBe('doubao-seedream-5-5-261028')
+    expect(resolveModel({ taskType: 'image', tier: 'balanced' })).toBe('doubao-seedream-5-5-261028')
+    expect(resolveModel({ taskType: 'image', tier: 'quality' })).toBe('gpt-image-2.6-sunburst')
+    // 向量模型与档位无关
+    expect(resolveModel({ taskType: 'embedding', tier: 'economy' })).toBe(EMBEDDING_MODEL)
+    // 手动覆盖优先级最高
+    expect(resolveModel({ taskType: 'title', override: 'my-model', tier: 'economy' })).toBe('my-model')
+    // 老远程默认仍按复杂度覆盖
     expect(resolveModel({ taskType: 'title', defaults: { light: 'remote-light' } })).toBe('remote-light')
     expect(resolveModel({ taskType: 'draft', defaults: { light: 'remote-light' }, tier: 'economy' })).toBe('remote-light')
+    expect(resolveModel({ taskType: 'image', defaults: { image: 'remote-image' } })).toBe('remote-image')
+  })
+
+  it('有模型库时按档位口径挑在架最新款，不写死旧版本', () => {
+    const catalog = {
+      chat: ['deepseek-v4.1-flash', 'deepseek-v4.1-flash-1214', 'deepseek-v4-pro', 'deepseek-v4-pro-0813', 'gpt-6.3-astra', 'gpt-6.4-sol', 'gpt-6.4-mini'],
+      image: ['doubao-seedream-5-5-261028', 'gpt-image-2.6-sunburst', 'gpt-image-2.6-sunburst-c', 'gpt-image-2.7-flare'],
+    }
+    expect(pickTierModel('economy', 'text', catalog)).toBe('deepseek-v4.1-flash')
+    expect(pickTierModel('balanced', 'text', catalog)).toBe('deepseek-v4-pro')
+    expect(pickTierModel('quality', 'text', catalog)).toBe('gpt-6.4-sol')
+    expect(pickTierModel('balanced', 'image', catalog)).toBe('doubao-seedream-5-5-261028')
+    expect(pickTierModel('quality', 'image', catalog)).toBe('gpt-image-2.7-flare')
+    expect(resolveModel({ taskType: 'draft', tier: 'quality', catalog })).toBe('gpt-6.4-sol')
+    // 模型库为空时回退核定 ID
+    expect(pickTierModel('quality', 'text', { chat: [], image: [] })).toBe('gpt-6.3-astra')
+    expect(pickTierModel('balanced', 'image', null)).toBe('doubao-seedream-5-5-261028')
+    // 模型库过期、没有目标系列时回退核定 ID，不把高质量悄悄降成旧模型
+    expect(pickTierModel('balanced', 'text', { chat: ['gpt-4o', 'claude-sonnet-4-5'], image: [] })).toBe('deepseek-v4-pro')
+    expect(pickTierModel('quality', 'text', { chat: ['gpt-4o-mini', 'gpt-4o'], image: [] })).toBe('gpt-6.3-astra')
   })
 
   it('路由描述展示当前档位下各复杂度模型', () => {
     const balanced = describeRouting('balanced')
-    expect(balanced.light).toBe(DEFAULT_AI_MODELS.light)
-    expect(balanced.deep).toBe(DEFAULT_AI_MODELS.deep)
+    expect(balanced.light).toBe('deepseek-v4-pro')
+    expect(balanced.standard).toBe('deepseek-v4-pro')
+    expect(balanced.deep).toBe('deepseek-v4-pro')
+    expect(balanced.image).toBe('doubao-seedream-5-5-261028')
+    expect(balanced.embedding).toBe(EMBEDDING_MODEL)
     const economy = describeRouting('economy')
-    expect(economy.standard).toBe(DEFAULT_AI_MODELS.light)
-    expect(economy.image).toBe(DEFAULT_AI_MODELS.image)
+    expect(economy.standard).toBe('deepseek-v4.1-flash')
+    expect(economy.image).toBe('doubao-seedream-5-5-261028')
+    const quality = describeRouting('quality')
+    expect(quality.deep).toBe('gpt-6.3-astra')
+    expect(quality.image).toBe('gpt-image-2.6-sunburst')
+    // 带模型库时展示实际会用的在架模型
+    const withCatalog = describeRouting('quality', null, { chat: ['gpt-6.4-sol'], image: ['gpt-image-3-flare'] })
+    expect(withCatalog.standard).toBe('gpt-6.4-sol')
+    expect(withCatalog.image).toBe('gpt-image-3-flare')
+    expect(describeTier('balanced')).toEqual({
+      label: '均衡（推荐）',
+      text: 'deepseek-v4-pro',
+      image: 'doubao-seedream-5-5-261028',
+    })
   })
 })
 

@@ -21,6 +21,7 @@ import {
   resolveModel,
   type AICallUsage,
   type AIDefaultModels,
+  type ModelCatalogLite,
   type AeoJudgeInput,
   type AeoScore,
   type AeoSimulateInput,
@@ -207,15 +208,38 @@ async function readRemoteAIDefaults(): Promise<Partial<AIDefaultModels> | null> 
   }
 }
 
+/** 最近一次「拉取模型」分好类的模型库（档位默认模型据此挑在架的最新款） */
+export const MODEL_LIBRARY_CACHE_KEY = 'modelLibraryCache'
+
+interface ModelLibraryCache {
+  chat: string[]
+  image: string[]
+  fetchedAt: number
+}
+
+async function readModelLibraryCache(): Promise<ModelCatalogLite | null> {
+  try {
+    const stored = await chrome.storage.local.get(MODEL_LIBRARY_CACHE_KEY)
+    const value = stored[MODEL_LIBRARY_CACHE_KEY] as Partial<ModelLibraryCache> | undefined
+    if (!value || typeof value !== 'object') return null
+    const chat = Array.isArray(value.chat) ? value.chat.filter((id): id is string => typeof id === 'string') : []
+    const image = Array.isArray(value.image) ? value.image.filter((id): id is string => typeof id === 'string') : []
+    if (!chat.length && !image.length) return null
+    return { chat, image }
+  } catch {
+    return null
+  }
+}
+
 /**
- * 组装请求配置（M6：按任务轻重自动路由模型）
+ * 组装请求配置（M6 / v2.14：按档位路由模型）
  *
- * 优先级：任务显式 model > 高级手动模型（文本）/ 手动生图模型（生图）> 路由结果。
+ * 优先级：任务显式 model > 高级手动模型（文本）/ 手动生图模型（生图）> 档位默认（有模型库时挑在架最新款）。
  */
 function configFrom(
   settings: AISettings,
   task?: AITaskBase,
-  opts: { taskType?: string; defaults?: Partial<AIDefaultModels> | null } = {}
+  opts: { taskType?: string; defaults?: Partial<AIDefaultModels> | null; catalog?: ModelCatalogLite | null } = {}
 ): AIConfig {
   const base = toAIConfig(settings)
   const taskType = opts.taskType || 'chat'
@@ -227,6 +251,7 @@ function configFrom(
       taskType,
       tier: settings.modelTier,
       defaults: opts.defaults,
+      catalog: opts.catalog,
       override: taskType === 'image' ? settings.imageModel?.trim() || undefined : undefined,
     })
   } else {
@@ -234,6 +259,7 @@ function configFrom(
       taskType,
       tier: settings.modelTier,
       defaults: opts.defaults,
+      catalog: opts.catalog,
       override: settings.manualModel?.trim() || undefined,
     })
   }
@@ -328,6 +354,10 @@ export async function listModelLibrary(params?: {
     logger.info(
       `Model library: ${catalog.total} total · chat ${catalog.chat.length} · image ${catalog.image.length} · meta=${catalog.metaAvailable} · ${normalizeBaseUrl(baseUrl)}`
     )
+    // 缓存分组结果：档位默认模型据此挑在架的最新款；UI 重开设置页也能直接回显列表
+    await chrome.storage.local
+      .set({ [MODEL_LIBRARY_CACHE_KEY]: { chat: catalog.chat, image: catalog.image, fetchedAt: Date.now() } })
+      .catch(() => undefined)
     return { ok: true, data: catalog }
   } catch (error) {
     return { ok: false, error: (error as Error).message }
@@ -410,9 +440,10 @@ export async function runEmbed(input: { texts: string[]; model?: string }): Prom
   const notReady = ensureReady(settings, 'text')
   if (notReady) return { ok: false, error: notReady }
   const defaults = await readRemoteAIDefaults()
+  const catalog = await readModelLibraryCache()
   try {
     const pending: Array<Promise<unknown>> = []
-    const config = configFrom(settings, undefined, { taskType: 'embedding', defaults })
+    const config = configFrom(settings, undefined, { taskType: 'embedding', defaults, catalog })
     config.onUsage = (usage: AICallUsage) => {
       pending.push(
         recordUsage({
@@ -442,6 +473,7 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
   const notReady = ensureReady(settings, task.type === 'image' ? 'image' : 'text')
   if (notReady) return { ok: false, error: notReady }
   const defaults = await readRemoteAIDefaults()
+  const catalog = await readModelLibraryCache()
   const pendingUsage: Array<Promise<unknown>> = []
   const usageCollector = (usage: AICallUsage) => {
     pendingUsage.push(
@@ -461,7 +493,7 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
   // 生图走独立接口（/images/generations），不经过 chat 处理器
   if (task.type === 'image') {
     try {
-      const client = new OpenAICompatibleClient({ ...configFrom(settings, task, { taskType: 'image', defaults }), onUsage: usageCollector })
+      const client = new OpenAICompatibleClient({ ...configFrom(settings, task, { taskType: 'image', defaults, catalog }), onUsage: usageCollector })
       const image = await client.generateImage(task.prompt, { size: task.size })
       const dataUrl = image.dataUrl ?? (image.url ? await downloadAsDataUrl(image.url) : '')
       if (!dataUrl) return { ok: false, error: '生图接口没有返回可用的图片' }
@@ -482,7 +514,7 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
   // 通用对话同样绕过 processor：那边是面向具体任务的固定提示词
   if (task.type === 'chat') {
     try {
-      const client = new OpenAICompatibleClient({ ...configFrom(settings, task, { taskType: 'chat', defaults }), onUsage: usageCollector })
+      const client = new OpenAICompatibleClient({ ...configFrom(settings, task, { taskType: 'chat', defaults, catalog }), onUsage: usageCollector })
       const text = await client.chat(buildChatMessages(task), {
         maxTokens: task.maxTokens ?? 3000,
         // 长文生成不设 30 秒的话，接口默认超时会把还没写完的请求掐掉
@@ -540,7 +572,7 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
 
   let processor: OpenAIProcessor
   try {
-    processor = new OpenAIProcessor({ ...configFrom(settings, task, { taskType: task.type, defaults }), onUsage: usageCollector })
+    processor = new OpenAIProcessor({ ...configFrom(settings, task, { taskType: task.type, defaults, catalog }), onUsage: usageCollector })
   } catch (error) {
     return { ok: false, error: `AI 配置无效：${(error as Error).message}` }
   }

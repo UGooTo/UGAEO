@@ -13,8 +13,8 @@ import { extractEndpointTypes } from './model-catalog'
 /** 默认中转站地址（OpenAI 兼容，含 /v1）；域名统一由 endpoints.ts 提供 */
 export const DEFAULT_AI_BASE_URL = AI_BASE_URL
 
-/** 默认模型 */
-export const DEFAULT_AI_MODEL = 'gpt-4o-mini'
+/** 默认模型（均衡档位的 AI 逻辑 / 文本模型） */
+export const DEFAULT_AI_MODEL = 'deepseek-v4-pro'
 
 export interface AIConfig {
   provider?: 'openai' | 'claude' | 'local' | 'none'

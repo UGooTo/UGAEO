@@ -19,6 +19,10 @@ export const DEFAULT_MODEL_PRICES: Record<string, ModelPrice> = {
   'gpt-4.1': { inputPerMillion: 15, outputPerMillion: 60, currency: 'CNY' },
   'deepseek-chat': { inputPerMillion: 2, outputPerMillion: 8, currency: 'CNY' },
   'deepseek-reasoner': { inputPerMillion: 4, outputPerMillion: 16, currency: 'CNY' },
+  // v2.14 三档默认模型（按鱼骨 API 公开定价折算估算，元/百万 token）
+  'deepseek-v4.1-flash': { inputPerMillion: 2.2, outputPerMillion: 8.6, currency: 'CNY' },
+  'deepseek-v4-pro': { inputPerMillion: 9.5, outputPerMillion: 28.5, currency: 'CNY' },
+  'gpt-6.3-astra': { inputPerMillion: 57.6, outputPerMillion: 288, currency: 'CNY' },
   'qwen-plus': { inputPerMillion: 0.8, outputPerMillion: 2, currency: 'CNY' },
   'qwen-max': { inputPerMillion: 2.4, outputPerMillion: 9.6, currency: 'CNY' },
   'glm-4-flash': { inputPerMillion: 0.1, outputPerMillion: 0.1, currency: 'CNY' },

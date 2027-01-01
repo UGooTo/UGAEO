@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deleteDbForTests } from '../src/lib/db/db'
 import { listUsage } from '../src/lib/usage/ledger'
-import { runAITask } from '../src/background/ai-service'
+import { MODEL_LIBRARY_CACHE_KEY, runAITask } from '../src/background/ai-service'
 
 afterAll(async () => {
   await deleteDbForTests()
@@ -10,7 +10,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await deleteDbForTests()
-  await chrome.storage.local.remove(['aiSettings', 'remoteAiDefaults'])
+  await chrome.storage.local.remove(['aiSettings', 'remoteAiDefaults', MODEL_LIBRARY_CACHE_KEY])
   await chrome.storage.local.set({
     aiSettings: { enabled: true, apiKey: 'sk-test', baseUrl: 'https://api.ugooto-ai.com/v1', model: 'gpt-4o-mini', modelTier: 'balanced' },
   })
@@ -42,7 +42,7 @@ describe('AI 任务算力记账（M6）', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatchObject({
       taskType: 'title',
-      model: 'gpt-4o-mini',
+      model: 'deepseek-v4-pro',
       promptTokens: 120,
       completionTokens: 18,
       totalTokens: 138,
@@ -51,6 +51,59 @@ describe('AI 任务算力记账（M6）', () => {
       costEstimated: true,
     })
     expect(calls[0].cost).toBeGreaterThan(0)
+  })
+
+  it('档位决定默认模型：省算力用 flash、高质量用 GPT 最新版', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"titles":["A"]}' } }],
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        }),
+        { status: 200 }
+      )
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    await chrome.storage.local.set({
+      aiSettings: { enabled: true, apiKey: 'sk-test', modelTier: 'economy' },
+    })
+    await runAITask({ type: 'title', title: 'x', platform: '知乎' })
+    let calls = await listUsage()
+    expect(calls[0].model).toBe('deepseek-v4.1-flash')
+
+    await chrome.storage.local.set({
+      aiSettings: { enabled: true, apiKey: 'sk-test', modelTier: 'quality' },
+    })
+    await runAITask({ type: 'title', title: 'x', platform: '知乎' })
+    calls = await listUsage()
+    // 按时间倒序：最新一条是高质量档
+    expect(calls.some(call => call.model === 'gpt-6.3-astra')).toBe(true)
+  })
+
+  it('拉到模型库后，档位默认从在架列表里挑最新款', async () => {
+    await chrome.storage.local.set({
+      aiSettings: { enabled: true, apiKey: 'sk-test', modelTier: 'quality' },
+      [MODEL_LIBRARY_CACHE_KEY]: {
+        chat: ['gpt-6.3-astra', 'gpt-6.4-sol', 'gpt-6.4-mini'],
+        image: ['gpt-image-2.6-sunburst'],
+        fetchedAt: Date.now(),
+      },
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"titles":["A"]}' } }],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }),
+          { status: 200 }
+        )
+      )
+    )
+    await runAITask({ type: 'title', title: 'x', platform: '知乎' })
+    const calls = await listUsage()
+    expect(calls[0].model).toBe('gpt-6.4-sol')
   })
 
   it('高级手动模型优先于自动路由', async () => {

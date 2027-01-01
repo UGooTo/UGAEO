@@ -6,6 +6,14 @@
 
 ## Unreleased
 
+### v2.14.0 三档默认模型按档位指定 + 设置页模型改下拉（拉取模型） （2027-01-02）
+- **三档默认模型（core `ai/router.ts`）**：不再只按任务复杂度升降，改为每档整包指定——**省算力** `deepseek-v4.1-flash` + 豆包 Seedream 5.5（`doubao-seedream-5-5-261028`）；**均衡（默认）** `deepseek-v4-pro` + 豆包 Seedream 5.5；**高质量** GPT 最新旗舰（`gpt-6.3-astra`）+ GPT 最新生图（`gpt-image-2.6-sunburst`）。新增 `TIER_MODEL_DEFAULTS / pickTierModel / describeTier`，有拉取到的模型库时按档位口径挑在架最新款（GPT 生图跳过 `-c` 分组变体、GPT 文本按版本×旗舰后缀排序），模型库过期或缺失时回退核定 ID（不把高质量悄悄降级）；`resolveModel / describeRouting` 支持 `catalog`，老远程 `aiDefaults` 仍可覆盖；`DEFAULT_AI_MODEL = deepseek-v4-pro`；价格表补三档文本模型估算价
+- **模型库缓存（extension `background/ai-service.ts`）**：`AI_LIST_MODEL_LIBRARY` 成功后把分类结果写 `chrome.storage.local.modelLibraryCache`，`runAITask / runEmbed` 读取并传给路由，档位默认自动用上在架最新模型
+- **设置页高级区（`AIModelSettings`）**：删掉「手动指定文本模型（留空自动）」「手动指定生图模型（留空用默认 gpt-image-1）」两个手输框，改为下拉：**【AI逻辑/文本】** 与 **【生图/成片】**，各自右上角「拉取模型」按钮（一次拉取、按 `chat / image` 分类回填，写回 `aiSettings.models / imageModels`）；留「自动」按档位；已有 Key 且没拉过模型时打开设置自动拉一次；档位按钮带默认模型提示，路由行改为「当前档位默认：AI逻辑/文本 · 生图/成片 · 向量」；测试连接默认用当前档位文本模型
+- **弹窗设置（`SettingsDrawer`）**：文本/生图两栏同步改为「AI逻辑/文本」「生图/成片」下拉，留「自动」按档位（不再出现「未选择（AI 配图不可用）」），拉取模型只回填列表、不动已选手动模型
+- **测试**：core 416（+2：三档默认、模型库挑最新/回退、describeRouting/describeTier）；extension 437（+9：`ai-model-tiers.test.ts` 7 条守卫 + ai-usage 增档位路由与模型库路由 2 条）；typecheck、bundle、crx 通过
+- **文档**：`docs/安装与使用.md` §4.1 配置 AI 更新为三档默认 + 拉取模型说明；`docs/功能清单.md` AI 设置行同步
+
 ### v2.13.0 API Key 密钥保险箱（重装 / 换机不用再重填 Key）（2027-01-02）
 - **密钥保险箱**：新增 `packages/extension/src/lib/key-vault.ts`——用户设置 ≥6 位口令，PBKDF2-SHA256（310,000 次）派生密钥 + AES-256-GCM 加密 API Key，把密文信封（`iterations / salt / iv / cipher / preview`，AAD 绑定版本）写入 `chrome.storage.sync`；口令不落盘、不上传，密文里不含明文 Key，口令错误统一报「口令不正确」；解锁后口令只暂存 `chrome.storage.session`（内存，关浏览器失效），同会话改 Key 由 `saveAISettings` 防抖触发 `syncVaultIfUnlocked` 静默重加密（锁定状态不覆盖旧密文）
 - **恢复与备份**：`unlockVault / restoreVaultKey / getVaultStatus / removeVault / importVaultEnvelope`；导出 / 导入 `ugaeo-key-vault.json`（仅密文，文件不含口令）；`components/key-vault-panel.tsx` 挂到「设置 → AI 设置」与扩展弹窗「设置 → AI 模型」的 API Key 下方（开启 / 解锁恢复 / 导出 / 导入 / 关闭二次确认）；`console/components/KeyVaultRecoveryBanner.tsx` 在「本机无 Key 且存在保险箱」时于控制台顶部出现「立即恢复」引导条

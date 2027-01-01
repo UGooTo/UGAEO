@@ -77,6 +77,7 @@ function normalize(raw: Partial<AISettings> | undefined): AISettings {
     ...raw,
     // 地址固定走官方鱼骨 API：旧版本存过的其它地址一律拉回官方，前端也不提供修改入口
     baseUrl: DEFAULT_AI_BASE_URL,
+    model: typeof raw.model === 'string' && raw.model.trim() ? raw.model : DEFAULT_AI_MODEL,
     features: { ...DEFAULT_AI_SETTINGS.features, ...(raw.features || {}) },
     models: Array.isArray(raw.models) ? raw.models : [],
     // 旧版本没有生图模型字段，读出来必须是空串而不是 undefined（界面上会显示成 "undefined"）

@@ -5,7 +5,7 @@ import {
   Download, ArrowUpCircle, ExternalLink,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { pickDefaultModel, type ModelCatalog } from '@ugaeo/core'
+import { describeRouting, type ModelCatalog } from '@ugaeo/core'
 import { PlatformIcon } from '../../components/platform-icon'
 import { ApiBaseUrlField } from '../../components/api-base-url-field'
 import { Switch3D } from '../../components/switch-3d'
@@ -376,32 +376,21 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
       if (!response?.ok) throw new Error(response?.error || '拉取失败')
       const catalog = response.data as ModelCatalog
 
-      // 文本模型 / 生图模型各留一个：当前选中的还在列表里就不动，否则用偏好规则挑一个
-      const nextModel = catalog.chat.includes(ai.model)
-        ? ai.model
-        : pickDefaultModel(catalog.chat, 'chat') || ai.model
-      const nextImageModel = catalog.image.includes(ai.imageModel)
-        ? ai.imageModel
-        : pickDefaultModel(catalog.image, 'image') || ai.imageModel
-
+      // 只回填两组可选模型；当前选中的手动模型（manualModel / imageModel）保持不动，留空即按档位自动
       setAi(prev => prev ? {
         ...prev,
         models: catalog.chat,
         imageModels: catalog.image,
-        model: nextModel,
-        imageModel: nextImageModel,
       } : prev)
       await saveAISettings({
         models: catalog.chat,
         imageModels: catalog.image,
-        model: nextModel,
-        imageModel: nextImageModel,
       })
 
       const how = catalog.metaAvailable ? '' : '（网关没给能力声明，按名称识别）'
       setAiMessage({
         type: 'ok',
-        text: `已拉取 ${catalog.total} 个模型 · 文本 ${catalog.chat.length} / 生图 ${catalog.image.length}${how}`,
+        text: `已拉取模型：AI逻辑/文本 ${catalog.chat.length} 个 · 生图/成片 ${catalog.image.length} 个${how}`,
       })
     } catch (error) {
       setAiMessage({ type: 'error', text: (error as Error).message })
@@ -417,7 +406,11 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
     try {
       const response = await chrome.runtime.sendMessage({
         type: 'AI_TEST',
-        payload: { baseUrl: ai.baseUrl, apiKey: ai.apiKey, model: ai.model },
+        payload: {
+          baseUrl: ai.baseUrl,
+          apiKey: ai.apiKey,
+          model: ai.manualModel?.trim() || describeRouting(ai.modelTier, null, { chat: ai.models, image: ai.imageModels }).standard,
+        },
       })
       if (!response?.ok) throw new Error(response?.error || '测试失败')
       setAiMessage({
@@ -721,7 +714,7 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-1">
                   <label className="text-xs font-medium text-muted-foreground">
-                    文本模型（排版 / 文案 / 识图）
+                    AI逻辑/文本
                   </label>
                   <button
                     onClick={fetchModels}
@@ -731,65 +724,50 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
                     {aiBusy === 'models'
                       ? <Loader2 className="w-3 h-3 animate-spin" />
                       : <RefreshCw className="w-3 h-3" />}
-                    拉取模型库
+                    拉取模型
                   </button>
                 </div>
-                {ai && ai.models.length > 0 ? (
-                  <select
-                    value={ai.model}
-                    onChange={(e) => updateAi({ model: e.target.value }, true)}
-                    className="w-full bg-muted/50 p-2 rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary"
-                  >
-                    {!ai.models.includes(ai.model) && ai.model && (
-                      <option value={ai.model}>{ai.model}（自定义）</option>
-                    )}
-                    {ai.models.map(m => (
-                      <option key={m} value={m}>{m}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    value={ai?.model ?? ''}
-                    onChange={(e) => updateAi({ model: e.target.value })}
-                    placeholder="gpt-4o-mini"
-                    className="w-full bg-muted/50 p-2 rounded border border-border text-xs font-mono focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                )}
+                <select
+                  value={ai?.manualModel ?? ''}
+                  onChange={(e) => updateAi({ manualModel: e.target.value }, true)}
+                  className="w-full bg-muted/50 p-2 rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="">
+                    自动（当前档位：{describeRouting(ai?.modelTier ?? 'balanced', null, { chat: ai?.models ?? [], image: ai?.imageModels ?? [] }).standard}）
+                  </option>
+                  {ai?.manualModel && !ai.models.includes(ai.manualModel) && (
+                    <option value={ai.manualModel}>{ai.manualModel}（当前已选）</option>
+                  )}
+                  {(ai?.models ?? []).map(m => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
                 <p className="text-[10px] text-muted-foreground">
-                  用于标题、摘要、标签、一键成稿与平台适配；拉取模型库后可从列表选
+                  标题、摘要、标签、一键成稿与平台适配都用它；留「自动」按档位选（省算力 deepseek-v4.1-flash / 均衡 deepseek-v4-pro / 高质量 GPT 最新版），也可拉取模型后手动选
                 </p>
               </div>
 
               <div className="space-y-2">
                 <label className="text-xs font-medium text-muted-foreground">
-                  生图模型（AI 配图）
+                  生图/成片
                 </label>
-                {ai && ai.imageModels.length > 0 ? (
-                  <select
-                    value={ai.imageModel}
-                    onChange={(e) => updateAi({ imageModel: e.target.value }, true)}
-                    className="w-full bg-muted/50 p-2 rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary"
-                  >
-                    <option value="">未选择（AI 配图不可用）</option>
-                    {!ai.imageModels.includes(ai.imageModel) && ai.imageModel && (
-                      <option value={ai.imageModel}>{ai.imageModel}（自定义）</option>
-                    )}
-                    {ai.imageModels.map(m => (
-                      <option key={m} value={m}>{m}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    value={ai?.imageModel ?? ''}
-                    onChange={(e) => updateAi({ imageModel: e.target.value })}
-                    placeholder="doubao-seedream-4-0-250828"
-                    className="w-full bg-muted/50 p-2 rounded border border-border text-xs font-mono focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                )}
+                <select
+                  value={ai?.imageModel ?? ''}
+                  onChange={(e) => updateAi({ imageModel: e.target.value }, true)}
+                  className="w-full bg-muted/50 p-2 rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="">
+                    自动（当前档位：{describeRouting(ai?.modelTier ?? 'balanced', null, { chat: ai?.models ?? [], image: ai?.imageModels ?? [] }).image}）
+                  </option>
+                  {ai?.imageModel && !ai.imageModels.includes(ai.imageModel) && (
+                    <option value={ai.imageModel}>{ai.imageModel}（当前已选）</option>
+                  )}
+                  {(ai?.imageModels ?? []).map(m => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
                 <p className="text-[10px] text-muted-foreground">
-                  编辑器「AI 配图」用这个模型，走 /images/generations；不选则配图功能不可用
+                  编辑器「AI 配图」与图文成片用这个模型，走 /images/generations；留「自动」按档位选（省算力 / 均衡 = 豆包 Seedream 5.5，高质量 = GPT 最新生图）
                 </p>
               </div>
 
