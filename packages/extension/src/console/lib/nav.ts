@@ -17,7 +17,7 @@ export interface NavItem {
  */
 export const NAV: NavItem[] = [
   { to: '/', label: '总控台', icon: LayoutDashboard, desc: '热点、排期、项目与数据一屏掌握' },
-  { to: '/workspace', label: '创作', icon: PenLine, desc: '一句话生成内容、编辑与发布' },
+  { to: '/workspace', label: '去创作', icon: PenLine, desc: '一句话生成内容、编辑与发布' },
   { to: '/knowledge', label: '知识库', icon: BookOpen, desc: '品牌资料、生成内容资产与资料缺口' },
   { to: '/publish', label: '发布', icon: Send, desc: '草稿、发布队列与异常处理' },
   { to: '/growth', label: '增长', icon: TrendingUp, desc: '效果、线索与复盘' },

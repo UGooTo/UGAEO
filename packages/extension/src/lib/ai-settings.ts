@@ -111,7 +111,12 @@ let writeQueue: Promise<unknown> = Promise.resolve()
 export async function saveAISettings(patch: Partial<AISettings>): Promise<AISettings> {
   const task = writeQueue.then(async () => {
     const current = await getAISettings()
-    const next = normalize({ ...current, ...patch })
+    const next = normalize({
+      ...current,
+      ...patch,
+      // 填上 / 更新 API Key 即自动开启 AI 能力：界面不再单独放「启用 AI 能力」勾选
+      ...(patch.apiKey !== undefined && patch.apiKey.trim() && patch.enabled === undefined ? { enabled: true } : {}),
+    })
     await chrome.storage.local.set({ [AI_SETTINGS_KEY]: next })
     // 开启过密钥保险箱且本次会话已解锁时，Key 改动后同步重加密（内部防抖，不影响逐字保存）
     if (patch.apiKey !== undefined) scheduleVaultSync(next.apiKey)

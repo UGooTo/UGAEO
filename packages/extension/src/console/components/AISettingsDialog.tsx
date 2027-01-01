@@ -1,4 +1,5 @@
 import { Sparkles, X } from 'lucide-react'
+import { getAISettings, saveAISettings } from '../../lib/ai-settings'
 import { AIModelSettings } from './AIModelSettings'
 
 interface Props {
@@ -16,6 +17,17 @@ interface Props {
  */
 export function AISettingsDialog({ open, onClose, focus }: Props) {
   if (!open) return null
+
+  // 点「完成」即生效：填过 API Key 就自动打开 AI 能力与侧边栏总开关（不再需要单独勾选启用）
+  const finish = async () => {
+    try {
+      const settings = await getAISettings()
+      if (settings.apiKey.trim()) await saveAISettings({ enabled: true })
+    } catch {
+      // 保存失败不阻塞关闭，修改本身已即时落盘
+    }
+    onClose()
+  }
 
   return (
     <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/40 p-6 backdrop-blur-sm">
@@ -38,8 +50,8 @@ export function AISettingsDialog({ open, onClose, focus }: Props) {
         </div>
 
         <footer className="flex items-center justify-between gap-2 border-t px-5 py-3">
-          <span className="text-[11px] text-muted-foreground">修改即保存，关闭不会丢</span>
-          <button className="uga-btn-primary" onClick={onClose}>
+          <span className="text-[11px] text-muted-foreground">修改即保存，填好 Key 点「完成」自动启用 AI</span>
+          <button className="uga-btn-primary" onClick={() => void finish()}>
             完成
           </button>
         </footer>

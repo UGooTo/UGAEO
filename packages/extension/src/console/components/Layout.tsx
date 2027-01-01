@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, Info, RefreshCw, Settings2, Sparkles, X } from 'lucide-react'
-import { isLocalToolPlatform } from '@ugaeo/core'
+import { describeRouting, isLocalToolPlatform } from '@ugaeo/core'
 import { Switch3D } from '../../components/switch-3d'
 import { getAISettings, saveAISettings, type AISettings } from '../../lib/ai-settings'
 import { openOfficialTokenPage } from '../../lib/official-site'
@@ -133,7 +133,13 @@ function AIStatusCard() {
   }, [])
 
   const enabled = settings?.enabled ?? false
-  const ready = enabled && !!settings?.apiKey?.trim() && !!settings?.model?.trim()
+  // 与后台路由同一口径：手动选过就用手动模型，否则按当前档位默认（均衡 deepseek-v4-pro + 豆包 Seedream 5.5）
+  const routing = settings
+    ? describeRouting(settings.modelTier, null, { chat: settings.models, image: settings.imageModels })
+    : null
+  const textModel = settings?.manualModel?.trim() || routing?.standard || ''
+  const imageModel = settings?.imageModel?.trim() || routing?.image || ''
+  const ready = enabled && !!settings?.apiKey?.trim() && !!textModel && !!imageModel
 
   const toggle = () => {
     const next = !enabled
@@ -164,13 +170,13 @@ function AIStatusCard() {
         {ready ? (
           <div className="mt-2 flex items-start gap-1">
             <div className="min-w-0 flex-1 space-y-1 text-[10.5px] text-muted-foreground">
-              <span className="flex items-center gap-1.5 truncate" title={settings?.model}>
+              <span className="flex items-center gap-1.5 truncate" title={textModel}>
                 <span className="h-1 w-1 rounded-full bg-emerald-500" />
-                文本 · {settings?.model}
+                文本 · {textModel}
               </span>
-              <span className="flex items-center gap-1.5 truncate" title={settings?.imageModel || '未选生图模型'}>
-                <span className={`h-1 w-1 rounded-full ${settings?.imageModel ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`} />
-                生图 · {settings?.imageModel || '未选'}
+              <span className="flex items-center gap-1.5 truncate" title={imageModel || '未选生图模型'}>
+                <span className={`h-1 w-1 rounded-full ${imageModel ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`} />
+                生图 · {imageModel || '未选'}
               </span>
             </div>
             <button
@@ -268,6 +274,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="mt-3 space-y-2.5">
           <AIStatusCard />
 
+          <QuickStartGuide />
+
           <div className="uga-sidebar-card mx-3 mb-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[10.5px] text-muted-foreground">登录状态</span>
@@ -285,8 +293,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
               状态由各平台 Cookie 实测得出，不读取浏览器登录缓存。
             </p>
           </div>
-
-          <QuickStartGuide />
         </div>
       </aside>
 

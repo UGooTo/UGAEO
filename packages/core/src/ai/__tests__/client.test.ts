@@ -1,5 +1,81 @@
-import { describe, expect, it } from 'vitest'
-import { extractJSON, normalizeBaseUrl, DEFAULT_AI_BASE_URL } from '../client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { OpenAICompatibleClient, extractJSON, normalizeBaseUrl, DEFAULT_AI_BASE_URL } from '../client'
+
+describe('连通性测试 test()', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('思考模型只有 reasoning_content、正文为空时仍判定连通，且给足 max_tokens', async () => {
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { max_tokens?: number; model?: string }
+      expect(body.max_tokens).toBeGreaterThanOrEqual(256)
+      expect(body.model).toBe('deepseek-v4.1-flash')
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: { role: 'assistant', content: '', reasoning_content: 'Thinking about 正常...' },
+              finish_reason: 'length',
+            },
+          ],
+          usage: { prompt_tokens: 22, completion_tokens: 16, total_tokens: 38 },
+        }),
+        { status: 200 }
+      )
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const client = new OpenAICompatibleClient({
+      apiKey: 'k',
+      baseUrl: 'https://example.com/v1',
+      model: 'deepseek-v4.1-flash',
+    })
+    const result = await client.test()
+    expect(result.ok).toBe(true)
+    expect(result.model).toBe('deepseek-v4.1-flash')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('模型正常回复时 sample 带上回答', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { role: 'assistant', content: '正常' }, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 22, completion_tokens: 3, total_tokens: 25 },
+          }),
+          { status: 200 }
+        )
+      )
+    )
+    const client = new OpenAICompatibleClient({ apiKey: 'k', baseUrl: 'https://example.com/v1', model: 'deepseek-v4-pro' })
+    const result = await client.test()
+    expect(result.ok).toBe(true)
+    expect(result.sample).toBe('正常')
+  })
+
+  it('正常生成任务不吞空内容：思考模型只有 reasoning 时报错且提示原因', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: { role: 'assistant', content: '', reasoning_content: 'thinking...' },
+                finish_reason: 'length',
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      )
+    )
+    const client = new OpenAICompatibleClient({ apiKey: 'k', baseUrl: 'https://example.com/v1', model: 'deepseek-v4.1-flash' })
+    await expect(client.chat([{ role: 'user', content: 'hi' }])).rejects.toThrow('模型只输出了思考内容')
+  })
+})
 
 describe('normalizeBaseUrl', () => {
   it('默认使用中转站地址', () => {

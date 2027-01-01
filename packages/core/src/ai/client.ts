@@ -53,6 +53,11 @@ export interface ChatOptions {
   maxTokens?: number
   timeout?: number
   signal?: AbortSignal
+  /**
+   * 允许「返回了 choice 但正文为空」（典型是思考模型把 token 全用在 reasoning 上）。
+   * 仅连通性测试使用；正常生成任务必须拿到正文，仍会按空内容报错。
+   */
+  allowEmptyContent?: boolean
 }
 
 export interface ModelInfo {
@@ -298,7 +303,15 @@ export class OpenAICompatibleClient {
     }
 
     const data = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string | null }; text?: string }>
+      choices?: Array<{
+        message?: {
+          content?: string | null
+          reasoning_content?: string | null
+          reasoning_items?: unknown
+        }
+        text?: string
+        finish_reason?: string
+      }>
       usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
       error?: { message?: string }
     }
@@ -307,9 +320,21 @@ export class OpenAICompatibleClient {
       throw new AIError(data.error.message)
     }
 
-    const content = data.choices?.[0]?.message?.content ?? data.choices?.[0]?.text ?? ''
+    const choice = data.choices?.[0]
+    const content = choice?.message?.content ?? choice?.text ?? ''
     if (!content.trim()) {
-      throw new AIError('模型返回了空内容，请更换模型或稍后重试')
+      // 思考类模型（deepseek-v4.1-flash / gpt-6.x 等）可能只输出 reasoning_content，
+      // 正文为空且 finish_reason=length：说明 token 配额被思考用完了
+      const reasoningItems = choice?.message?.reasoning_items
+      const hasReasoning = Boolean(
+        choice?.message?.reasoning_content || (Array.isArray(reasoningItems) && reasoningItems.length > 0)
+      )
+      if (!options.allowEmptyContent) {
+        if (hasReasoning || choice?.finish_reason === 'length') {
+          throw new AIError('模型只输出了思考内容，没有正文（token 配额可能被思考用完），请重试或换用非思考模型')
+        }
+        throw new AIError('模型返回了空内容，请更换模型或稍后重试')
+      }
     }
 
     const promptTokens = Math.max(0, Math.round(data.usage?.prompt_tokens || 0))
@@ -459,15 +484,19 @@ export class OpenAICompatibleClient {
 
   /**
    * 连通性测试：发一条极短的请求
+   *
+   * 思考类模型（如 deepseek-v4.1-flash）在极小 max_tokens 下会把配额全花在思考上，
+   * 正文为空、finish_reason=length —— 以前用 max_tokens=16，测试连接老是误报
+   * 「模型返回了空内容」。现在给足预算（512），并允许只有思考没有正文也算连通。
    */
   async test(): Promise<{ ok: boolean; model: string; latency: number; sample?: string }> {
     const started = Date.now()
     const content = await this.chat(
       [
         { role: 'system', content: '你是一个连通性测试助手。' },
-        { role: 'user', content: '回复两个字：正常' },
+        { role: 'user', content: '只回复两个字：正常' },
       ],
-      { maxTokens: 16, temperature: 0 }
+      { maxTokens: 512, temperature: 0, allowEmptyContent: true }
     )
     return {
       ok: true,

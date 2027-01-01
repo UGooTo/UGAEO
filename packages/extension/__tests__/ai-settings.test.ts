@@ -79,6 +79,33 @@ describe('isImageReady', () => {
   })
 })
 
+describe('填写 API Key 自动启用 AI（不再单独勾启用开关）', () => {
+  it('首次填 Key 即把 enabled 置为 true', async () => {
+    expect((await getAISettings()).enabled).toBe(false)
+    const saved = await saveAISettings({ apiKey: 'sk-new-key' })
+    expect(saved.apiKey).toBe('sk-new-key')
+    expect(saved.enabled).toBe(true)
+    expect((await getAISettings()).enabled).toBe(true)
+  })
+
+  it('明确传 enabled:false 时不会被强制打开（仍可手动关闭）', async () => {
+    await saveAISettings({ apiKey: 'sk-new-key' })
+    const saved = await saveAISettings({ apiKey: 'sk-new-key', enabled: false })
+    expect(saved.enabled).toBe(false)
+  })
+
+  it('只改档位 / 模型不会改变已关闭的状态', async () => {
+    await saveAISettings({ apiKey: 'sk-new-key', enabled: false })
+    await saveAISettings({ modelTier: 'quality' })
+    expect((await getAISettings()).enabled).toBe(false)
+  })
+
+  it('空 Key 或只清空 Key 不触发自动启用', async () => {
+    const cleared = await saveAISettings({ apiKey: '' })
+    expect(cleared.enabled).toBe(false)
+  })
+})
+
 describe('describeAIBlocker', () => {
   it('缺 Key 时优先提示去加 API', () => {
     const blocker = describeAIBlocker({ ...READY, apiKey: '  ' }, 'text')

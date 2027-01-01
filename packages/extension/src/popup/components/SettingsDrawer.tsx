@@ -8,7 +8,6 @@ import { cn } from '@/lib/utils'
 import { describeRouting, type ModelCatalog } from '@ugaeo/core'
 import { PlatformIcon } from '../../components/platform-icon'
 import { ApiBaseUrlField } from '../../components/api-base-url-field'
-import { Switch3D } from '../../components/switch-3d'
 import { openOfficialTokenPage } from '../../lib/official-site'
 import { flushVaultSync } from '../../lib/key-vault'
 import { KeyVaultPanel } from '../../components/key-vault-panel'
@@ -98,6 +97,7 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
   const [ai, setAi] = useState<AISettings | null>(null)
   const [showKey, setShowKey] = useState(false)
   const [aiBusy, setAiBusy] = useState<'models' | 'test' | null>(null)
+  const [aiTestOk, setAiTestOk] = useState(false)
   const [aiMessage, setAiMessage] = useState<{ type: 'ok' | 'error'; text: string } | null>(null)
   const aiSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -343,6 +343,14 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
   // ── AI 设置 ──
 
   const updateAi = (patch: Partial<AISettings>, immediate = false) => {
+    if (
+      patch.apiKey !== undefined ||
+      patch.manualModel !== undefined ||
+      patch.imageModel !== undefined ||
+      patch.modelTier !== undefined
+    ) {
+      setAiTestOk(false)
+    }
     setAi(prev => {
       const base = prev || { ...DEFAULT_AI_SETTINGS }
       return { ...base, ...patch }
@@ -413,11 +421,15 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
         },
       })
       if (!response?.ok) throw new Error(response?.error || '测试失败')
+      setAiTestOk(true)
+      // 测试通过即认为 Key 可用：顺手打开 AI 总开关
+      if (ai && !ai.enabled) updateAi({ enabled: true }, true)
       setAiMessage({
         type: 'ok',
         text: `连接正常 · ${response.data.model} · ${response.data.latency}ms`,
       })
     } catch (error) {
+      setAiTestOk(false)
       setAiMessage({ type: 'error', text: (error as Error).message })
     } finally {
       setAiBusy(null)
@@ -660,22 +672,7 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
             </div>
 
             <div className="p-4 space-y-4 overflow-y-auto h-[calc(100%-57px)]">
-              {/* 总开关 */}
-              <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
-                <div>
-                  <p className="text-sm font-medium">启用 AI 能力</p>
-                  <p className="text-xs text-muted-foreground">标题、摘要、标签与平台适配</p>
-                </div>
-                <Switch3D
-                  checked={!!ai?.enabled}
-                  onChange={next => {
-                    updateAi({ enabled: next }, true)
-                    // 还没填 Key 才打开官方取 Key 页；已配置则不打扰
-                    if (next && !ai?.apiKey?.trim()) openOfficialTokenPage()
-                  }}
-                  label="启用 AI 能力"
-                />
-              </div>
+              <p className="text-[11px] text-muted-foreground">填入你的 API Key 即可使用 AI 全部能力</p>
 
               <ApiBaseUrlField
                 value={ai?.baseUrl ?? ''}
@@ -684,10 +681,19 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
               />
 
               <div className="space-y-2">
-                <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-                  <KeyRound className="w-3 h-3" />
-                  API Key
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+                    <KeyRound className="w-3 h-3" />
+                    API Key
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => openOfficialTokenPage()}
+                    className="text-[10.5px] text-primary hover:underline"
+                  >
+                    去官方平台取 Key
+                  </button>
+                </div>
                 <div className="relative">
                   <input
                     type={showKey ? 'text' : 'password'}
@@ -775,11 +781,14 @@ export function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
                 onClick={testAI}
                 disabled={aiBusy !== null || !ai?.apiKey}
                 className={cn(
-                  'w-full py-2 rounded-lg text-xs font-medium transition-colors',
-                  'bg-muted hover:bg-muted/70 disabled:opacity-50'
+                  'w-full py-2 rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1.5',
+                  aiTestOk
+                    ? 'border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                    : 'bg-muted hover:bg-muted/70',
+                  'disabled:opacity-50'
                 )}
               >
-                {aiBusy === 'test' ? '测试中…' : '测试连接'}
+                {aiBusy === 'test' ? '测试中…' : aiTestOk ? <><CheckCircle2 className="w-3.5 h-3.5" />测试连接</> : '测试连接'}
               </button>
 
               {aiMessage && (

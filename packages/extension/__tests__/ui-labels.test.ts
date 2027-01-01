@@ -13,23 +13,26 @@ describe('控制台导航命名', () => {
   const layout = read('src/console/components/Layout.tsx')
   const nav = read('src/console/lib/nav.ts')
 
-  it('五个一级菜单按 v4 定稿文案命名', () => {
-    for (const label of ['创作', '知识库', '发布', '增长', '设置']) {
+  it('五个一级菜单按 v4 定稿文案命名（创作入口显示为「去创作」）', () => {
+    for (const label of ['去创作', '知识库', '发布', '增长', '设置']) {
       expect(nav).toContain(`label: '${label}'`)
     }
   })
 
-  it('总控台排在最上面，位于创作之前', () => {
+  it('总控台排在最上面，位于去创作之前', () => {
     expect(nav).toContain("label: '总控台'")
     expect(nav.indexOf("label: '总控台'")).toBeGreaterThan(0)
-    expect(nav.indexOf("label: '总控台'")).toBeLessThan(nav.indexOf("label: '创作'"))
+    expect(nav.indexOf("label: '总控台'")).toBeLessThan(nav.indexOf("label: '去创作'"))
     expect(nav).toContain("to: '/workspace'")
   })
 
-  it('《一分钟上手操作指南》挂在登录状态卡片下面', () => {
-    expect(layout).toContain('QuickStartGuide')
-    expect(layout.indexOf('<QuickStartGuide')).toBeGreaterThan(layout.indexOf('登录状态'))
-    expect(layout.indexOf('<QuickStartGuide')).toBeGreaterThan(layout.indexOf('Cookie 实测得出'))
+  it('《一分钟上手操作指南》在 AI 能力卡下方、登录状态卡上方，并提示可点击展开', () => {
+    const guideIndex = layout.indexOf('<QuickStartGuide')
+    expect(guideIndex).toBeGreaterThan(layout.indexOf('<AIStatusCard'))
+    expect(guideIndex).toBeLessThan(layout.indexOf('>登录状态</span>'))
+    const guide = read('src/console/components/QuickStartGuide.tsx')
+    expect(guide).toContain('点击展开')
+    expect(guide).toContain('uga-sidebar-card')
   })
 
   it('创作页接受总控台带入的形态与主题参数', () => {

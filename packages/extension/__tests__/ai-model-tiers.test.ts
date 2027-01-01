@@ -78,3 +78,51 @@ describe('设置页高级区：下拉选模型 + 拉取模型', () => {
     expect(drawer).toContain('拉取模型')
   })
 })
+
+describe('AI 模型弹窗收敛（2027-01-02 改版）', () => {
+  const settings = read('../src/console/components/AIModelSettings.tsx')
+  const dialog = read('../src/console/components/AISettingsDialog.tsx')
+  const layout = read('../src/console/components/Layout.tsx')
+  const quick = read('../src/console/components/QuickStartGuide.tsx')
+
+  it('去掉单独的「启用 AI 能力」勾选卡，API Key 提上来并带说明', () => {
+    expect(settings).not.toContain('启用 AI 能力')
+    expect(settings).not.toContain('update({ enabled: e.target.checked })')
+    expect(settings).toContain('填入你的 API Key 即可使用 AI 全部能力')
+    // API Key 区块排在高级折叠之前、并且紧跟顶部说明卡
+    expect(settings.indexOf('API Key</label>')).toBeLessThan(settings.indexOf('高级（模型档位与模型选择'))
+    expect(settings.indexOf('官方鱼骨API（最适配本插件）')).toBeLessThan(settings.indexOf('API Key</label>'))
+  })
+
+  it('点「完成」自动启用 AI 能力与开关', () => {
+    expect(dialog).toContain("saveAISettings({ enabled: true })")
+    expect(dialog).toContain('自动启用 AI')
+  })
+
+  it('测试连接成功后按钮变绿（testOk 状态）', () => {
+    expect(settings).toContain('testOk')
+    expect(settings).toContain('emerald')
+    expect(settings).toContain('setTestOk(true)')
+    expect(settings).toContain('setTestOk(false)')
+  })
+
+  it('高级区默认展开', () => {
+    expect(settings).toContain('useState(true)')
+    expect(settings).not.toContain('useState(Boolean(focus))')
+  })
+
+  it('侧边栏 AI 卡片按档位/手动模型同步显示文本与生图模型', () => {
+    expect(layout).toContain('describeRouting(')
+    expect(layout).toContain('settings?.manualModel?.trim()')
+    expect(layout).toContain('settings?.imageModel?.trim()')
+    expect(layout).toContain('文本 · {textModel}')
+    expect(layout).toContain('生图 · {imageModel')
+  })
+
+  it('《一分钟上手操作指南》更新到最新版（7 步，覆盖最新功能）', () => {
+    expect(quick).toContain('7 步跑通')
+    for (const keyword of ['密钥保险箱', '拉取模型', '找选题', '热点雷达', '选题库', 'ImageTextStudio', '图文兜底发布', '不要点「移除」']) {
+      expect(quick, keyword).toContain(keyword)
+    }
+  })
+})

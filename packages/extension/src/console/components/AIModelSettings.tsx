@@ -27,8 +27,10 @@ export function AIModelSettings({ focus }: Props) {
   const [loaded, setLoaded] = useState(false)
   const [showKey, setShowKey] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [testOk, setTestOk] = useState(false)
   const [pulling, setPulling] = useState<'text' | 'image' | null>(null)
-  const [advancedOpen, setAdvancedOpen] = useState(Boolean(focus))
+  // 默认展开：档位与模型选择是常用项，折叠起来容易被忽略
+  const [advancedOpen, setAdvancedOpen] = useState(true)
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'info'; text: string } | null>(null)
   const autoPulled = useRef(false)
 
@@ -49,6 +51,15 @@ export function AIModelSettings({ focus }: Props) {
   }, [])
 
   const update = async (patch: Partial<AISettings>) => {
+    // Key / 档位 / 模型改了，之前那次「测试通过」不再作数，按钮恢复默认样式
+    if (
+      patch.apiKey !== undefined ||
+      patch.manualModel !== undefined ||
+      patch.imageModel !== undefined ||
+      patch.modelTier !== undefined
+    ) {
+      setTestOk(false)
+    }
     setSettings(prev => ({ ...prev, ...patch }))
     try {
       const saved = await saveAISettings(patch)
@@ -119,18 +130,21 @@ export function AIModelSettings({ focus }: Props) {
         payload: { baseUrl: settings.baseUrl, apiKey: settings.apiKey, model: settings.manualModel?.trim() || routing.standard },
       })
       if (response?.ok) {
+        setTestOk(true)
+        // 测试通过即认为 Key 可用：顺手打开 AI 总开关（不改动其它设置）
+        if (!settings.enabled) void update({ enabled: true })
         setMessage({ kind: 'ok', text: `官方鱼骨API · 已连接${response.data?.model ? `（${response.data.model}）` : ''}` })
       } else {
+        setTestOk(false)
         setMessage({ kind: 'error', text: response?.error || '连接失败，请检查 Key 是否有效' })
       }
     } catch (error) {
+      setTestOk(false)
       setMessage({ kind: 'error', text: (error as Error).message })
     } finally {
       setTesting(false)
     }
   }
-
-  const ready = settings.enabled && !!settings.apiKey?.trim()
 
   return (
     <div className="space-y-4 text-xs">
@@ -152,28 +166,14 @@ export function AIModelSettings({ focus }: Props) {
         </div>
       </a>
 
-      <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2.5">
-        <div>
-          <p className="flex items-center gap-1.5 font-medium">
-            <Sparkles className="h-3.5 w-3.5 text-violet-500" /> 官方鱼骨API
-            {ready && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />}
-          </p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">
-            {ready ? '已配置 · 模型按任务自动选择' : '填入你的 API Key 即可使用 AI 全部能力'}
-          </p>
-        </div>
-        <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={settings.enabled}
-            onChange={e => void update({ enabled: e.target.checked })}
-          />
-          启用 AI 能力
-        </label>
-      </div>
-
       <div className="space-y-1.5">
-        <label className="text-[11px] font-medium">API Key</label>
+        <div className="flex items-center justify-between gap-2">
+          <label className="text-[11px] font-medium">API Key</label>
+          <button className="flex items-center gap-1 text-[10.5px] text-primary hover:underline" onClick={() => openOfficialTokenPage()}>
+            去官方平台取 Key <ExternalLink className="h-3 w-3" />
+          </button>
+        </div>
+        <p className="text-[10.5px] text-muted-foreground">填入你的 API Key 即可使用 AI 全部能力</p>
         <div className="flex items-center gap-1.5">
           <div className="relative flex-1">
             <input
@@ -194,17 +194,31 @@ export function AIModelSettings({ focus }: Props) {
               {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
             </button>
           </div>
-          <button className="uga-btn-secondary flex-shrink-0 px-2.5 py-1.5" onClick={() => void test()} disabled={testing || !loaded}>
-            {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlugZap className="h-3.5 w-3.5" />}
+          <button
+            className={`uga-btn-secondary flex-shrink-0 px-2.5 py-1.5 transition-colors ${
+              testOk
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                : ''
+            }`}
+            onClick={() => void test()}
+            disabled={testing || !loaded}
+            title={testOk ? '连接正常，可再次点击重新测试' : '测试当前 Key 与所选模型是否连通'}
+          >
+            {testing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : testOk ? (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            ) : (
+              <PlugZap className="h-3.5 w-3.5" />
+            )}
             测试连接
           </button>
         </div>
-        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-          <span>{settings.apiKey ? `已保存：${maskApiKey(settings.apiKey)}` : 'Key 只保存在本机浏览器，不会上传'}</span>
-          <button className="flex items-center gap-1 text-primary hover:underline" onClick={() => openOfficialTokenPage()}>
-            去官方平台取 Key <ExternalLink className="h-3 w-3" />
-          </button>
-        </div>
+        <p className="text-[10.5px] text-muted-foreground">
+          {settings.apiKey
+            ? `已保存：${maskApiKey(settings.apiKey)} · 填好 Key 点「完成」即自动开启 AI 能力`
+            : 'Key 只保存在本机浏览器，不会上传'}
+        </p>
       </div>
 
       <KeyVaultPanel apiKey={settings.apiKey} />

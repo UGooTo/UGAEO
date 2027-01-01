@@ -6,6 +6,13 @@
 
 ## Unreleased
 
+### v2.15.0 AI 设置收敛（填 Key 即启用、测试连接变绿）+ 测试空内容修复 + 导航「去创作」与上手指南升级（2027-01-02）
+- **AI 设置收敛**：去掉「官方鱼骨API」卡里的「启用 AI 能力」勾选；API Key 区块提上来并加说明「填入你的 API Key 即可使用 AI 全部能力」；`saveAISettings` 收到非空 `apiKey` 且未显式传 `enabled` 时自动启用 AI；`AISettingsDialog` 点「完成」自动写 `enabled: true`；测试连接通过也顺手打开开关；成功时按钮变绿（CheckCircle2 + emerald）；「高级（模型档位与模型选择）」默认展开；弹窗设置（`SettingsDrawer`）同步去掉启用开关、加取 Key 入口与绿色测试按钮
+- **侧边栏 AI 卡同步**：`Layout` 的 `AIStatusCard` 改用 `describeRouting(档位, null, { chat: models, image: imageModels })` + `manualModel / imageModel` 覆盖，显示实际生效的文本与生图模型（不再出现「生图 · 未选」或改档位后不刷新）
+- **修复「模型返回了空内容」**：`core/ai/client.ts` 的 `test()` 原先 `max_tokens: 16`，思考模型（deepseek-v4.1-flash 等）把配额全用在 reasoning 上、正文为空且 finish_reason=length → 误报；现给 512 tokens、新增 `ChatOptions.allowEmptyContent`（仅连通测试使用），正常生成任务仍对空正文报错并区分「只输出了思考内容」；实测鱼骨 API 三个档位文本模型（deepseek-v4.1-flash / deepseek-v4-pro / gpt-6.3-astra）均返回 200 与「正常」
+- **导航与上手指南**：一级导航「创作」改名「去创作」；《一分钟上手操作指南》改为侧边栏卡片同款样式（`uga-sidebar-card`，与上方卡片对齐）、带「点击展开」提示、移到「登录状态」上方，扩为 7 步详细版（配 AI / 找选题 / 创作 / 知识库 / 发布 / 复盘 / 升级不丢数据）
+- **测试**：core 419（+3：test() 思考模型、正常回复、生成任务空内容报错）；extension 447（+10：填 Key 自动启用 4 条 + 设置收敛/默认展开/侧边栏同步/指南守卫 6 条；导航与位置守卫同步更新）；typecheck、bundle、crx 通过
+
 ### v2.14.0 三档默认模型按档位指定 + 设置页模型改下拉（拉取模型） （2027-01-02）
 - **三档默认模型（core `ai/router.ts`）**：不再只按任务复杂度升降，改为每档整包指定——**省算力** `deepseek-v4.1-flash` + 豆包 Seedream 5.5（`doubao-seedream-5-5-261028`）；**均衡（默认）** `deepseek-v4-pro` + 豆包 Seedream 5.5；**高质量** GPT 最新旗舰（`gpt-6.3-astra`）+ GPT 最新生图（`gpt-image-2.6-sunburst`）。新增 `TIER_MODEL_DEFAULTS / pickTierModel / describeTier`，有拉取到的模型库时按档位口径挑在架最新款（GPT 生图跳过 `-c` 分组变体、GPT 文本按版本×旗舰后缀排序），模型库过期或缺失时回退核定 ID（不把高质量悄悄降级）；`resolveModel / describeRouting` 支持 `catalog`，老远程 `aiDefaults` 仍可覆盖；`DEFAULT_AI_MODEL = deepseek-v4-pro`；价格表补三档文本模型估算价
 - **模型库缓存（extension `background/ai-service.ts`）**：`AI_LIST_MODEL_LIBRARY` 成功后把分类结果写 `chrome.storage.local.modelLibraryCache`，`runAITask / runEmbed` 读取并传给路由，档位默认自动用上在架最新模型

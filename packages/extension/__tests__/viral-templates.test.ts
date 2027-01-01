@@ -184,6 +184,6 @@ describe('写作表单 / 工作台 / 增长页接入守卫（V5-2 模板 + 潜�
   it('一级导航不新增模板 / 潜力 / 热点入口（一个概念一个家）', () => {
     const nav = read('src/console/lib/nav.ts')
     const labels = [...nav.matchAll(/label: '([^']+)'/g)].map(match => match[1])
-    expect(labels).toEqual(['总控台', '创作', '知识库', '发布', '增长', '设置'])
+    expect(labels).toEqual(['总控台', '去创作', '知识库', '发布', '增长', '设置'])
   })
 })
