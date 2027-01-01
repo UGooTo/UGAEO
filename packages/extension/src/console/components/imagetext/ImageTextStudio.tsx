@@ -7,15 +7,20 @@
  * - 风格：6 套确定性 Canvas 风格，点一下立即重合成，不重新生成文字、不花算力
  * - 成品：3:4 预览网格、单页重合成 / 下载、导出 PNG 图片包、去发布
  */
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
   Download,
   FileArchive,
+  GalleryHorizontal,
   Image as ImageIcon,
+  LayoutGrid,
   Loader2,
   Plus,
   RefreshCw,
@@ -44,7 +49,7 @@ import {
 import { useConsoleStore } from '../../lib/store'
 import { getBrandProfile } from '../../../lib/db/knowledge'
 import { downloadBytes } from '../../../lib/package/io'
-import { renderCardImage, renderImageTextCards } from '../../lib/card-render'
+import { collectCardImages, listStalePageIds, renderCardImage, renderImageTextCards } from '../../lib/card-render'
 
 export interface ImageTextStudioProps {
   project: ContentProject
@@ -110,6 +115,42 @@ export function ImageTextStudio({ project, aiReady, onChange, onPersist }: Image
   const [rendering, setRendering] = useState(false)
   const [error, setError] = useState('')
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [brand, setBrand] = useState('')
+  const [view, setView] = useState<'grid' | 'carousel'>('grid')
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    getBrandProfile()
+      .then(profile => {
+        const name = profile?.brandName || ''
+        brandRef.current = name
+        setBrand(name)
+      })
+      .catch(() => undefined)
+  }, [])
+
+  // v5.3B：待重绘页面（没有卡片图或 hash 与当前内容 / 版式 / 风格 / 品牌不一致）
+  const staleIds = useMemo(() => listStalePageIds(draft, brand), [draft, brand])
+  const staleSet = useMemo(() => new Set(staleIds), [staleIds])
+  const renderedSource = draft.pages.length
+
+  useEffect(() => {
+    setActiveIndex(index => Math.max(0, Math.min(index, renderedSource - 1)))
+  }, [renderedSource])
+
+  // 轮播视图键盘左右翻页
+  useEffect(() => {
+    if (view !== 'carousel') return
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
+      if (event.key === 'ArrowLeft') setActiveIndex(index => Math.max(0, index - 1))
+      if (event.key === 'ArrowRight') setActiveIndex(index => Math.min(renderedSource - 1, index + 1))
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [view, renderedSource])
 
   const applyDraft = (nextDraft: ImageTextDraft, extra?: Partial<ContentProject>): ContentProject => {
     const updated: ContentProject = {
@@ -285,16 +326,41 @@ export function ImageTextStudio({ project, aiReady, onChange, onPersist }: Image
     void renderAll(next)
   }
 
+  /** 复制标题 + 正文文案 + 话题（手动上传兜底用） */
+  const copyCaption = async () => {
+    const text = [
+      draft.title || project.title || '',
+      '',
+      draft.caption || '',
+      draft.tags.length ? `
+${draft.tags.map(tag => `#${tag.replace(/^#+/, '')}`).join(' ')}` : '',
+    ]
+      .join('\n')
+      .trim()
+    if (!text) {
+      setNotice({ kind: 'error', text: '还没有文案可复制' })
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1600)
+      setNotice({ kind: 'ok', text: '已复制标题 + 文案 + 话题标签，可粘贴到平台正文区' })
+    } catch {
+      setNotice({ kind: 'error', text: '浏览器未允许写剪贴板，请手动选中正文文案复制' })
+    }
+  }
+
   const exportPack = async () => {
     if (rendering) return
     let current = draft
-    let images = (current.pages || []).map(page => page.cardImage || page.image).filter((src): src is string => !!src && src.startsWith('data:'))
+    let images = collectCardImages(current)
     if (!images.length) {
       const name = await brandName()
       const { draft: rendered, rendered: count } = await renderImageTextCards(current, name)
       current = rendered
       await persistDraft(rendered)
-      images = rendered.pages.map(page => page.cardImage || page.image).filter((src): src is string => !!src && src.startsWith('data:'))
+      images = collectCardImages(rendered)
       if (!count && !images.length) {
         setNotice({ kind: 'error', text: '还没有合成好的卡片图，请先点「全部重合成」' })
         return
@@ -631,11 +697,41 @@ export function ImageTextStudio({ project, aiReady, onChange, onPersist }: Image
           <h3 className="flex items-center gap-2 text-xs font-semibold text-foreground">
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-skydeep text-[11px] font-semibold text-white">4</span>
             成品预览（3:4 · {pages.length} 页）
+            {staleIds.length > 0 && (
+              <span className="uga-chip-amber px-1.5 py-0 text-[10px]">待重绘 {staleIds.length} 页</span>
+            )}
           </h3>
           <div className="flex flex-wrap items-center gap-1.5">
-            <button className="uga-btn-secondary px-2.5 py-1 text-[11px]" onClick={() => void renderAll()} disabled={rendering}>
+            <div className="uga-seg p-0.5">
+              <button
+                className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] transition-colors ${
+                  view === 'grid' ? 'bg-card font-medium text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                }`}
+                onClick={() => setView('grid')}
+              >
+                <LayoutGrid className="h-3 w-3" /> 网格
+              </button>
+              <button
+                className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] transition-colors ${
+                  view === 'carousel' ? 'bg-card font-medium text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                }`}
+                onClick={() => setView('carousel')}
+              >
+                <GalleryHorizontal className="h-3 w-3" /> 轮播
+              </button>
+            </div>
+            <button className="uga-btn-secondary px-2.5 py-1 text-[11px]" onClick={() => void copyCaption()}>
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? '已复制' : '复制文案'}
+            </button>
+            <button
+              className="uga-btn-secondary px-2.5 py-1 text-[11px]"
+              onClick={() => void renderAll()}
+              disabled={rendering}
+              title={staleIds.length > 0 ? `只重合成有改动的 ${staleIds.length} 页` : '内容没变，点击不会重复合成'}
+            >
               {rendering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-              全部重合成
+              {staleIds.length > 0 ? `重绘待更新（${staleIds.length}）` : '全部重合成'}
             </button>
             <button className="uga-btn-secondary px-2.5 py-1 text-[11px]" onClick={() => void exportPack()} disabled={rendering}>
               <FileArchive className="h-3.5 w-3.5" />
@@ -649,13 +745,128 @@ export function ImageTextStudio({ project, aiReady, onChange, onPersist }: Image
             <ImageIcon className="h-5 w-5 text-muted-foreground/70" />
             <p>还没有页面。在上面「生成」里输入主题，或手动加一页开始。</p>
           </div>
+        ) : view === 'carousel' ? (
+          (() => {
+            const index = Math.max(0, Math.min(activeIndex, pages.length - 1))
+            const page = pages[index]
+            const src = page.cardImage || ''
+            const stale = staleSet.has(page.id)
+            return (
+              <div className="grid gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+                <div className="mx-auto w-full max-w-[420px]">
+                  <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border bg-muted/40 shadow-[0_18px_40px_-26px_hsl(211_80%_30%_/_0.6)]">
+                    {src ? (
+                      <img src={src} alt={page.heading} className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex h-full flex-col items-center justify-center gap-1.5 p-4 text-center text-[11px] text-muted-foreground">
+                        <ImageIcon className="h-5 w-5" />
+                        <span>这一页还没合成，点「重绘」生成</span>
+                      </div>
+                    )}
+                    <span className="absolute left-3 top-3 rounded-md bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white">
+                      {IMAGE_TEXT_PAGE_TYPE_LABEL[page.type || 'content']} · {index + 1}/{pages.length}
+                    </span>
+                    {stale && (
+                      <span className="absolute right-3 top-3 rounded-md bg-amber-500/90 px-2 py-0.5 text-[10px] font-medium text-white">
+                        待重绘
+                      </span>
+                    )}
+                    <button
+                      className="absolute left-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-foreground shadow-md transition hover:bg-white disabled:opacity-30"
+                      disabled={index === 0}
+                      onClick={() => setActiveIndex(index - 1)}
+                      aria-label="上一页"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-foreground shadow-md transition hover:bg-white disabled:opacity-30"
+                      disabled={index === pages.length - 1}
+                      onClick={() => setActiveIndex(index + 1)}
+                      aria-label="下一页"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="mt-3 flex items-center justify-center gap-1.5">
+                    {pages.map((item, dotIndex) => (
+                      <button
+                        key={item.id}
+                        className={`h-1.5 rounded-full transition-all ${
+                          dotIndex === index ? 'w-5 bg-primary' : 'w-1.5 bg-muted-foreground/30 hover:bg-muted-foreground/50'
+                        }`}
+                        onClick={() => setActiveIndex(dotIndex)}
+                        aria-label={`第 ${dotIndex + 1} 页`}
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-2 text-center text-[10.5px] text-muted-foreground">
+                    左右方向键翻页 · 第 {index + 1} / {pages.length} 页
+                  </p>
+                </div>
+
+                <div className="min-w-0 space-y-2.5">
+                  <div className="rounded-xl border bg-card p-3">
+                    <p className="text-[10.5px] text-muted-foreground">这一页</p>
+                    <p className="mt-1 text-sm font-semibold">{page.heading || '未命名页面'}</p>
+                    {page.subtitle && <p className="mt-0.5 text-[11px] text-muted-foreground">{page.subtitle}</p>}
+                    {page.body && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{page.body}</p>}
+                    {page.bullets && page.bullets.length > 0 && (
+                      <ul className="mt-2 space-y-1 text-[11px] text-muted-foreground">
+                        {page.bullets.map(item => (
+                          <li key={item}>· {item}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      <button
+                        className="uga-btn-primary px-3 py-1.5 text-[11px]"
+                        onClick={() => void renderPage(page.id)}
+                        disabled={rendering}
+                      >
+                        {rendering ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+                        重绘这一页
+                      </button>
+                      <button
+                        className="uga-btn-secondary px-3 py-1.5 text-[11px] disabled:opacity-40"
+                        disabled={!src}
+                        onClick={() => dataUrlToDownload(src, `${(draft.title || '图文').slice(0, 20)}-${index + 1}.png`)}
+                      >
+                        <Download className="h-3 w-3" /> 下载 PNG
+                      </button>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border bg-card p-3">
+                    <div className="flex items-center justify-between">
+                      <p className="text-[10.5px] text-muted-foreground">配文预览（与 caption.txt 一致）</p>
+                      <button className="uga-link" onClick={() => void copyCaption()}>
+                        复制
+                      </button>
+                    </div>
+                    <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed">{draft.caption || '（还没有正文文案）'}</p>
+                    {draft.tags.length > 0 && (
+                      <p className="mt-1.5 text-[10.5px] text-primary">{draft.tags.map(tag => `#${tag}`).join(' ')}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )
+          })()
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {pages.map((page, index) => {
               const src = page.cardImage || ''
+              const stale = staleSet.has(page.id)
               return (
                 <div key={page.id} className="overflow-hidden rounded-xl border bg-card">
-                  <div className="relative aspect-[3/4] bg-muted/40">
+                  <button
+                    className="relative block aspect-[3/4] w-full bg-muted/40"
+                    title="点击打开轮播预览"
+                    onClick={() => {
+                      setActiveIndex(index)
+                      setView('carousel')
+                    }}
+                  >
                     {src ? (
                       <img src={src} alt={page.heading} className="h-full w-full object-cover" />
                     ) : (
@@ -667,7 +878,12 @@ export function ImageTextStudio({ project, aiReady, onChange, onPersist }: Image
                     <span className="absolute left-2 top-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white">
                       {IMAGE_TEXT_PAGE_TYPE_LABEL[page.type || 'content']} · {index + 1}
                     </span>
-                  </div>
+                    {stale && (
+                      <span className="absolute right-2 top-2 rounded-md bg-amber-500/90 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                        待重绘
+                      </span>
+                    )}
+                  </button>
                   <div className="space-y-1.5 p-2">
                     <p className="line-clamp-1 text-[11px] font-medium" title={page.heading}>{page.heading || '未命名页面'}</p>
                     <div className="flex items-center gap-1.5">
@@ -676,7 +892,7 @@ export function ImageTextStudio({ project, aiReady, onChange, onPersist }: Image
                         onClick={() => void renderPage(page.id)}
                         disabled={rendering}
                       >
-                        <RefreshCw className="h-3 w-3" /> 重绘
+                        <RefreshCw className="h-3 w-3" /> {stale ? '重绘' : '再合成'}
                       </button>
                       <button
                         className="uga-btn-ghost px-2 py-1 text-[10.5px] disabled:opacity-40"
@@ -696,9 +912,9 @@ export function ImageTextStudio({ project, aiReady, onChange, onPersist }: Image
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2.5 text-[11px]">
           <span className="text-muted-foreground">
-            {pages.every(page => page.cardImage)
-              ? '全部页面已合成，可导出 PNG 图片包或直接去发布'
-              : '有页面还没合成，点「全部重合成」后再导出或发布'}
+            {staleIds.length === 0
+              ? '全部页面已是最新，可导出 PNG 图片包或直接去发布'
+              : `有 ${staleIds.length} 页改过文字 / 版式 / 风格，点「重绘待更新」只重合成这几页`}
           </span>
           <a className="uga-btn-primary px-3 py-1.5 text-[11px]" href="#publish" onClick={e => {
             e.preventDefault()

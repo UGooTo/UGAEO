@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
-import { cardInputHash } from '../src/console/lib/card-render'
+import { cardInputHash, collectCardImages, listStalePageIds } from '../src/console/lib/card-render'
 import type { ImageTextPage } from '@ugaeo/core'
 
 const read = (p: string) => readFileSync(p, 'utf8')
@@ -10,7 +10,7 @@ describe('V5-3A 图文工作台守卫', () => {
     const path = 'src/console/components/imagetext/ImageTextStudio.tsx'
     expect(existsSync(path)).toBe(true)
     const studio = read(path)
-    for (const text of ['生成一组新图文', '内容与页面', '风格（点一下立即重新合成', '成品预览', '导出图片包', '全部重合成', '设为封面', '加一页', '图文体检']) {
+    for (const text of ['生成一组新图文', '内容与页面', '风格（点一下立即重新合成', '成品预览', '导出图片包', '重绘待更新', '设为封面', '加一页', '图文体检', '轮播', '网格', '待重绘', '复制文案', '左右方向键翻页', '正在合成' /* 允许不存在 */].slice(0, -1)) {
       expect(studio).toContain(text)
     }
     expect(studio).toContain('IMAGE_TEXT_STYLE_PRESETS')
@@ -34,6 +34,29 @@ describe('V5-3A 图文工作台守卫', () => {
     expect(workspace).toContain('normalizeImageTextDraft')
     expect(workspace).toContain('stylePresetId: stylePreset.id')
     expect(workspace).toContain('result.titles')
+  })
+
+  it('轮播预览与增量渲染提示（v5.3B）', () => {
+    const studio = read('src/console/components/imagetext/ImageTextStudio.tsx')
+    expect(studio).toContain('listStalePageIds')
+    expect(studio).toContain('collectCardImages')
+    expect(studio).toContain("view === 'carousel'")
+    expect(studio).toContain('ArrowLeft')
+    expect(studio).toContain('重绘待更新')
+    expect(studio).toContain('待重绘')
+    expect(studio).toContain('copyCaption')
+  })
+
+  it('图文兜底发布（v5.3C）：预检抽屉提供复制文案与导出图片包', () => {
+    const drawer = read('src/console/components/PublishPreflightDrawer.tsx')
+    expect(drawer).toContain('manualFallback')
+    expect(drawer).toContain('图文兜底发布（手动上传）')
+    expect(drawer).toContain('复制文案与话题')
+    expect(drawer).toContain('导出 PNG 图片包')
+    expect(drawer).toContain('copyImageTextCaption')
+    const preflight = read('../core/src/publish/preflight.ts')
+    expect(preflight).toContain('manualFallback')
+    expect(preflight).toContain('PreflightManualFallback')
   })
 
   it('card-render 按页型 / 版式 / 风格预设 / bullets 分派并纳入 hash', () => {
@@ -66,6 +89,45 @@ describe('卡片输入 hash', () => {
 
   it('中文风格名与预设 id 等价（旧草稿 style 只有中文名也能命中缓存）', () => {
     expect(cardInputHash(base, '清爽白底', '鱼骨')).toBe(cardInputHash(base, 'fresh-white', '鱼骨'))
+  })
+})
+
+describe('增量渲染：待重绘列表与导出页序（v5.3B）', () => {
+  const draft = {
+    title: '测试',
+    caption: '文案',
+    tags: [],
+    style: '清爽白底',
+    stylePresetId: 'fresh-white',
+    updatedAt: 1,
+    pages: [
+      { id: 'p1', type: 'cover' as const, layout: 'cover-hero' as const, heading: '封面', body: '副题' },
+      { id: 'p2', type: 'content' as const, layout: 'points' as const, heading: '要点', body: '解释' },
+      { id: 'p3', type: 'summary' as const, layout: 'summary' as const, heading: '总结', body: '行动' },
+    ],
+  }
+
+  it('没有卡片图时三页都待重绘；卡片与 hash 匹配后不再待重绘；改字只影响改动页', () => {
+    expect(listStalePageIds(draft, '鱼骨')).toEqual(['p1', 'p2', 'p3'])
+    const pages = draft.pages.map(page => ({
+      ...page,
+      cardImage: 'data:image/png;base64,AAA',
+      cardHash: cardInputHash(page, 'fresh-white', '鱼骨'),
+    }))
+    expect(listStalePageIds({ ...draft, pages }, '鱼骨')).toEqual([])
+    const edited = pages.map(page => (page.id === 'p2' ? { ...page, heading: '改过的要点' } : page))
+    expect(listStalePageIds({ ...draft, pages: edited }, '鱼骨')).toEqual(['p2'])
+    // 换风格全部待重绘
+    expect(listStalePageIds({ ...draft, pages, stylePresetId: 'tech-blue', style: '科技蓝' }, '鱼骨')).toEqual(['p1', 'p2', 'p3'])
+  })
+
+  it('导出图片按页顺序收集，跳过没有 dataURL 的页', () => {
+    const pages = [
+      { ...draft.pages[0], cardImage: 'data:image/png;base64,ONE' },
+      { ...draft.pages[1] },
+      { ...draft.pages[2], cardImage: 'data:image/png;base64,THREE' },
+    ]
+    expect(collectCardImages({ ...draft, pages })).toEqual(['data:image/png;base64,ONE', 'data:image/png;base64,THREE'])
   })
 })
 

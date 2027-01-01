@@ -56,10 +56,21 @@ export interface PreflightInput {
   titleMax?: number
 }
 
+/** v5.3C：图文兜底——不支持一键发布的平台改为手动上传（导出 PNG 图片包 + 复制文案） */
+export interface PreflightManualFallback {
+  id: string
+  name: string
+  homepage?: string
+  /** 兜底方式说明（界面直接展示） */
+  message: string
+}
+
 export interface PreflightResult {
   ready: PreflightReady[]
   blocked: PreflightBlocked[]
   warnings: PreflightWarning[]
+  /** 图文项目里不支持一键图文的平台（兜底：导出图片包 + 复制文案手动上传） */
+  manualFallback: PreflightManualFallback[]
   summary: { total: number; ready: number; blocked: number; auto: number }
 }
 
@@ -71,6 +82,7 @@ export function preflightPublish(input: PreflightInput): PreflightResult {
   const ready: PreflightReady[] = []
   const blocked: PreflightBlocked[] = []
   const warnings: PreflightWarning[] = []
+  const manualFallback: PreflightManualFallback[] = []
   const seen = new Set<string>()
 
   const isImageText = input.project.type === 'imagetext'
@@ -109,8 +121,14 @@ export function preflightPublish(input: PreflightInput): PreflightResult {
         id,
         name: meta.name,
         reason: 'image_text_unsupported',
-        message: `${meta.name}暂不支持图文卡片一键发布，可导出图片包或换用支持图文的平台`,
+        message: `${meta.name}暂不支持图文卡片一键发布，请改用兜底：导出 PNG 图片包 + 复制文案手动上传`,
         homepage: meta.homepage,
+      })
+      manualFallback.push({
+        id,
+        name: meta.name,
+        ...(meta.homepage ? { homepage: meta.homepage } : {}),
+        message: '导出 PNG 图片包并复制标题 + 文案 + 话题，手动上传到该平台',
       })
       continue
     }
@@ -156,6 +174,7 @@ export function preflightPublish(input: PreflightInput): PreflightResult {
     ready,
     blocked,
     warnings,
+    manualFallback,
     summary: {
       total: seen.size,
       ready: ready.length,

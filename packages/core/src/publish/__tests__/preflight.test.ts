@@ -24,6 +24,7 @@ describe('发布预检', () => {
     })
     expect(result.ready.map(r => r.id)).toEqual(['zhihu', 'toutiao', 'gov'])
     expect(result.ready.find(r => r.id === 'toutiao')?.needsProbe).toBe(true)
+    expect(result.manualFallback).toEqual([])
     expect(result.blocked.map(b => [b.id, b.reason])).toEqual([
       ['csdn', 'login'],
       ['baike', 'no_capability'],
@@ -63,6 +64,12 @@ describe('发布预检', () => {
     })
     expect(result.ready.map(r => r.id)).toEqual(['xiaohongshu'])
     expect(result.blocked[0]).toMatchObject({ id: 'weibo', reason: 'image_text_unsupported' })
+    expect(result.blocked[0].message).toContain('兜底')
+    // v5.3C：不支持图文的平台同时进「手动上传兜底」清单（导出图片包 + 复制文案）
+    expect(result.manualFallback).toEqual([
+      expect.objectContaining({ id: 'weibo', name: '微博' }),
+    ])
+    expect(result.manualFallback[0].message).toContain('PNG 图片包')
     expect(result.warnings.find(w => w.id === 'missing_cards')?.fix).toBe('generate_cards')
   })
 

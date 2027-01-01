@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { AlertTriangle, CheckCircle2, Loader2, LogIn, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Copy, FileArchive, Loader2, LogIn, Sparkles, X } from 'lucide-react'
 import type { ContentProject } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { runPreflight } from '../../lib/content/preflight-service'
@@ -36,6 +36,7 @@ export function PublishPreflightDrawer({
 }: Props) {
   const platforms = useConsoleStore(s => s.platforms)
   const refreshPlatforms = useConsoleStore(s => s.refreshPlatforms)
+  const setNotice = useConsoleStore(s => s.setNotice)
 
   const preflight = useMemo(
     () =>
@@ -51,6 +52,34 @@ export function PublishPreflightDrawer({
 
   if (!open) return null
   const readyIds = preflight.ready.map(item => item.id)
+
+  // v5.3C：图文兜底——复制标题 + 正文 + 话题（与导出图片包里的 caption.txt 同源）
+  const copyImageTextCaption = async () => {
+    const draft = project.master.imageText
+    if (!draft) {
+      setNotice({ kind: 'error', text: '这篇图文还没有文案可复制' })
+      return
+    }
+    const text = [
+      draft.title || project.title || '',
+      '',
+      draft.caption || '',
+      draft.tags.length ? `
+${draft.tags.map(tag => `#${tag.replace(/^#+/, '')}`).join(' ')}` : '',
+    ]
+      .join('\n')
+      .trim()
+    if (!text) {
+      setNotice({ kind: 'error', text: '这篇图文还没有文案可复制' })
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(text)
+      setNotice({ kind: 'ok', text: '已复制标题 + 文案 + 话题标签，去平台手动上传时直接粘贴' })
+    } catch {
+      setNotice({ kind: 'error', text: '浏览器未允许写剪贴板，请在工作台「内容与页面」里手动复制文案' })
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
@@ -104,11 +133,36 @@ export function PublishPreflightDrawer({
                   </div>
                 ))}
               </div>
-              {preflight.blocked.some(item => item.reason === 'image_text_unsupported') && onExportPack && (
-                <button className="uga-btn-secondary mt-2 w-full px-2.5 py-2 text-[11px]" onClick={onExportPack}>
-                  导出 PNG 图片包 + 文案（手动上传到这些平台）
+            </section>
+          )}
+
+          {preflight.manualFallback.length > 0 && (
+            <section className="rounded-2xl border border-primary/25 bg-accent/40 p-3">
+              <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[hsl(211_80%_30%)]">
+                <FileArchive className="h-3.5 w-3.5" /> 图文兜底发布（手动上传）
+              </h3>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                以下平台暂不支持图文一键发布，请用兜底流程：
+                <span className="font-medium text-foreground">导出 PNG 图片包 → 复制文案 → 到平台手动上传</span>。
+                导出包与复制的文案同源，01.png、02.png… 页序与工作台预览一致。
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {preflight.manualFallback.map(item => (
+                  <span key={item.id} className="rounded-md border bg-card px-2 py-0.5 text-[10.5px] text-muted-foreground" title={item.message}>
+                    {item.name}
+                  </span>
+                ))}
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                <button className="uga-btn-secondary px-2.5 py-1.5 text-[11px]" onClick={() => void copyImageTextCaption()}>
+                  <Copy className="h-3.5 w-3.5" /> 复制文案与话题
                 </button>
-              )}
+                {onExportPack && (
+                  <button className="uga-btn-secondary px-2.5 py-1.5 text-[11px]" onClick={onExportPack}>
+                    <FileArchive className="h-3.5 w-3.5" /> 导出 PNG 图片包
+                  </button>
+                )}
+              </div>
             </section>
           )}
 

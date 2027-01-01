@@ -589,6 +589,28 @@ export function cardInputHash(page: ImageTextPage, style: string, brandName: str
   )
 }
 
+/**
+ * 列出还需要重绘的页面 id：没有卡片图，或 hash 与当前内容 / 版式 / 风格 / 品牌不一致。
+ * 用于工作台的「待重绘」增量提示（改字只影响改动过的那几页）。
+ */
+export function listStalePageIds(draft: ImageTextDraft, brandName = ''): string[] {
+  const normalized = normalizeImageTextDraft(draft)
+  const preset = getImageTextStylePreset(normalized.stylePresetId || normalized.style)
+  return normalized.pages
+    .filter(page => {
+      const hash = cardInputHash(page, preset.id, brandName)
+      return !page.cardImage || page.cardHash !== hash
+    })
+    .map(page => page.id)
+}
+
+/** 按页顺序收集已合成卡片图（导出图片包与发布用，保证 01.png… 页序与预览一致） */
+export function collectCardImages(draft: ImageTextDraft): string[] {
+  return normalizeImageTextDraft(draft).pages
+    .map(page => page.cardImage || page.image)
+    .filter((src): src is string => !!src && src.startsWith('data:'))
+}
+
 export async function renderCardImage(
   page: ImageTextPage,
   opts: { style: string; brandName?: string; index: number; total: number; presetId?: string }

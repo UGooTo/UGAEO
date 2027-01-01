@@ -6,6 +6,13 @@
 
 ## Unreleased
 
+### V5-3B 轮播预览与增量渲染提示 + V5-3C 图文兜底发布（2027-01-02）
+- **V5-3B 轮播预览**：`ImageTextStudio` 成品区新增「网格 / 轮播」视图切换——轮播大图（3:4）+ 左右箭头 + 方向键翻页 + 页码点 + 当前页信息与配文预览（与 caption.txt 一致）；点击网格缩略图进入对应页轮播；`card-render` 新增 `listStalePageIds`（按 hash 找出没有卡片图或内容 / 版式 / 风格 / 品牌变动的页）与 `collectCardImages`（按页序收集 dataURL）
+- **V5-3B 增量提示**：待重绘页显示「待重绘」角标，工具栏与底部提示显示「待重绘 N 页 / 重绘待更新（N）」，点击只重合成变化页（hash 未变跳过）；成品区新增「复制文案」（标题 + 文案 + 话题）
+- **V5-3C 兜底发布**：`core/publish/preflight.ts` 新增 `PreflightManualFallback` 与 `manualFallback`（不支持图文一键发布的平台进入兜底清单，提示语明确「导出 PNG 图片包 + 复制文案手动上传」）；`PublishPreflightDrawer` 新增「图文兜底发布（手动上传）」区：平台清单 +「复制文案与话题」+「导出 PNG 图片包」；图片包页序与轮播预览一致；新增 `docs/V5-3C-图文发布验收清单.md`（真机步骤、判定标准、记录表、实现位置）
+- **测试**：core 414（+2：预检 `manualFallback`）；extension 415（+4：轮播 / 待重绘 / 复制文案 / 兜底抽屉守卫、待重绘列表与页序导出单测）；typecheck、bundle、crx 通过（安装包 1.33MB）
+- **文档**：`docs/补充开发方案-v5` 标记 V5-3B 已实现、V5-3C 兜底已实现（真机待做）；`docs/功能清单.md` 增加轮播预览 / 增量重绘 / 兜底发布与验收清单条目
+
 ### WEB-UI 重塑（海洋蓝 × 天空深蓝）+ V5-3A 爆款图文工作台 + 扩展弹窗修复（2027-01-02）
 - **UI 设计系统**：重写 `console/styles.css`（`--ocean` / `--sky-deep` / `--navy` 色阶、浅色 + 深色双套令牌、`uga-hero` 渐变主视觉、`uga-card` / `uga-card-hover` / `uga-panel` / `uga-btn*` 渐变主按钮 / `uga-input` 焦点环 / `uga-chip` / `uga-badge` / `uga-seg` 分段标签 / `uga-pill` 筛选胶囊 / `uga-icon-tile` / `uga-table` / `uga-empty` / `uga-banner` / `uga-sidebar` / `uga-topbar`），扩展 `tailwind.config.ts`（ocean / skydeep / navy / success / warning 与阴影），保留并扩展字号抬升规则
 - **导航与页面**：`Layout` 重做（深蓝渐变侧边栏 + 激活指示条 + 玻璃顶栏 + 悬浮提示条；AI 卡 / 登录状态卡 / 上手指南入口适配深色侧边栏）；总控台改为渐变主视觉问候区 + 6 个快捷入口 + KPI 卡 + 三栏面板 + 底部数据区；创作页（分段 Tab、形态选择卡、模板区、双栏体检）、工作台（置顶操作条、卡片、图文工作台）、知识库 / 发布 / 增长 / 设置（统一页头、分段标签、胶囊筛选、KPI、表格、空态）、模板选择器 / 潜力自检 / 热点雷达同步改版
