@@ -408,8 +408,8 @@ export function WorkspacePage() {
           <section className="uga-card p-5">
             <div className="mb-3 flex flex-wrap gap-2">
               {([
-                { id: 'article' as const, label: '长文', desc: '公众号 / 知乎 / 头条', icon: PenLine },
-                { id: 'imagetext' as const, label: '图文卡片', desc: '小红书 / 抖音图文', icon: GalleryHorizontal },
+                { id: 'article' as const, label: '爆款文章', desc: '公众号 / 知乎 / 头条', icon: PenLine },
+                { id: 'imagetext' as const, label: '爆款图文', desc: '小红书 / 抖音图文', icon: GalleryHorizontal },
               ]).map(item => {
                 const active = mode === item.id
                 const Icon = item.icon
@@ -529,7 +529,7 @@ export function WorkspacePage() {
                     onClick={() => void generate()}
                   >
                     {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                    {busy ? '生成中…' : mode === 'article' ? '生成文章' : '生成图文'}
+                    {busy ? '生成中…' : mode === 'article' ? '生成爆款文章' : '生成爆款图文'}
                   </button>
                 </div>
               </div>
@@ -570,7 +570,7 @@ export function WorkspacePage() {
                 {projects.slice(0, 30).map(project => (
                   <div key={project.id} className="uga-card flex items-center gap-3 p-3 text-xs">
                     <span className={`rounded px-1.5 py-0.5 text-[10px] ${project.type === 'imagetext' ? 'bg-rose-50 text-rose-700' : 'bg-sky-50 text-sky-700'}`}>
-                      {project.type === 'imagetext' ? '图文' : '长文'}
+                      {project.type === 'imagetext' ? '图文' : '文章'}
                     </span>
                     <button
                       className="min-w-0 flex-1 truncate text-left font-medium hover:text-primary"

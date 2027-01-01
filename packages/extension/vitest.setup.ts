@@ -303,6 +303,13 @@ vi.mock('@ugaeo/core', async () => {
     parseZhihu: actual.parseZhihu,
     parseBilibili: actual.parseBilibili,
     parseBilibiliVideos: actual.parseBilibiliVideos,
+    // v5.2 编辑 v1：配图资产与大纲
+    ASSET_SCHEME: actual.ASSET_SCHEME,
+    assetUrl: actual.assetUrl,
+    resolveAssets: actual.resolveAssets,
+    extractAssetIds: actual.extractAssetIds,
+    articleOutlinePrompt: actual.articleOutlinePrompt,
+    parseArticleOutline: actual.parseArticleOutline,
     parseBaidu: actual.parseBaidu,
     parseToutiao: actual.parseToutiao,
     parse60s: actual.parse60s,

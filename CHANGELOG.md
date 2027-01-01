@@ -6,6 +6,15 @@
 
 ## Unreleased
 
+### V5-2 完成（编辑 v1）+ 热榜自定义域 hot.ugooto-ai.com 上线（2027-01-01）
+- **热榜 Worker**：`hot.ugooto-ai.com` 自定义域已绑定并验证（`wrangler.toml` 顶层 `routes` + `custom_domain = true`，deploy 输出含 `hot.ugooto-ai.com (custom domain)`；`https://hot.ugooto-ai.com/health` 返回 `ok:true / kv:true / edgeCache:true / forceIntervalSec:60`）；`workers.dev` 保留双入口；B 站确认采用「扩展直连补位」（Worker 端默认空，`BILI_SOURCE_URL` 保留可选）；个人免费账号，不追加付费加固
+- **V5-2 编辑 v1（方案 §5.5 全部）· core**：新增 `ContentAsset` / `ArticleRevision` 类型与 `master.assets`；`content/assets.ts`（`assetUrl` / `resolveAssets` / `extractAssetIds`）；`ai/outline.ts`（`articleOutlinePrompt` / `parseArticleOutline`）+ `processor.generateArticleOutline`；`illustrated` 支持 `outline`（按大纲重写）；router `articleOutline: standard`；后台新增 `articleOutline` 任务并透传 `outline`
+- **V5-2 编辑 v1 · extension**：`lib/article/revisions.ts`（`pushRevision` 文本快照 ≤10、`undoLastRevision` 恢复并标 undone、忽略非法数据）；`lib/article/assets.ts`（`addAsset` / `removeAsset` / `setCoverAsset` / `appendAssetToMarkdown` / `coverAssetOf` / `fileToDataUrl` 压缩至 1280）；`article-builder` 发布 / 导出前 `resolveAssets` 把 `ugaeo-asset://id` 解析成 dataURL 并带出封面资产
+- **`ArticleStudio`**（`console/components/article/ArticleStudio.tsx`）：工具栏（改写润色 / 扩写 / 精简 + 自定义指令走 `chat`、AI 出稿短 / 中 / 长三档、换一批标题复用 `title` 任务 ≤5 候选 + 标题力分、AI 摘要、AI 标签、AI 配图 + 本地上传、先看大纲 → 可编辑大纲（改标题 / 要点、增删节、CTA）→ 按大纲重写、撤销 AI 操作）；≥1280px 双栏编辑 + 预览（窄屏「编辑 / 预览」Tab，预览用 `renderMarkdown` + `resolveAssets`）、字数与未撤销快照数；配图资产区（插入 / 设为封面 / 删除）；每次 AI 操作前 push 快照并写偏好样本（撤销记 `accepted:false`）；工作台文章分支接入 `ArticleStudio`，外层放宽 `max-w-[1360px]`
+- **命名**：创作页形态改名「爆款文章 / 爆款图文」，生成按钮「生成爆款文章 / 生成爆款图文」，最近内容类型标签「文章 / 图文」
+- **文档**：`docs/补充开发方案-v5` V5-2 标 ✅、新增 §6.0「V5-3 执行顺序」（V5-3A 图文工作台骨架 → V5-3B 增量与体检 → V5-3C 发布验收；从 `imagetext` 数据结构 + `presets` + `card-render` 版式分派开始）与「v6 候选计划」（含 `viralPredict` 触发条件：自检满 2 周、样本 ≥30、ρ ≥0.2 再评估）；功能清单 / 教程 / README 同步
+- **测试**：core 402（+12：配图资产解析、大纲提示词与解析、`illustrated` outline）、extension 401（+14：revisions 上限 / 撤销 / 非法数据、配图资产操作、发布前解析、`ArticleStudio` 与命名守卫）全过；typecheck、bundle、crx 通过（安装包 1.31MB）
+
 ### 热榜 Worker 上线 + B 站源适配 + 60s v3 迁移（2027-01-01）
 - **部署**：`workers/hotlist` 已部署到维护者 Cloudflare 账号（Worker 名 `ugaeo-hotlist`，地址 `https://ugaeo-hotlist.jayibidi.workers.dev`，KV `HOT_KV` 已绑定）并线上验证：`/health` 返回 `{ ok:true, kv:true, edgeCache:true, forceIntervalSec:60 }`；`/hot` 的 weibo / douyin / zhihu / baidu / toutiao 五平台各 15 条正常；边缘缓存命中与 60 秒 `force` 节流生效
 - **B 站线上实测**：Cloudflare 出口访问 `api.bilibili.com`（search/square、popular、ranking）与 `app.bilibili.com` 均被 B 站风控 **HTTP 412**；60s 公共实例 `/v3/bili` 对 Worker 出口 **HTTP 403**。Worker 端默认 `boards.bilibili` 返回空并在 `error` 中列出每个源的失败原因（`bilibili-app-trending:HTTP 412 | bilibili-60s-v3:HTTP 403 | bilibili-popular:HTTP 412 | bilibili-ranking:HTTP 412`）

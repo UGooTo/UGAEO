@@ -119,6 +119,17 @@ export type AITask =
       length?: ArticleLength
       /** v5.2：是否要 3 个标题候选 */
       titles?: boolean
+      /** v5.2：按大纲重写时传入的大纲（每项「小节标题：要点1；要点2」） */
+      outline?: string[]
+    } & AITaskBase)
+  | ({
+      /** v5.2：先看大纲（3~6 节 + 要点 + 结尾 CTA） */
+      type: 'articleOutline'
+      topic: string
+      title?: string
+      template?: { name: string; kind?: ViralTemplate['kind']; formula: string; example?: string }
+      platform?: string
+      hotContext?: HotContext
     } & AITaskBase)
   | ({ type: 'brandProfile'; sourceText: string } & AITaskBase)
   | ({ type: 'leadExtract'; text: string; projectTitle?: string; platform?: string } & AITaskBase)
@@ -501,6 +512,7 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
     else if (task.type === 'adapt') queryText = [task.title, task.content.slice(0, 800)].filter(Boolean).join(' ')
     else if (task.type === 'rewrite') queryText = [task.title, task.content.slice(0, 800)].filter(Boolean).join(' ')
     else if (task.type === 'brief') queryText = [task.title, task.content.slice(0, 800)].filter(Boolean).join(' ')
+    else if (task.type === 'articleOutline') queryText = [task.topic, task.title, task.platform].filter(Boolean).join(' ')
     if (queryText.trim()) {
       try {
         const result = await retrieveForQuery(
@@ -617,10 +629,23 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
           ...(task.platform ? { platform: task.platform } : {}),
           ...(task.length ? { length: task.length } : {}),
           ...(task.titles ? { titles: true } : {}),
+          ...(task.outline?.length ? { outline: task.outline } : {}),
           ...(knowledge ? { knowledge } : {}),
         })
         const meta = metaFor(result.usedRefIds)
         return { ok: true, data: result, ...(meta ? { meta } : {}) }
+      }
+      case 'articleOutline': {
+        const outline = await processor.generateArticleOutline({
+          topic: task.topic,
+          title: task.title,
+          ...(task.template ? { template: task.template } : {}),
+          ...(task.platform ? { platform: task.platform } : {}),
+          ...(task.hotContext ? { hotContext: task.hotContext } : {}),
+          ...(knowledge ? { knowledge } : {}),
+        })
+        const meta = metaFor()
+        return { ok: true, data: outline, ...(meta ? { meta } : {}) }
       }
       case 'brandProfile': {
         const profile = await processor.generateBrandProfile(task.sourceText)

@@ -106,6 +106,22 @@ describe('articlePipelinePrompt · 模板 / 热点 / 平台 / 标题候选', () 
   })
 })
 
+describe('articlePipelinePrompt · 按大纲重写（v5.2 编辑 v1）', () => {
+  it('传 outline 时把章节与要点按序写进提示词', () => {
+    const prompt = articlePipelinePrompt({
+      ...base,
+      outline: ['为什么复盘没用：结论没人看；数据没回填', '三个动作：建表；每周复盘', '结尾行动引导：评论区聊聊'],
+    })
+    expect(prompt).toContain('【大纲】请严格按以下章节顺序与要点展开')
+    expect(prompt).toContain('1. 为什么复盘没用：结论没人看；数据没回填')
+    expect(prompt).toContain('3. 结尾行动引导：评论区聊聊')
+  })
+
+  it('不传 outline 时不出现大纲区块', () => {
+    expect(articlePipelinePrompt(base)).not.toContain('【大纲】')
+  })
+})
+
 describe('parseArticlePipeline · 标题候选', () => {
   const raw = JSON.stringify({
     title: '主标题',

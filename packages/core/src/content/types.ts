@@ -33,6 +33,26 @@ export interface KnowledgeRef {
   usedBy: 'injected' | 'reported'
 }
 
+/** v5.2 编辑 v1：正文配图资产（dataURL 存本机；正文用 ugaeo-asset://<id> 短链引用） */
+export interface ContentAsset {
+  id: string
+  dataUrl: string
+  /** AI 生图提示词（本地上传的图片没有） */
+  prompt?: string
+  kind: 'inline' | 'cover'
+  createdAt: number
+}
+
+/** v5.2 编辑 v1：AI 操作前的文本快照（最多 10 份，存 meta.revisions） */
+export interface ArticleRevision {
+  id: string
+  at: number
+  /** 触发来源：rewrite / draft / outline / title / summary / tags / manual */
+  source: string
+  snapshot: { title: string; summary?: string; tags: string[]; markdown: string }
+  undone?: boolean
+}
+
 /** 某个平台上的适配版本（标题 / 摘要 / 标签 / 正文） */
 export interface PlatformVariant {
   platform: string
@@ -57,6 +77,8 @@ export interface ContentMaster {
   cover?: string
   images?: string[]
   imageText?: ImageTextDraft
+  /** v5.2：正文配图资产（正文以 ugaeo-asset://<id> 引用）；旧项目缺省为空 */
+  assets?: ContentAsset[]
 }
 
 export interface ContentProject {

@@ -42,7 +42,7 @@ npx wrangler dev --port 8788              # 可选：本地验 /health 与 /hot?
 npx wrangler deploy
 ```
 
-然后在 Cloudflare 控制台给 Worker 绑定自定义域名（如 `hot.ugooto-ai.com`），或取消 `wrangler.toml` 里 `routes` 注释后重新 deploy。
+然后在 Cloudflare 控制台给 Worker 绑定自定义域名（如 `hot.ugooto-ai.com`），或启用 `wrangler.toml` 顶层 `routes`（`custom_domain = true`）后重新 deploy（维护者实例已绑 `hot.ugooto-ai.com`，`workers.dev` 地址保留）。
 
 验证：
 

@@ -3,6 +3,11 @@ main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
+# 自定义域名（2027-01-01 绑定）：ugooto-ai.com 在当前 Cloudflare 账号下，hot 子域走自定义域
+routes = [
+  { pattern = "hot.ugooto-ai.com", custom_domain = true }
+]
+
 # KV 缓存（2027-01-01 创建并绑定）：存 last-good 24h 兜底；fresh 榜单缓存走 Cache API，不占 KV 写
 [[kv_namespaces]]
 binding = "HOT_KV"
@@ -13,8 +18,3 @@ id = "b3dc6e424a6947fdbcf95a8fbcabed4f"
 # 不配置时 Worker 端 B 站为空，由扩展在本机直连补位（用户侧六平台仍可用）。
 # [vars]
 # BILI_SOURCE_URL = "https://your-60s.example.com/v3/bili"
-
-# 自定义域名（可选）：部署成功后再启用，或直接在 Cloudflare 控制台 Domains & Routes 绑定
-# routes = [
-#   { pattern = "hot.ugooto-ai.com", custom_domain = true }
-# ]

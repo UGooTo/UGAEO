@@ -29,6 +29,7 @@ import { formatRelative } from '../lib/format'
 import { PublishPreflightDrawer } from '../components/PublishPreflightDrawer'
 import { PotentialCheckCard } from '../components/PotentialCheckCard'
 import { TitleCandidates } from '../components/article/TitleCandidates'
+import { ArticleStudio } from '../components/article/ArticleStudio'
 import { loadPotentialHistory } from '../../lib/viral/history'
 import { UsageMeter } from '../components/UsageMeter'
 import { downloadBytes } from '../../lib/package/io'
@@ -228,6 +229,20 @@ export function ProjectWorkbench() {
       'add-hot': '去「创作 → 找选题」看六平台热点，再把合适的热点带入新选题',
     }
     if (hint[action]) setNotice({ kind: 'info', text: hint[action] })
+  }
+
+  const persistProject = async (next: ContentProject): Promise<ContentProject | null> => {
+    setSaving(true)
+    try {
+      const saved = await saveProject(next)
+      setProject(saved)
+      return saved
+    } catch (error) {
+      setNotice({ kind: 'error', text: `保存失败：${(error as Error).message}` })
+      return null
+    } finally {
+      setSaving(false)
+    }
   }
 
   const renderCards = async (): Promise<ContentProject | null> => {
@@ -513,7 +528,7 @@ export function ProjectWorkbench() {
       : ''
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] space-y-4">
+    <div className="mx-auto w-full max-w-[1360px] space-y-4">
       <div className="flex items-center gap-2 text-xs">
         <button className="uga-btn-ghost px-2 py-1" onClick={() => navigate('/workspace')}>
           <ArrowLeft className="h-3.5 w-3.5" /> 返回创作
@@ -567,11 +582,11 @@ export function ProjectWorkbench() {
               />
             </div>
             {project.type === 'article' ? (
-              <textarea
-                className="uga-input min-h-[460px] font-mono text-[12px] leading-relaxed"
-                value={project.master.markdown || ''}
-                placeholder="Markdown 正文"
-                onChange={e => patch({ master: { ...project.master, markdown: e.target.value } })}
+              <ArticleStudio
+                project={project}
+                aiReady={aiReady}
+                onChange={next => setProject(next)}
+                onPersist={persistProject}
               />
             ) : (
               <div className="space-y-3">

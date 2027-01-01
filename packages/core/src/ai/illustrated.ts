@@ -60,6 +60,8 @@ export interface ArticlePipelineInput {
   length?: ArticleLength
   /** v5.2：额外生成 3 个标题候选（缺省不生成，保持旧输出） */
   titles?: boolean
+  /** v5.2：编辑 v1「按大纲重写」——按给定章节与要点展开（每项形如「小节标题：要点1；要点2」） */
+  outline?: string[]
 }
 
 /** 配图建议：挂在哪个小节后面，画什么 */
@@ -150,6 +152,14 @@ function extraSections(input: ArticlePipelineInput): string {
   if (input.titles) {
     blocks.push(
       '【标题候选】额外给 3 个不同角度的候选标题（每个 ≤ 26 字，与主标题不重复，可用数字 / 反常识 / 结果承诺），写进 titles 数组；不要用标题党词。'
+    )
+  }
+
+  if (input.outline?.length) {
+    blocks.push(
+      `【大纲】请严格按以下章节顺序与要点展开（小节标题措辞可微调，要点不能丢）：\n${input.outline
+        .map((line, index) => `${index + 1}. ${line}`)
+        .join('\n')}`
     )
   }
 

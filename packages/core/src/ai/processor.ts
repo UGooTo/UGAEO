@@ -24,6 +24,12 @@ import {
   type ArticlePipelineResult,
 } from './illustrated'
 import {
+  articleOutlinePrompt,
+  parseArticleOutline,
+  type ArticleOutlineInput,
+  type ArticleOutlineResult,
+} from './outline'
+import {
   imageTextPrompt,
   parseImageText,
   type ImageTextInput,
@@ -234,6 +240,22 @@ export class OpenAIProcessor implements AIProcessor {
     const result = parseArticlePipeline(raw)
     if (!result) {
       throw new Error('AI 没有返回可用的文章，请重试或换一个文本模型')
+    }
+    return result
+  }
+
+  /** v5.2：先看大纲（3~6 节 + 要点 + 结尾 CTA，可编辑后再按大纲重写） */
+  async generateArticleOutline(input: ArticleOutlineInput): Promise<ArticleOutlineResult> {
+    const raw = await this.client.chat(
+      [
+        { role: 'system', content: SYSTEM_EDITOR },
+        { role: 'user', content: articleOutlinePrompt(input) },
+      ],
+      { temperature: 0.6, maxTokens: 1600 }
+    )
+    const result = parseArticleOutline(raw)
+    if (!result) {
+      throw new Error('AI 没有返回可用的大纲，请重试')
     }
     return result
   }
