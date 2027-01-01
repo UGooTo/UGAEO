@@ -565,10 +565,25 @@ UG·AEO 是一款开源免费的 Chrome 浏览器扩展与本地内容工作台�
 
 [GPL-3.0](LICENSE)。
 
-项目最早以 [Wechatsync](https://github.com/wechatsync/Wechatsync) 的代码为起点，此后已整体重写：
+项目已整体重写；
 适配器体系、页面驱动发布、控制台、AI 创作、效果与归因等模块均为独立实现，
 与上游在文件结构、模块划分和实现方式上已没有对应关系。
-因此本项目不再以「上游衍生作品」署名，仅保留对早期起点的说明，详见 [NOTICE](NOTICE)。
+因此本项目署名为丁玉春与鱼骨智能公司，保留所有权说明，详见 [NOTICE](NOTICE)。
+
+🤝 **联系我们**
+*   **邮箱**：dyc@ugooto.cn
+*   **Phoen**：190 06600 5584
+*   **WeChat**：yuguding
+
+**个人号**
+
+<img src="https://image.zhongzhuan.chat/2026/09/7b00b5226149.png" width="320" />
+
+**加入技术交流群**
+
+<img src="https://chn.picui.cn/15274/2026/12/28/6b31443e5f584.png" width="320" />
+
+*   商务合作与技术交流，欢迎提交 Issues 或通过官网联系我们。
 
 ## 隐私
 
