@@ -50,6 +50,18 @@ import { useConsoleStore } from '../../lib/store'
 import { getBrandProfile } from '../../../lib/db/knowledge'
 import { downloadBytes } from '../../../lib/package/io'
 import { collectCardImages, listStalePageIds, renderCardImage, renderImageTextCards } from '../../lib/card-render'
+import { useDraftSnapshot } from '../../lib/drafts'
+import { readOperationDraft, writeOperationDraft } from '../../../lib/operation-drafts'
+
+/** 图文工作台表单草稿：切页 / 刷新后主题、页数、读者、视图都还在 */
+interface ImageTextUiDraft {
+  topic: string
+  pageCount: number
+  audience: string
+  advancedOpen: boolean
+  view: 'grid' | 'carousel'
+  activeIndex: number
+}
 
 export interface ImageTextStudioProps {
   project: ContentProject
@@ -119,6 +131,26 @@ export function ImageTextStudio({ project, aiReady, onChange, onPersist }: Image
   const [view, setView] = useState<'grid' | 'carousel'>('grid')
   const [activeIndex, setActiveIndex] = useState(0)
   const [copied, setCopied] = useState(false)
+
+  useDraftSnapshot<ImageTextUiDraft>(
+    `imagetext:${project.id}:ui`,
+    { topic, pageCount, audience, advancedOpen, view, activeIndex },
+    {
+      label: '图文工作台 · 表单与视图',
+      onRestore: stored => {
+        if (typeof stored.topic === 'string') setTopic(stored.topic)
+        if (typeof stored.pageCount === 'number' && Number.isFinite(stored.pageCount)) {
+          setPageCount(Math.min(9, Math.max(3, Math.round(stored.pageCount))))
+        }
+        if (typeof stored.audience === 'string') setAudience(stored.audience)
+        if (typeof stored.advancedOpen === 'boolean') setAdvancedOpen(stored.advancedOpen)
+        if (stored.view === 'grid' || stored.view === 'carousel') setView(stored.view)
+        if (typeof stored.activeIndex === 'number' && Number.isFinite(stored.activeIndex)) {
+          setActiveIndex(Math.max(0, Math.round(stored.activeIndex)))
+        }
+      },
+    }
+  )
 
   useEffect(() => {
     getBrandProfile()
@@ -225,6 +257,25 @@ export function ImageTextStudio({ project, aiReady, onChange, onPersist }: Image
       setError('还没有配置好 AI：到「设置 → AI 设置」补全官方鱼骨API Key 与模型后再生成')
       return
     }
+    // 相同设置重复点生成：直接复用现有页面，不重复消耗算力；不同设置才提示会覆盖
+    const generationSignature = JSON.stringify({ text, pageCount, style: preset.id, audience: audience.trim() })
+    const lastKey = `imagetext:${project.id}:lastGenerated`
+    try {
+      const last = await readOperationDraft<{ signature: string; at: number }>(lastKey)
+      if (last && last.signature === generationSignature && draft.pages.length > 0) {
+        setNotice({
+          kind: 'info',
+          text: '当前草稿就是这组设置（主题 / 页数 / 风格 / 读者）的生成结果，没有重复消耗算力；改一下设置再点生成即可',
+        })
+        return
+      }
+    } catch {
+      // 读取上次记录失败不影响生成
+    }
+    if (draft.pages.length > 0) {
+      const ok = window.confirm('当前图文已有内容，重新生成会覆盖现有页面（含已编辑的文字与已合成的卡片）。继续吗？')
+      if (!ok) return
+    }
     setBusy(true)
     setError('')
     try {
@@ -260,6 +311,7 @@ export function ImageTextStudio({ project, aiReady, onChange, onPersist }: Image
       }
       onChange(updated)
       await onPersist(updated)
+      void writeOperationDraft(lastKey, { signature: generationSignature, at: Date.now() }, '图文工作台 · 最近生成记录')
       setNotice({ kind: 'ok', text: `已生成 ${next.pages.length} 页，可继续改字、换风格或重绘` })
       void renderAll(next, updated)
     } catch (err) {

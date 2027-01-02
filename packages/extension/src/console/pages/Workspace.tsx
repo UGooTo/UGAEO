@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Flame, GalleryHorizontal, Gauge, Lightbulb, Loader2, PenLine, Sparkles, Trash2, X } from 'lucide-react'
 import {
@@ -37,8 +37,30 @@ import { TemplatePicker } from '../components/TemplatePicker'
 import { PotentialCheckCard } from '../components/PotentialCheckCard'
 import { loadTemplateCatalog, type TemplateCatalog } from '../../lib/viral/templates'
 import { loadPotentialHistory } from '../../lib/viral/history'
+import { useDraftSnapshot } from '../lib/drafts'
+import { readOperationDraft, writeOperationDraft } from '../../lib/operation-drafts'
 
 type Mode = 'article' | 'imagetext'
+
+/** 去创作 · 写作表单的操作暂存：切到找选题 / 别的页面 / 刷新后都自动恢复 */
+interface WorkspaceWriteDraft {
+  mode: Mode
+  topic: string
+  hotContext: HotContext | null
+  activeTopicId: string | null
+  audience: string
+  goal: ContentGoal | ''
+  platform: string
+  length: ArticleLength
+  template: ViralTemplate | null
+  knowledgeScope: KnowledgeScope
+}
+
+interface LastGeneratedRecord {
+  signature: string
+  projectId: string
+  at: number
+}
 
 const STATUS_LABEL: Record<ContentProject['status'], string> = {
   draft: '草稿',
@@ -97,6 +119,44 @@ export function WorkspacePage() {
   const [error, setError] = useState('')
   const [projects, setProjects] = useState<ContentProject[]>([])
   const [ready, setReady] = useState(false)
+
+  // 从总控台 / 选题带参数跳进来时以 URL 为准；否则恢复上次没写完的表单
+  const urlPresetRef = useRef({
+    mode: searchParams.get('mode') === 'imagetext' ? 'imagetext' : searchParams.get('mode') === 'article' ? 'article' : null,
+    topic: Boolean(searchParams.get('topic')),
+  })
+  useDraftSnapshot<WorkspaceWriteDraft>(
+    'workspace:write',
+    { mode, topic, hotContext, activeTopicId, audience, goal, platform, length, template, knowledgeScope },
+    {
+      label: '去创作 · 写作表单',
+      onRestore: stored => {
+        const preset = urlPresetRef.current
+        if (!preset.mode && (stored.mode === 'article' || stored.mode === 'imagetext')) setMode(stored.mode)
+        if (!preset.topic) {
+          if (typeof stored.topic === 'string') setTopic(stored.topic)
+          if (stored.hotContext === null || (stored.hotContext && typeof stored.hotContext === 'object')) {
+            setHotContext(stored.hotContext ?? null)
+          }
+          if (typeof stored.activeTopicId === 'string' || stored.activeTopicId === null) {
+            setActiveTopicId(stored.activeTopicId ?? null)
+          }
+        }
+        if (typeof stored.audience === 'string') setAudience(stored.audience)
+        if (stored.goal === '' || stored.goal === 'lead' || stored.goal === 'brand' || stored.goal === 'traffic' || stored.goal === 'trust') {
+          setGoal(stored.goal)
+        }
+        if (typeof stored.platform === 'string') setPlatform(stored.platform)
+        if (stored.length === 'short' || stored.length === 'medium' || stored.length === 'long') setLength(stored.length)
+        if (stored.template === null || (stored.template && typeof stored.template === 'object' && typeof stored.template.id === 'string')) {
+          setTemplate(stored.template ?? null)
+        }
+        if (stored.knowledgeScope && typeof stored.knowledgeScope === 'object' && typeof stored.knowledgeScope.mode === 'string') {
+          setKnowledgeScope(stored.knowledgeScope)
+        }
+      },
+    }
+  )
 
   const refresh = useCallback(async () => {
     setProjects(await listProjects())
@@ -163,10 +223,12 @@ export function WorkspacePage() {
     setSearchParams({}, { replace: true })
   }
 
+  const generatingRef = useRef(false)
+
   const generate = async () => {
     const text = topic.trim()
-    if (!text || busy) return
-    setBusy(true)
+    if (!text || busy || generatingRef.current) return
+    generatingRef.current = true
     setError('')
     const startedAt = Date.now()
 
@@ -175,6 +237,40 @@ export function WorkspacePage() {
       knowledgeScope.mode === 'selected' && !(knowledgeScope.docIds?.length)
         ? { mode: 'none', includeProfile: false }
         : knowledgeScope
+
+    // 相同输入短时间内重复点生成：先问一下要不要直接打开上次结果，避免重复消耗算力
+    const generationSignature = JSON.stringify({
+      mode,
+      text,
+      audience: audience.trim(),
+      goal,
+      platform,
+      length,
+      templateId: template?.id || '',
+      hot: hotContext ? `${hotContext.platform}:${hotContext.title}` : '',
+      scope: scopeForPayload,
+    })
+    try {
+      const last = await readOperationDraft<LastGeneratedRecord>('workspace:lastGenerated')
+      if (last && last.signature === generationSignature && Date.now() - last.at < 10 * 60 * 1000) {
+        const projectsNow = await listProjects().catch(() => [] as ContentProject[])
+        const stillThere = projectsNow.find(project => project.id === last.projectId)
+        if (stillThere) {
+          const openExisting = window.confirm(
+            `相同设置下刚刚生成过「${stillThere.title || '未命名内容'}」。\n\n点「确定」直接打开上次结果（省一次算力）；点「取消」重新生成一次。`
+          )
+          if (openExisting) {
+            generatingRef.current = false
+            navigate(`/project/${stillThere.id}`)
+            return
+          }
+        }
+      }
+    } catch {
+      // 读取上次记录失败不影响生成
+    }
+
+    setBusy(true)
     const knowledgeField =
       scopeForPayload.mode === 'none'
         ? { useKnowledge: false }
@@ -323,6 +419,11 @@ export function WorkspacePage() {
         }
         await linkTopic(saved.id, potentialCheck)
         await attachRecentUsageToProject(saved.id, startedAt).catch(() => 0)
+        void writeOperationDraft<LastGeneratedRecord>(
+          'workspace:lastGenerated',
+          { signature: generationSignature, projectId: saved.id, at: Date.now() },
+          '去创作 · 最近生成结果'
+        )
         navigate(`/project/${saved.id}`)
       } else {
         const response = await chrome.runtime.sendMessage({
@@ -366,12 +467,18 @@ export function WorkspacePage() {
         await saveProject(project)
         await linkTopic(project.id)
         await attachRecentUsageToProject(project.id, startedAt).catch(() => 0)
+        void writeOperationDraft<LastGeneratedRecord>(
+          'workspace:lastGenerated',
+          { signature: generationSignature, projectId: project.id, at: Date.now() },
+          '去创作 · 最近生成结果'
+        )
         navigate(`/project/${project.id}`)
       }
     } catch (err) {
       setError((err as Error).message)
       setNotice({ kind: 'error', text: (err as Error).message })
     } finally {
+      generatingRef.current = false
       setBusy(false)
     }
   }

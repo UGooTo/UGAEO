@@ -25,6 +25,7 @@ import { formatRelative } from '../lib/format'
 import { TrendChart } from '../components/charts'
 import { LeadInbox } from '../components/LeadInbox'
 import { ReviewCard } from '../components/ReviewCard'
+import { usePersistentState } from '../lib/drafts'
 
 type Tab = 'overview' | 'leads' | 'review' | 'knowledge'
 
@@ -56,16 +57,34 @@ interface GrowthData {
 export function GrowthPage() {
   const navigate = useNavigate()
   const { platforms, setNotice } = useConsoleStore()
-  const [tab, setTab] = useState<Tab>('overview')
+  const [tab, setTab] = usePersistentState<Tab>('growth:tab', 'overview', { label: '增长 · 当前标签' })
   const [data, setData] = useState<GrowthData>({ projects: [], snapshots: [], leads: [], jobs: [], reviews: [] })
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [reviewBusy, setReviewBusy] = useState(false)
   const [actionBusy, setActionBusy] = useState(false)
-  const [trendMetric, setTrendMetric] = useState<'views' | 'interactions' | 'inquiries'>('views')
-  const [backfillProjectId, setBackfillProjectId] = useState<string | null>(null)
-  const [backfillPlatform, setBackfillPlatform] = useState('')
-  const [backfillValues, setBackfillValues] = useState<Record<string, string>>({})
+  const [trendMetric, setTrendMetric] = usePersistentState<'views' | 'interactions' | 'inquiries'>(
+    'growth:trendMetric',
+    'views',
+    { label: '增长 · 趋势指标' }
+  )
+  const [backfillDraft, setBackfillDraft] = usePersistentState<{
+    projectId: string | null
+    platform: string
+    values: Record<string, string>
+  }>('growth:backfill', { projectId: null, platform: '', values: {} }, { label: '增长 · 效果回填草稿' })
+  const backfillProjectId = backfillDraft.projectId
+  const backfillPlatform = backfillDraft.platform
+  const backfillValues = backfillDraft.values
+  const setBackfillProjectId = (value: string | null) => setBackfillDraft(prev => ({ ...prev, projectId: value }))
+  const setBackfillPlatform = (value: string) => setBackfillDraft(prev => ({ ...prev, platform: value }))
+  const setBackfillValues = (
+    updater: Record<string, string> | ((prev: Record<string, string>) => Record<string, string>)
+  ) =>
+    setBackfillDraft(prev => ({
+      ...prev,
+      values: typeof updater === 'function' ? updater(prev.values) : updater,
+    }))
 
   const load = useCallback(async () => {
     const [projects, snapshots, leads, jobs, reviews] = await Promise.all([

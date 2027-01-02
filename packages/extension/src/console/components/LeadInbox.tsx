@@ -6,6 +6,7 @@ import { deleteLead, listLeads } from '../../lib/db/leads'
 import { listProjects } from '../../lib/db/projects'
 import { extractLead, patchLead } from '../../lib/attribution/lead-ai'
 import { formatRelative } from '../lib/format'
+import { useDraftSnapshot } from '../lib/drafts'
 
 const STAGES: Array<{ value: LeadStage; label: string }> = [
   { value: 'new', label: '待确认' },
@@ -42,6 +43,20 @@ export function LeadInbox({ onChanged }: { onChanged?: () => void }) {
   const [projectId, setProjectId] = useState('')
   const [busy, setBusy] = useState(false)
   const [draftsFor, setDraftsFor] = useState<string | null>(null)
+
+  // 粘贴到一半的线索文本 / 来源 / 归属内容：切页、刷新后仍保留
+  useDraftSnapshot<{ text: string; platform: string; projectId: string }>(
+    'leads:inputDraft',
+    { text, platform, projectId },
+    {
+      label: '线索收件箱 · 粘贴草稿',
+      onRestore: stored => {
+        if (typeof stored.text === 'string') setText(stored.text)
+        if (typeof stored.platform === 'string') setPlatform(stored.platform)
+        if (typeof stored.projectId === 'string') setProjectId(stored.projectId)
+      },
+    }
+  )
 
   const reload = async () => {
     const [leadList, projectList] = await Promise.all([listLeads(), listProjects()])

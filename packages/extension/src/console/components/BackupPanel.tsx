@@ -5,6 +5,11 @@ import { useConsoleStore } from '../lib/store'
 import { exportPackageFile, downloadBytes, type ExportOptions } from '../../lib/package/io'
 import { applyImport, listBackups, loadPackagePreview, undoImport, type BackupInfo, type ImportPreview } from '../../lib/package/apply'
 import { formatRelative } from '../lib/format'
+import {
+  clearOperationDrafts,
+  listOperationDrafts,
+  type OperationDraftEntry,
+} from '../../lib/operation-drafts'
 
 const STORE_LABEL: Record<string, string> = {
   playbookItems: '经验条目',
@@ -46,14 +51,30 @@ export function BackupPanel() {
   const [confirmReplace, setConfirmReplace] = useState(false)
   const [applying, setApplying] = useState(false)
   const [backups, setBackups] = useState<BackupInfo[]>([])
+  const [drafts, setDrafts] = useState<OperationDraftEntry[]>([])
 
   const reloadBackups = useCallback(async () => {
     setBackups(await listBackups().catch(() => []))
   }, [])
 
+  const reloadDrafts = useCallback(async () => {
+    setDrafts(await listOperationDrafts().catch(() => []))
+  }, [])
+
   useEffect(() => {
     void reloadBackups()
-  }, [reloadBackups])
+    void reloadDrafts()
+  }, [reloadBackups, reloadDrafts])
+
+  const clearDrafts = async () => {
+    if (!drafts.length) return
+    if (!window.confirm(`清空全部 ${drafts.length} 项操作暂存？\n包括写一半的草稿、选好的内容与已生成的 AI 结果，清空后不可恢复（不影响已保存的内容项目、选题与知识库）。`)) {
+      return
+    }
+    const count = await clearOperationDrafts()
+    await reloadDrafts()
+    setNotice({ kind: 'ok', text: `已清空 ${count} 项操作暂存` })
+  }
 
   const toggle = (key: keyof ExportOptions) => {
     setOptions(prev => ({ ...prev, [key]: !prev[key] }))
@@ -317,6 +338,37 @@ export function BackupPanel() {
             ))
           )}
         </div>
+      </section>
+
+      <section className="uga-card space-y-2 p-4 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-medium">操作暂存（未完成的操作与 AI 结果）</h2>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+              写一半的草稿、选好的内容、找选题 AI 推荐、文章标题候选 / 大纲、图文卡片编辑、AI 评审与预演结果等都会自动暂存，切页或刷新都不会丢。只有你手动清空或完成保存时才会移除。
+            </p>
+          </div>
+          <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-medium text-primary">
+            {drafts.length} 项
+          </span>
+        </div>
+        {drafts.length > 0 && (
+          <ul className="max-h-40 space-y-1 overflow-y-auto rounded-lg border bg-muted/20 p-2 text-[11px] text-muted-foreground">
+            {drafts.slice(0, 12).map(item => (
+              <li key={item.key} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate" title={item.key}>{item.label}</span>
+                <span className="flex-shrink-0 text-[10.5px]">{formatRelative(item.updatedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <button
+          className="uga-btn-secondary px-3 py-1.5 text-[11px]"
+          onClick={() => void clearDrafts()}
+          disabled={!drafts.length}
+        >
+          清空操作暂存
+        </button>
       </section>
     </div>
   )

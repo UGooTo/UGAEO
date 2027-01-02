@@ -21,6 +21,18 @@ import { listLeads } from '../../../lib/db/leads'
 import { listSnapshots } from '../../../lib/db/metrics'
 import { HotBoardGrid, hotFavoriteKey } from './HotBoardGrid'
 import { TopicList, type ExtractCandidate, type TopicFilter } from './TopicList'
+import { persistDraftNow, usePersistentState } from '../../lib/drafts'
+
+interface TopicRecommendState {
+  ideas: ViralTopicIdea[]
+  /** 生成时的输入签名：依据没变时沿用结果，不重复消耗算力 */
+  signature: string
+  at: number
+  collapsed: boolean
+}
+
+const EMPTY_RECOMMEND: TopicRecommendState = { ideas: [], signature: '', at: 0, collapsed: false }
+const RECOMMEND_CACHE_MS = 30 * 60 * 1000
 
 export interface FindTopicsUsePayload {
   title: string
@@ -32,10 +44,21 @@ export function FindTopics({ onUse }: { onUse: (payload: FindTopicsUsePayload) =
   const setNotice = useConsoleStore(s => s.setNotice)
   const [boards, setBoards] = useState<HotBoard[]>([])
   const [hotLoading, setHotLoading] = useState(true)
-  const [activePlatform, setActivePlatform] = useState<HotPlatformId | 'all'>('all')
+  // 选中的热榜平台、选题筛选、AI 推荐结果都持久化：切页 / 刷新回来不重来
+  const [activePlatform, setActivePlatform] = usePersistentState<HotPlatformId | 'all'>(
+    'topics:activePlatform',
+    'all',
+    { label: '找选题 · 当前热榜' }
+  )
   const [topics, setTopics] = useState<TopicIdea[]>([])
-  const [filter, setFilter] = useState<TopicFilter>('todo')
-  const [ideas, setIdeas] = useState<ViralTopicIdea[]>([])
+  const [filter, setFilter] = usePersistentState<TopicFilter>('topics:filter', 'todo', {
+    label: '找选题 · 选题筛选',
+  })
+  const [recommendState, setRecommendState] = usePersistentState<TopicRecommendState>(
+    'topics:recommend',
+    EMPTY_RECOMMEND,
+    { label: '找选题 · AI 推荐结果' }
+  )
   const [recommendBusy, setRecommendBusy] = useState(false)
   const [extractBusy, setExtractBusy] = useState(false)
   const [candidates, setCandidates] = useState<ExtractCandidate[]>([])
@@ -169,7 +192,7 @@ export function FindTopics({ onUse }: { onUse: (payload: FindTopicsUsePayload) =
     await loadTopics()
   }
 
-  const recommend = async (seed?: string) => {
+  const recommend = async (seed?: string, opts?: { force?: boolean }) => {
     if (recommendBusy) return
     const direction = (seed || '').trim()
     const hotTitles = boards
@@ -201,6 +224,28 @@ export function FindTopics({ onUse }: { onUse: (payload: FindTopicsUsePayload) =
       }
 
       const brandText = brand ? [brand.brandName, brand.oneLiner].filter(Boolean).join('：') : undefined
+      const signature = JSON.stringify({
+        hotTitles,
+        direction,
+        brand: brandText || '',
+        gaps,
+        leadQuestions,
+        highPerformers,
+      })
+
+      // 同样的依据 30 分钟内再点：直接展示上次结果，不重复调用模型消耗算力；
+      // 想换一批请点结果面板右上角「换一批」。
+      if (
+        !opts?.force &&
+        recommendState.ideas.length > 0 &&
+        recommendState.signature === signature &&
+        Date.now() - recommendState.at < RECOMMEND_CACHE_MS
+      ) {
+        if (recommendState.collapsed) setRecommendState(prev => ({ ...prev, collapsed: false }))
+        setNotice({ kind: 'info', text: '沿用上次 AI 推荐（依据没变，没有重复消耗算力）；想换一批点面板上的「换一批」' })
+        return
+      }
+
       const response = await chrome.runtime.sendMessage({
         type: 'AI_TASK',
         payload: {
@@ -216,7 +261,10 @@ export function FindTopics({ onUse }: { onUse: (payload: FindTopicsUsePayload) =
       if (!response?.ok) throw new Error(response?.error || 'AI 推荐失败')
       const list = Array.isArray(response.data) ? (response.data as ViralTopicIdea[]) : []
       if (!list.length) throw new Error('AI 没有返回可用选题，请重试')
-      setIdeas(list)
+      const next: TopicRecommendState = { ideas: list, signature, at: Date.now(), collapsed: false }
+      setRecommendState(next)
+      // 立即落盘：即使用户在等待时切走页面，这次花算力拿到的结果也不会丢
+      persistDraftNow('topics:recommend', next, '找选题 · AI 推荐结果')
       setNotice({ kind: 'ok', text: `AI 推荐了 ${list.length} 个选题，可收藏或直接去写作` })
     } catch (error) {
       const message = (error as Error).message || 'AI 推荐失败'
@@ -243,7 +291,7 @@ export function FindTopics({ onUse }: { onUse: (payload: FindTopicsUsePayload) =
         ...(idea.platform ? { platform: idea.platform } : {}),
       })
     )
-    setIdeas(prev => prev.filter(item => item.title !== idea.title))
+    setRecommendState(prev => ({ ...prev, ideas: prev.ideas.filter(item => item.title !== idea.title) }))
     await loadTopics()
     setFilter('todo')
     setNotice({ kind: 'ok', text: '已收藏到选题库（待做）' })
@@ -259,7 +307,7 @@ export function FindTopics({ onUse }: { onUse: (payload: FindTopicsUsePayload) =
       ...(idea.platform ? { platform: idea.platform } : {}),
     })
     await saveTopicIdea(topic)
-    setIdeas(prev => prev.filter(item => item.title !== idea.title))
+    setRecommendState(prev => ({ ...prev, ideas: prev.ideas.filter(item => item.title !== idea.title) }))
     await loadTopics()
     onUse({ title: idea.title, topicId: topic.id })
   }
@@ -335,11 +383,13 @@ export function FindTopics({ onUse }: { onUse: (payload: FindTopicsUsePayload) =
         onStatus={(topic, status) => void changeStatus(topic, status)}
         onDelete={topic => void removeTopic(topic)}
         recommendBusy={recommendBusy}
-        onRecommend={seed => void recommend(seed)}
-        ideas={ideas}
+        onRecommend={(seed, opts) => void recommend(seed, opts)}
+        ideas={recommendState.collapsed ? [] : recommendState.ideas}
+        ideasCount={recommendState.ideas.length}
+        ideasCollapsed={recommendState.collapsed}
+        onToggleIdeas={() => setRecommendState(prev => ({ ...prev, collapsed: !prev.collapsed }))}
         onSaveIdea={idea => void saveIdea(idea)}
         onUseIdea={idea => void useIdea(idea)}
-        onDismissIdeas={() => setIdeas([])}
         extractBusy={extractBusy}
         extractCandidates={candidates}
         onExtract={projectId => void extract(projectId)}

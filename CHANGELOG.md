@@ -6,6 +6,17 @@
 
 ## Unreleased
 
+### v2.18.0 操作暂存：草稿、未完成的输入与已消耗算力的 AI 结果全量保留（切页 / 刷新不丢）+ 省算力重复保护（2027-01-02）
+- **统一操作暂存（`lib/operation-drafts.ts`）**：所有未完成的操作状态落 `chrome.storage.local` 的 `opDraft:*`（索引 `opDraftIndex` 记录 label 与更新时间），读取 / 写入 / 删除 / 列表 / 清空；配套 hooks `console/lib/drafts.ts`（`usePersistentState`、`useDraftSnapshot`、`persistDraftNow`），读取完成前不回写、输入防抖 200~250ms、`visibilitychange` / `pagehide` / 组件卸载立即落盘
+- **去创作（`Workspace`）**：写作表单（形态 / 主题 / 热点 / 关联选题 / 读者 / 目标 / 平台 / 篇幅 / 模板 / 知识库范围）暂存并在返回时恢复；从总控台带 `?mode=` / `?topic=` 进入时以 URL 为准；相同设置 10 分钟内重复生成先询问是否直接打开上次结果（`workspace:lastGenerated`）
+- **找选题（`FindTopics` / `TopicList`）**：AI 推荐结果（`ideas + signature + at + collapsed`）与输入框草稿、当前热榜平台、筛选状态全部暂存；AI 返回后立即 `persistDraftNow`（等待中切页也不丢）；相同依据 30 分钟内再点沿用上次结果不重复消耗算力，结果面板新增「换一批」强制重算、「收起」只折叠保留（「查看上次推荐（N）」展开）；推荐输入框已填内容作为 `topicSeed`
+- **文章工作台（`ArticleStudio`）**：编辑面板状态（改写模式 / 指令 / 出稿提示词 / 配图提示词 / 出稿档位 / 移动端视图）与 AI 标题候选、大纲按项目持久化（`article:<id>:ui`），切页或刷新不用重新生成
+- **图文工作台（`ImageTextStudio`）**：主题 / 页数 / 读者 / 高级折叠 / 视图 / 轮播页码按项目持久化（`imagetext:<id>:ui`）；相同设置重复点生成直接复用现有页面，不同设置覆盖前先确认；生成记录 `imagetext:<id>:lastGenerated`
+- **项目工作台（`ProjectWorkbench`）**：编辑自动暂存——任意字段（标题 / 摘要 / 标签 / 正文 / 配图 / 图文卡片 / 自检）改动后 0.6s 写库（串行保存队列 + 过期签名保护，避免旧快照覆盖新结果），`pagehide` 与卸载前立即落盘，顶栏显示「已自动暂存」；AI 评审与预演结果按项目暂存（`workbench:<id>:aeo`），正文修订后同步清理过期结果；效果回填草稿暂存（`workbench:<id>:backfill`）；两个 Studio 加 `key={project.id}` 按项目隔离
+- **其他页面**：知识库新增资料草稿（`knowledge:docDraft`）、品牌档案编辑自动存库 + AI 整理结果立即落库；线索收件箱粘贴草稿（`leads:inputDraft`）；增长页当前标签 / 趋势指标 / 效果回填草稿（`growth:backfill`）
+- **手动清理入口**：设置 → 数据与备份 新增「操作暂存」区，展示暂存项与更新时间，可一键「清空操作暂存」（不影响已保存的项目 / 选题 / 知识库 / 线索）
+- **测试**：core 426 不变；extension 469（+7：`operation-drafts.test.ts` 读写 / 索引 / 单删 / 清空 4 条 + 各页暂存接线静态守卫 3 条）；typecheck、bundle、crx 通过
+
 ### v2.17.0 去配置 AI 直达 AI 设置 + 分功能模型（覆盖全部 AI 功能）+ 找选题前置提示与思考模型自动加码（2027-01-02）
 - **总控台去配置 AI 直达**：总控台头部「去配置 AI」与快捷入口「配模型」改为 `/settings?tab=ai`；`Settings.tsx` 用 `useSearchParams` 读取 `tab`（切 tab 回写地址），点击直接落到「设置 → AI 设置」；「已登录账号」卡直达平台账号 tab
 - **分功能模型（core + extension）**：新增 `core/ai/functions.ts` 的 `AI_FUNCTIONS / aiFunctionOfTask / aiFunctionModel`，把全部 AI 任务归为 8 组（找选题、文章创作、图文卡片、标题/摘要/标签/发布计划、复盘/评分/审改、AI 对话、AI 配图、知识库向量）；`AISettings.taskModels` 保存每组的模型，`ai-service.configFrom` 按「任务显式 model > 分功能模型 > 全局手动模型/生图模型 > 档位默认」解析；`AIModelSettings` 高级区新增「分功能模型（覆盖 UGAEO 全部 AI 功能）」：每组与【AI逻辑/文本】【生图/成片】同款的下拉 + 「拉取模型」按钮，留「自动」跟随全局与档位

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, CopyCheck, History, Loader2, Send, Sparkles, XCircle } from 'lucide-react'
 import {
@@ -41,6 +41,8 @@ import {
   resolvePresetPlatforms,
   type PlatformPreset,
 } from '../../lib/db/presets'
+import { usePersistentState } from '../lib/drafts'
+import { writeOperationDraft } from '../../lib/operation-drafts'
 
 const STATUS_LABEL: Record<ContentProject['status'], string> = {
   draft: '草稿',
@@ -80,13 +82,79 @@ export function ProjectWorkbench() {
   const [aiReady, setAiReady] = useState(false)
   const [jobs, setJobs] = useState<PublishJob[]>([])
   const [snapshots, setSnapshots] = useState<MetricSnapshotRecord[]>([])
-  const [backfillPlatform, setBackfillPlatform] = useState('')
-  const [backfillValues, setBackfillValues] = useState<Record<string, string>>({})
   const [brandName, setBrandName] = useState('')
-  const [aiJudgement, setAiJudgement] = useState<AeoJudgeResult | null>(null)
-  const [simulate, setSimulate] = useState<AeoSimulateResult | null>(null)
   const [aeoBusy, setAeoBusy] = useState<'judge' | 'simulate' | 'fix' | null>(null)
   const [history, setHistory] = useState<PotentialHistoryItem[]>([])
+  const [autoSavedAt, setAutoSavedAt] = useState(0)
+
+  // 工作台里的 AI 评审 / 预演结果（花过算力的）与效果回填草稿：切页、刷新都保留
+  const aeoDraftKey = `workbench:${id}:aeo`
+  const [aeoResults, setAeoResults] = usePersistentState<{
+    aiJudgement: AeoJudgeResult | null
+    simulate: AeoSimulateResult | null
+  }>(aeoDraftKey, { aiJudgement: null, simulate: null }, { label: '工作台 · AI 评审与预演结果' })
+  const aiJudgement = aeoResults.aiJudgement
+  const simulate = aeoResults.simulate
+  const aeoResultsRef = useRef(aeoResults)
+  aeoResultsRef.current = aeoResults
+  const setAiJudgement = (value: AeoJudgeResult | null) => {
+    const next = { ...aeoResultsRef.current, aiJudgement: value }
+    aeoResultsRef.current = next
+    setAeoResults(next)
+    void writeOperationDraft(aeoDraftKey, next, '工作台 · AI 评审与预演结果')
+  }
+  const setSimulate = (value: AeoSimulateResult | null) => {
+    const next = { ...aeoResultsRef.current, simulate: value }
+    aeoResultsRef.current = next
+    setAeoResults(next)
+    void writeOperationDraft(aeoDraftKey, next, '工作台 · AI 评审与预演结果')
+  }
+
+  const [backfillDraft, setBackfillDraft] = usePersistentState<{
+    platform: string
+    values: Record<string, string>
+  }>(`workbench:${id}:backfill`, { platform: '', values: {} }, { label: '工作台 · 效果回填草稿' })
+  const backfillPlatform = backfillDraft.platform
+  const backfillValues = backfillDraft.values
+  const setBackfillPlatform = (updater: string | ((prev: string) => string)) =>
+    setBackfillDraft(prev => ({
+      ...prev,
+      platform: typeof updater === 'function' ? updater(prev.platform) : updater,
+    }))
+  const setBackfillValues = (
+    updater: Record<string, string> | ((prev: Record<string, string>) => Record<string, string>)
+  ) =>
+    setBackfillDraft(prev => ({
+      ...prev,
+      values: typeof updater === 'function' ? updater(prev.values) : updater,
+    }))
+
+  // ── 编辑自动暂存：输入停下来 0.6s 就写库，切页 / 关闭前也立即落盘，不再依赖点「保存」 ──
+  const projectRef = useRef<ContentProject | null>(null)
+  projectRef.current = project
+  const lastSavedSigRef = useRef('')
+  const dirtyRef = useRef(false)
+  const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve())
+
+  const enqueueSave = useCallback((next: ContentProject): Promise<ContentProject> => {
+    const task = saveQueueRef.current.catch(() => undefined).then(() => saveProject(next))
+    saveQueueRef.current = task.catch(() => undefined)
+    return task as Promise<ContentProject>
+  }, [])
+
+  const flushAutoSave = useCallback(() => {
+    if (!dirtyRef.current || !projectRef.current) return
+    const current = projectRef.current
+    dirtyRef.current = false
+    const sig = JSON.stringify(current)
+    void enqueueSave(current)
+      .then(saved => {
+        if (JSON.stringify(projectRef.current) === sig) {
+          lastSavedSigRef.current = JSON.stringify(saved)
+        }
+      })
+      .catch(() => undefined)
+  }, [enqueueSave])
 
   const refreshHistory = useCallback(async (projectId: string) => {
     const [jobList, snapList] = await Promise.all([
@@ -100,8 +168,15 @@ export function ProjectWorkbench() {
 
   useEffect(() => {
     let alive = true
+    // 切到另一篇内容前，先把手头这篇没保存的编辑落盘
+    if (dirtyRef.current && projectRef.current) flushAutoSave()
     getProject(id)
       .then(async p => {
+        if (alive && p) {
+          lastSavedSigRef.current = JSON.stringify(p)
+          projectRef.current = p
+          dirtyRef.current = false
+        }
         if (alive) setProject(p)
         if (!p) return
         const [presetList, prefs, brand] = await Promise.all([listPresets(), getPlatformPrefs(), getBrandProfile().catch(() => null)])
@@ -124,7 +199,44 @@ export function ProjectWorkbench() {
     return () => {
       alive = false
     }
-  }, [id, refreshHistory])
+  }, [id, refreshHistory, flushAutoSave])
+
+  // 防抖自动暂存：任何字段改动（标题 / 摘要 / 标签 / 正文 / 图文卡片 / 配图 / 自检）都会写库
+  useEffect(() => {
+    if (!project || loading) return
+    const sig = JSON.stringify(project)
+    if (sig === lastSavedSigRef.current) return
+    dirtyRef.current = true
+    const snapshot = project
+    const timer = setTimeout(async () => {
+      if (!projectRef.current || JSON.stringify(projectRef.current) !== sig) return
+      try {
+        const saved = await enqueueSave(snapshot)
+        if (projectRef.current && JSON.stringify(projectRef.current) === sig) {
+          lastSavedSigRef.current = JSON.stringify(saved)
+          dirtyRef.current = false
+          if (JSON.stringify(projectRef.current) !== JSON.stringify(saved)) setProject(saved)
+        } else {
+          // 保存期间又有新输入：记下已落盘的版本，下一轮继续存
+          lastSavedSigRef.current = JSON.stringify(saved)
+          dirtyRef.current = true
+        }
+        setAutoSavedAt(Date.now())
+      } catch {
+        // 自动暂存失败不打断编辑；点「保存」可手动重试
+      }
+    }, 600)
+    return () => clearTimeout(timer)
+  }, [project, loading, enqueueSave])
+
+  // 离开页面 / 关闭标签页前把待写改动立即落盘
+  useEffect(() => {
+    window.addEventListener('pagehide', flushAutoSave)
+    return () => {
+      window.removeEventListener('pagehide', flushAutoSave)
+      flushAutoSave()
+    }
+  }, [flushAutoSave])
 
   // v5.2：账号历史（潜力自检的「历史」维度）
   useEffect(() => {
@@ -186,11 +298,18 @@ export function ProjectWorkbench() {
     setProject({ ...project, master: { ...project.master, imageText: { ...project.master.imageText, ...patchDraft, updatedAt: Date.now() } } })
   }
 
+  const acceptSaved = (saved: ContentProject) => {
+    lastSavedSigRef.current = JSON.stringify(saved)
+    projectRef.current = saved
+    dirtyRef.current = false
+    setProject(saved)
+  }
+
   const save = async (): Promise<ContentProject | null> => {
     setSaving(true)
     try {
-      const saved = await saveProject(project)
-      setProject(saved)
+      const saved = await enqueueSave(project)
+      acceptSaved(saved)
       return saved
     } catch (error) {
       setNotice({ kind: 'error', text: `保存失败：${(error as Error).message}` })
@@ -204,11 +323,11 @@ export function ProjectWorkbench() {
     if (!potential) return
     setSaving(true)
     try {
-      const saved = await saveProject({
+      const saved = await enqueueSave({
         ...project,
         meta: { ...(project.meta || {}), potentialCheck: potential },
       })
-      setProject(saved)
+      acceptSaved(saved)
       setNotice({ kind: 'ok', text: `已保存本次潜力自检（${potential.score} 分），发布回填后用于校准` })
     } catch (error) {
       setNotice({ kind: 'error', text: `保存自检失败：${(error as Error).message}` })
@@ -235,8 +354,8 @@ export function ProjectWorkbench() {
   const persistProject = async (next: ContentProject): Promise<ContentProject | null> => {
     setSaving(true)
     try {
-      const saved = await saveProject(next)
-      setProject(saved)
+      const saved = await enqueueSave(next)
+      acceptSaved(saved)
       return saved
     } catch (error) {
       setNotice({ kind: 'error', text: `保存失败：${(error as Error).message}` })
@@ -253,8 +372,8 @@ export function ProjectWorkbench() {
     try {
       const brand = await getBrandProfile().catch(() => null)
       const { draft: rendered, rendered: count } = await renderImageTextCards(draft, brand?.brandName || '')
-      const next = await saveProject({ ...project, master: { ...project.master, imageText: rendered } })
-      setProject(next)
+      const next = await enqueueSave({ ...project, master: { ...project.master, imageText: rendered } })
+      acceptSaved(next)
       setNotice({ kind: 'ok', text: count ? `已合成 ${count} 张卡片图` : '卡片图已是最新' })
       return next
     } catch (error) {
@@ -286,7 +405,7 @@ export function ProjectWorkbench() {
         mode,
         platforms: platforms.map(p => ({ id: p.id, name: p.name })),
       })
-      setProject(result.project)
+      acceptSaved(result.project)
       await refreshHistory(result.project.id)
       setDrawerOpen(false)
 
@@ -433,9 +552,10 @@ export function ProjectWorkbench() {
           accepted: true,
         }).catch(() => undefined)
         const next = { ...project, summary }
-        const saved = await saveProject(next)
-        setProject(saved)
+        const saved = await enqueueSave(next)
+        acceptSaved(saved)
         setAiJudgement(null)
+        setSimulate(null)
         setNotice({ kind: 'ok', text: '已补充摘要' })
         return
       }
@@ -459,9 +579,10 @@ export function ProjectWorkbench() {
         final: revised,
         accepted: true,
       }).catch(() => undefined)
-      const saved = await saveProject({ ...project, master: { ...project.master, markdown: revised } })
-      setProject(saved)
+      const saved = await enqueueSave({ ...project, master: { ...project.master, markdown: revised } })
+      acceptSaved(saved)
       setAiJudgement(null)
+      setSimulate(null)
       setNotice({ kind: 'ok', text: '已按建议修订正文（可继续手动微调）' })
     } catch (error) {
       setNotice({ kind: 'error', text: `AI 修复失败：${(error as Error).message}` })
@@ -542,6 +663,11 @@ export function ProjectWorkbench() {
         <span className="text-[10.5px] text-muted-foreground">v{project.version}</span>
         {project.parentId && <span className="text-[10.5px] text-muted-foreground">迭代自上一版</span>}
         <div className="ml-auto flex items-center gap-2">
+          {autoSavedAt > 0 && (
+            <span className="hidden text-[10.5px] text-muted-foreground sm:inline" title="编辑会自动暂存，刷新或切页都不会丢">
+              已自动暂存 {formatRelative(autoSavedAt)}
+            </span>
+          )}
           <button className="uga-btn-secondary px-3 py-1.5" onClick={() => void save()} disabled={saving}>
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CopyCheck className="h-3.5 w-3.5" />}
             保存
@@ -588,6 +714,7 @@ export function ProjectWorkbench() {
             </div>
             {project.type === 'article' ? (
               <ArticleStudio
+                key={project.id}
                 project={project}
                 aiReady={aiReady}
                 onChange={next => setProject(next)}
@@ -595,6 +722,7 @@ export function ProjectWorkbench() {
               />
             ) : (
               <ImageTextStudio
+                key={project.id}
                 project={project}
                 aiReady={aiReady}
                 onChange={next => setProject(next)}

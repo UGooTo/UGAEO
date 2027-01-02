@@ -31,6 +31,7 @@ import {
   setCoverAsset,
 } from '../../../lib/article/assets'
 import { recordPreferenceSample } from '../../../lib/rsi/preferences'
+import { persistDraftNow, useDraftSnapshot } from '../../lib/drafts'
 
 export interface ArticleStudioProps {
   project: ContentProject
@@ -41,6 +42,18 @@ export interface ArticleStudioProps {
 
 type Panel = 'rewrite' | 'draft' | 'image' | 'outline' | null
 type DraftLength = 'short' | 'medium' | 'long'
+
+interface ArticleUiDraft {
+  panel: Panel
+  rewriteMode: RewriteMode
+  customInstruction: string
+  draftLength: DraftLength
+  draftPrompt: string
+  imagePrompt: string
+  candidates: string[]
+  outline: ArticleOutlineResult | null
+  mobileView: 'edit' | 'preview'
+}
 
 const REWRITE_LABELS: Record<RewriteMode, string> = {
   polish: '润色',
@@ -75,6 +88,40 @@ export function ArticleStudio({ project, aiReady, onChange, onPersist }: Article
   const [outline, setOutline] = useState<ArticleOutlineResult | null>(null)
   const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit')
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  // 编辑面板草稿 + 已花算力生成的标题候选 / 大纲：切页、刷新后都恢复，不用重新调用 AI
+  const uiDraftKey = `article:${project.id}:ui`
+  const { snapshotRef: uiDraftRef } = useDraftSnapshot<ArticleUiDraft>(
+    uiDraftKey,
+    { panel, rewriteMode, customInstruction, draftLength, draftPrompt, imagePrompt, candidates, outline, mobileView },
+    {
+      label: '文章工作台 · 编辑状态与 AI 结果',
+      onRestore: stored => {
+        if (stored.panel === null || stored.panel === 'rewrite' || stored.panel === 'draft' || stored.panel === 'image' || stored.panel === 'outline') {
+          setPanel(stored.panel ?? null)
+        }
+        if (stored.rewriteMode === 'polish' || stored.rewriteMode === 'expand' || stored.rewriteMode === 'condense') {
+          setRewriteMode(stored.rewriteMode)
+        }
+        if (typeof stored.customInstruction === 'string') setCustomInstruction(stored.customInstruction)
+        if (stored.draftLength === 'short' || stored.draftLength === 'medium' || stored.draftLength === 'long') {
+          setDraftLength(stored.draftLength)
+        }
+        if (typeof stored.draftPrompt === 'string') setDraftPrompt(stored.draftPrompt)
+        if (typeof stored.imagePrompt === 'string') setImagePrompt(stored.imagePrompt)
+        if (Array.isArray(stored.candidates)) {
+          setCandidates(stored.candidates.filter((item): item is string => typeof item === 'string'))
+        }
+        if (stored.outline && typeof stored.outline === 'object' && Array.isArray(stored.outline.sections)) {
+          setOutline(stored.outline)
+        }
+        if (stored.mobileView === 'edit' || stored.mobileView === 'preview') setMobileView(stored.mobileView)
+      },
+    }
+  )
+  const persistUi = (patch: Partial<ArticleUiDraft>) => {
+    persistDraftNow(uiDraftKey, { ...uiDraftRef.current, ...patch }, '文章工作台 · 编辑状态与 AI 结果')
+  }
 
   const markdown = project.master.markdown || ''
   const assets = project.master.assets || []
@@ -222,7 +269,9 @@ export function ArticleStudio({ project, aiReady, onChange, onPersist }: Article
       })
       const list = (titles || []).filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
       if (!list.length) throw new Error('AI 没有返回标题候选')
-      setCandidates(list.slice(0, 5))
+      const nextCandidates = list.slice(0, 5)
+      setCandidates(nextCandidates)
+      persistUi({ candidates: nextCandidates })
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -433,6 +482,7 @@ export function ArticleStudio({ project, aiReady, onChange, onPersist }: Article
       })
       if (!result?.sections?.length) throw new Error('AI 没有返回可用大纲')
       setOutline(result)
+      persistUi({ outline: result, panel: 'outline' })
       setPanel('outline')
     } catch (err) {
       setError((err as Error).message)

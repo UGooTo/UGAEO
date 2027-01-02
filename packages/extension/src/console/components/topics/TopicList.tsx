@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Lightbulb, Loader2, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import type { TopicIdea, TopicStatus, ViralTopicIdea } from '@ugaeo/core'
 import { formatRelative } from '../../lib/format'
+import { usePersistentState } from '../../lib/drafts'
 
 export const TOPIC_SOURCE_LABEL: Record<TopicIdea['source'], string> = {
   hot: '热点',
@@ -40,12 +41,19 @@ interface Props {
   onStatus: (topic: TopicIdea, status: TopicStatus) => void
   onDelete: (topic: TopicIdea) => void
   recommendBusy: boolean
-  /** 可带上输入框里还没提交的选题方向 / 关键词，AI 会按它来推荐 */
-  onRecommend: (seed?: string) => void
+  /**
+   * 可带上输入框里还没提交的选题方向 / 关键词，AI 会按它来推荐。
+   * force=true 表示「换一批」：即使依据没变也重新调用 AI（会消耗算力）。
+   */
+  onRecommend: (seed?: string, opts?: { force?: boolean }) => void
+  /** 展开状态下展示的 AI 推荐结果 */
   ideas: ViralTopicIdea[]
+  /** 已保存的 AI 推荐总数（收起后仍保留，可再次展开） */
+  ideasCount: number
+  ideasCollapsed: boolean
+  onToggleIdeas: () => void
   onSaveIdea: (idea: ViralTopicIdea) => void
   onUseIdea: (idea: ViralTopicIdea) => void
-  onDismissIdeas: () => void
   extractBusy: boolean
   extractCandidates: ExtractCandidate[]
   onExtract: (projectId: string) => void
@@ -64,15 +72,18 @@ export function TopicList({
   recommendBusy,
   onRecommend,
   ideas,
+  ideasCount,
+  ideasCollapsed,
+  onToggleIdeas,
   onSaveIdea,
   onUseIdea,
-  onDismissIdeas,
   extractBusy,
   extractCandidates,
   onExtract,
   templatesCount,
 }: Props) {
-  const [draft, setDraft] = useState('')
+  // 输入到一半的选题也存起来：切页 / 刷新回来还在
+  const [draft, setDraft] = usePersistentState<string>('topics:input', '', { label: '找选题 · 选题输入草稿' })
   const [extractOpen, setExtractOpen] = useState(false)
   const [extractId, setExtractId] = useState('')
 
@@ -122,11 +133,20 @@ export function TopicList({
           className="uga-btn-secondary px-2.5 py-1.5 text-[11px]"
           onClick={() => onRecommend(draft.trim())}
           disabled={recommendBusy}
-          title="结合当前热点、品牌档案、资料缺口、线索问题与历史高表现推荐 5 个选题；输入框里有内容时也会当作选题方向"
+          title="结合当前热点、品牌档案、资料缺口、线索问题与历史高表现推荐 5 个选题；输入框里有内容时也会当作选题方向。依据没变时沿用上次结果，不重复消耗算力"
         >
           {recommendBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
           {recommendBusy ? '推荐中…' : 'AI 推荐选题'}
         </button>
+        {ideasCollapsed && ideasCount > 0 && (
+          <button
+            className="uga-btn-secondary px-2.5 py-1.5 text-[11px]"
+            onClick={onToggleIdeas}
+            title="AI 推荐结果已保留，点击展开"
+          >
+            查看上次推荐（{ideasCount}）
+          </button>
+        )}
         <button
           className="uga-btn-secondary px-2.5 py-1.5 text-[11px]"
           onClick={() => setExtractOpen(prev => !prev)}
@@ -175,13 +195,23 @@ export function TopicList({
         </div>
       )}
 
-      {ideas.length > 0 && (
+      {ideas.length > 0 && !ideasCollapsed && (
         <div className="space-y-1.5 rounded-lg border border-primary/25 bg-primary/5 p-2.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium text-primary">AI 推荐 · {ideas.length} 条</span>
-            <button className="text-[10.5px] text-muted-foreground hover:text-foreground" onClick={onDismissIdeas}>
-              收起
-            </button>
+            <span className="ml-auto flex items-center gap-2">
+              <button
+                className="text-[10.5px] text-primary hover:underline disabled:opacity-50"
+                onClick={() => onRecommend(draft.trim(), { force: true })}
+                disabled={recommendBusy}
+                title="按当前依据重新调用 AI 换一批（会再消耗一次算力）"
+              >
+                换一批
+              </button>
+              <button className="text-[10.5px] text-muted-foreground hover:text-foreground" onClick={onToggleIdeas}>
+                收起
+              </button>
+            </span>
           </div>
           <ul className="space-y-1.5">
             {ideas.map(idea => (

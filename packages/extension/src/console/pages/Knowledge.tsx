@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, FileUp, Globe, Loader2, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import type { BrandDocKind, BrandProfile, KnowledgeDoc } from '@ugaeo/core'
 import { useConsoleStore } from '../lib/store'
 import { deleteKnowledgeDoc, getBrandProfile, listKnowledgeDocs, saveBrandProfile } from '../../lib/db/knowledge'
 import { ingestBrandDoc } from '../../lib/knowledge/ingest'
 import { extractFileText } from '../../lib/knowledge/file-import'
+import { useDraftSnapshot } from '../lib/drafts'
 
 const KINDS: Array<{ value: BrandDocKind; label: string }> = [
   { value: 'company', label: '企业介绍' },
@@ -57,16 +58,74 @@ export function KnowledgePage() {
   const [organizing, setOrganizing] = useState(false)
   const [importing, setImporting] = useState(false)
 
+  const profileReadyRef = useRef(false)
+  const profileSavedRef = useRef('')
+  const profileRef = useRef(profile)
+  profileRef.current = profile
+
   const refresh = useCallback(async () => {
     const [list, stored] = await Promise.all([listKnowledgeDocs(), getBrandProfile()])
     setDocs(list)
-    if (stored) setProfile({ ...EMPTY_PROFILE, ...stored })
+    if (stored) {
+      const next = { ...EMPTY_PROFILE, ...stored }
+      profileReadyRef.current = true
+      profileSavedRef.current = JSON.stringify(next)
+      setProfile(next)
+    }
     setReady(true)
   }, [])
 
   useEffect(() => {
-    refresh().catch(() => setReady(true))
+    refresh()
+      .catch(() => setReady(true))
+      .finally(() => {
+        if (!profileReadyRef.current) profileReadyRef.current = true
+      })
   }, [refresh])
+
+  // 新增资料草稿：写一半切去别页 / 刷新回来还在
+  useDraftSnapshot<{ title: string; kind: BrandDocKind; raw: string }>(
+    'knowledge:docDraft',
+    { title, kind, raw },
+    {
+      label: '知识库 · 新增资料草稿',
+      onRestore: stored => {
+        if (typeof stored.title === 'string') setTitle(stored.title)
+        if (typeof stored.kind === 'string' && KINDS.some(item => item.value === stored.kind)) {
+          setKind(stored.kind as BrandDocKind)
+        }
+        if (typeof stored.raw === 'string') setRaw(stored.raw)
+      },
+    }
+  )
+
+  // 品牌档案编辑自动存库（防抖 600ms）：改一半也不会因为切页丢失
+  useEffect(() => {
+    if (!ready || !profileReadyRef.current) return
+    const serialized = JSON.stringify(profile)
+    if (serialized === profileSavedRef.current) return
+    const timer = setTimeout(() => {
+      profileSavedRef.current = serialized
+      void saveBrandProfile(profile).catch(() => undefined)
+    }, 600)
+    return () => clearTimeout(timer)
+  }, [profile, ready])
+
+  // 切页 / 关闭前把还没到防抖时间的档案改动立即落库
+  useEffect(() => {
+    const flush = () => {
+      if (!profileReadyRef.current) return
+      const serialized = JSON.stringify(profileRef.current)
+      if (serialized === profileSavedRef.current) return
+      profileSavedRef.current = serialized
+      void saveBrandProfile(profileRef.current).catch(() => undefined)
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [])
 
   const addDoc = async () => {
     if (!title.trim() && !raw.trim()) return
@@ -173,8 +232,13 @@ export function KnowledgePage() {
       })
       if (!response?.ok) throw new Error(response?.error || 'AI 整理失败')
       const draft = response.data as Partial<BrandProfile>
-      setProfile(prev => ({ ...prev, ...draft, updatedAt: Date.now() }))
-      setNotice({ kind: 'ok', text: '已生成品牌档案草稿，请检查修改后点「保存品牌档案」' })
+      const next = { ...profileRef.current, ...draft, updatedAt: Date.now() }
+      profileRef.current = next
+      profileSavedRef.current = JSON.stringify(next)
+      setProfile(next)
+      // AI 整理结果立即落库：花算力拿到的档案，切页或刷新都不会丢
+      await saveBrandProfile(next).catch(() => undefined)
+      setNotice({ kind: 'ok', text: '已生成品牌档案草稿并自动存好，可继续修改，或点「保存品牌档案」' })
     } catch (error) {
       setNotice({ kind: 'error', text: (error as Error).message })
     } finally {
