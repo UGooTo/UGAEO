@@ -6,6 +6,14 @@
 
 ## Unreleased
 
+### v2.19.0 一键原地更新：GitHub Release 下载 → 校验 → 覆盖扩展目录 → 自动重载（解压安装 / 数据全保留）（2027-01-03）
+- **原地更新引擎（`lib/updater.ts`）**：File System Access API 目录授权（校验目录 `manifest.json` 的 `key` 与当前扩展一致）、句柄存 IndexedDB（`ugaeo-updater`）；`downloadReleaseZip`（流式下载 + 进度）、`extractUpdateZip`（JSZip，拒绝路径穿越）、`inspectUpdatePackage`（根目录 manifest、key 一致、版本必须等于 Release 标注）、`writeEntriesToDirectory`（保序覆盖 + 进度）、`applyInPlaceUpdate` 串起全流程；`ensureWritePermission` 区分交互 / 静默授权
+- **设置 → 版本更新（`UpdatePanel`）**：当前版本 / 检查更新 / 更新说明折叠；首次「选择扩展安装目录」授权一次，显示已授权目录与目录内版本，可重新授权 / 更换 / 清除；「一键更新到 vX」完成后 `chrome.runtime.reload()` 自动重载；「有新版本时自动原地更新」开关（默认关，进入本页且权限仍有效时自动执行）；保留 zip / crx 手动更新与「不要点移除」提示
+- **其他接入**：设置页新增「版本更新」标签（`?tab=update`）；更新弹窗新增主按钮「一键更新（前往版本更新）」并更新安装说明；`UpdateSettings` 新增 `autoUpdate`（`UPDATE_SETTINGS_SET` 类型同步）
+- **数据保留与边界**：安装目录不变、`manifest.key` 固定扩展 ID → `chrome.storage.local` / IndexedDB / 操作暂存 / 密钥保险箱全部保留；仅适用于「加载已解压的扩展程序」，crx / 商店安装仍走手动或商店自动更新（文档已写明）
+- **测试**：core 426 不变；extension 478（+9：`updater.test.ts` 包解析 / key 与版本校验 / 缺 manifest / 路径穿越 / 目录校验 / 嵌套覆盖写入 / 面板接线守卫）；typecheck、bundle、crx 通过
+- **文档**：`docs/自动更新-方案.md` 增补方案 A+ 与落地状态、`docs/安装与使用.md` §7 更新步骤改为「一键原地更新」为主、`docs/功能清单.md` 设置与版本更新条目同步
+
 ### v2.18.0 操作暂存：草稿、未完成的输入与已消耗算力的 AI 结果全量保留（切页 / 刷新不丢）+ 省算力重复保护（2027-01-02）
 - **统一操作暂存（`lib/operation-drafts.ts`）**：所有未完成的操作状态落 `chrome.storage.local` 的 `opDraft:*`（索引 `opDraftIndex` 记录 label 与更新时间），读取 / 写入 / 删除 / 列表 / 清空；配套 hooks `console/lib/drafts.ts`（`usePersistentState`、`useDraftSnapshot`、`persistDraftNow`），读取完成前不回写、输入防抖 200~250ms、`visibilitychange` / `pagehide` / 组件卸载立即落盘
 - **去创作（`Workspace`）**：写作表单（形态 / 主题 / 热点 / 关联选题 / 读者 / 目标 / 平台 / 篇幅 / 模板 / 知识库范围）暂存并在返回时恢复；从总控台带 `?mode=` / `?topic=` 进入时以 URL 为准；相同设置 10 分钟内重复生成先询问是否直接打开上次结果（`workspace:lastGenerated`）

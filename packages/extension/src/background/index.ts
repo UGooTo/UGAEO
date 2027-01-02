@@ -145,7 +145,7 @@ type MessageAction =
   | { type: 'METRICS_SYNC' }
   | { type: 'UPDATE_CHECK'; payload?: { force?: boolean } }
   | { type: 'UPDATE_SETTINGS_GET' }
-  | { type: 'UPDATE_SETTINGS_SET'; payload: { autoCheck?: boolean } }
+  | { type: 'UPDATE_SETTINGS_SET'; payload: { autoCheck?: boolean; autoUpdate?: boolean } }
   | { type: 'TELEMETRY_FLUSH' }
   | { type: 'AI_EMBED'; payload: { texts: string[]; model?: string } }
   | { type: 'METRICS_SYNC_V2'; payload?: { force?: boolean } }

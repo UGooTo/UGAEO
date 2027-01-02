@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   ArrowUpCircle,
   CheckCircle2,
@@ -52,6 +53,7 @@ function ReleaseNotes({ notes }: { notes: string }) {
 }
 
 export function UpdateNotice() {
+  const navigate = useNavigate()
   const [info, setInfo] = useState<UpdateInfo | null>(null)
   const [open, setOpen] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -158,6 +160,16 @@ export function UpdateNotice() {
 
             <div className="space-y-2 border-t px-5 py-3">
               <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  className="uga-btn-primary px-2.5 py-1.5 text-xs"
+                  onClick={() => {
+                    setOpen(false)
+                    navigate('/settings?tab=update')
+                  }}
+                >
+                  <ArrowUpCircle className="h-3.5 w-3.5" />
+                  一键更新（前往版本更新）
+                </button>
                 {zip && (
                   <a
                     className="uga-btn-primary px-2.5 py-1.5 text-xs"
@@ -195,20 +207,20 @@ export function UpdateNotice() {
               </div>
 
               <div className="rounded-lg bg-muted/50 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-                <p className="mb-1 font-medium text-foreground">怎么装这一版</p>
+                <p className="mb-1 font-medium text-foreground">怎么升级（数据全部保留）</p>
                 <p>
-                  1. 下载 zip → 解压覆盖到原来的扩展目录；
+                  1. 推荐：点上面「一键更新」，在「设置 → 版本更新」授权一次扩展目录，之后点一下自动下载覆盖并重载；
                   <br />
-                  2. 打开 <span className="font-mono">chrome://extensions</span>，在本扩展卡片上点「重新加载」；
+                  2. 手动：下载 zip → 解压覆盖到原扩展目录 → <span className="font-mono">chrome://extensions</span> 点「重新加载」；
                   <br />
-                  3. 用 crx 的话，直接把这个文件拖进扩展管理页即可（同一扩展 ID 会被替换）。
+                  3. crx：把文件拖进扩展管理页即可（同一扩展 ID 会被替换）。
                 </p>
                 <p className="mt-1.5">
                   ⚠️ 全程<span className="font-medium text-foreground">不要点「移除」</span>：移除会清空本机数据与 API Key；
                   覆盖 + 重新加载不会丢。若已经移除过，装回后到「设置 → AI 设置 → 密钥保险箱」输入口令即可恢复 Key。
                 </p>
                 <p className="mt-1.5">
-                  浏览器不允许扩展自己替换文件，所以这一步必须你点一下 —— 这是 Chrome 的安全限制，不是工具偷懒。
+                  扩展加载自哪个目录、扩展 ID（由 manifest.key 固定）都不变，所以内容、知识库、草稿与 Key 都不会丢。
                 </p>
               </div>
 

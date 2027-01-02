@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Archive, BookMarked, BookOpen, Coins, KeyRound, Loader2, Plus, RefreshCw, Save, Trash2, Users } from 'lucide-react'
+import { Archive, ArrowUpCircle, BookMarked, BookOpen, Coins, KeyRound, Loader2, Plus, RefreshCw, Save, Trash2, Users } from 'lucide-react'
 import { getCatalogEntry, getPlatformIntro, isLocalToolPlatform, platformDisplayOrder } from '@ugaeo/core'
 import type { Platform } from '../lib/types'
 import { PlatformIcon } from '../../components/platform-icon'
@@ -20,8 +20,9 @@ import { PlaybookPanel } from '../components/PlaybookPanel'
 import { getAISettings, saveAISettings } from '../../lib/ai-settings'
 import { BackupPanel } from '../components/BackupPanel'
 import { HotServiceSettings } from '../components/HotServiceSettings'
+import { UpdatePanel } from '../components/UpdatePanel'
 
-type Tab = 'platforms' | 'groups' | 'ai' | 'usage' | 'playbook' | 'backup' | 'maintenance'
+type Tab = 'platforms' | 'groups' | 'ai' | 'usage' | 'playbook' | 'backup' | 'maintenance' | 'update'
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof Users }> = [
   { id: 'platforms', label: '平台账号', icon: Users },
@@ -31,6 +32,7 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof Users }> = [
   { id: 'playbook', label: '经验库', icon: BookMarked },
   { id: 'backup', label: '数据与备份', icon: Archive },
   { id: 'maintenance', label: '平台维护', icon: RefreshCw },
+  { id: 'update', label: '版本更新', icon: ArrowUpCircle },
 ]
 
 const TAB_IDS = TABS.map(item => item.id)
@@ -437,6 +439,8 @@ export function SettingsPage() {
           <HotServiceSettings />
         </section>
       )}
+
+      {tab === 'update' && <UpdatePanel />}
     </div>
   )
 }

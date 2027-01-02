@@ -1,11 +1,10 @@
 /**
  * 更新检查：对比 GitHub Release 与本地 manifest 版本
  *
- * 为什么不是「自动安装」：
- * - 只有 Chrome 应用商店（或带 update_url 的自托管 CRX）才允许浏览器静默更新；
- *   我们目前是 zip / crx 手工安装，浏览器不会替用户换文件。
- * - 所以这里做的是「发现 + 引导」：定时问一次 GitHub，有新版本就在控制台提示，
- *   给出下载与更新说明；真·自动更新需要上架商店或配自托管 update_url（见 docs）。
+ * 这里只负责「发现新版本」：
+ * - 定时问一次 GitHub Release，有新版本就在控制台提示并挂角标；
+ * - 真正替换文件由「设置 → 版本更新」的原地升级完成（用户授权扩展目录后覆盖同目录并自动 reload），
+ *   或在应用商店上架后由浏览器自动更新；解压安装的扩展本身没有浏览器级静默更新。
  *
  * 频次：48 小时一次（用户指定）。GitHub 未认证接口限 60 次/小时/IP，两天一次更不是问题；
  * 结果同样缓存到 storage —— 页面切来切去不会反复打接口。
@@ -44,9 +43,11 @@ export interface UpdateInfo {
 export interface UpdateSettings {
   /** 是否自动检查（默认开） */
   autoCheck: boolean
+  /** 已授权扩展目录后，打开「设置 → 版本更新」时自动原地更新（默认关，避免意外重载） */
+  autoUpdate?: boolean
 }
 
-export const DEFAULT_UPDATE_SETTINGS: UpdateSettings = { autoCheck: true }
+export const DEFAULT_UPDATE_SETTINGS: UpdateSettings = { autoCheck: true, autoUpdate: false }
 
 export async function getUpdateSettings(): Promise<UpdateSettings> {
   try {
