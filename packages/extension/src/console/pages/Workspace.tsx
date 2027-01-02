@@ -655,7 +655,7 @@ export function WorkspacePage() {
 
                 <div className="mt-5 flex flex-wrap items-center gap-3 border-t pt-4">
                   <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-muted-foreground">
-                    生成只引用你选择的知识库资料（最相关的 3–6 段）；没有资料也能直接写。保存后自动进入知识库的「生成内容资产」。
+                    生成只引用你选择的知识库资料（最相关 3–6 段）；没有资料也能直接写。保存后自动进入知识库「生成内容资产」。
                   </p>
                   <button
                     className="uga-btn-primary ml-auto px-5 py-2.5 text-xs"

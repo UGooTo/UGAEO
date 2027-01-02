@@ -7,7 +7,25 @@
  * 明确不做（v6）：选区浮条、Markdown 格式化工具条、独立版本历史抽屉、滚动同步。
  */
 import { useMemo, useRef, useState, type ChangeEvent } from 'react'
-import { Image as ImageIcon, Loader2, Sparkles, Undo2 } from 'lucide-react'
+import {
+  Bold,
+  Code,
+  Heading1,
+  Heading2,
+  Heading3,
+  Image as ImageIcon,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Loader2,
+  Minus,
+  Quote,
+  Sparkles,
+  Strikethrough,
+  Table,
+  Undo2,
+} from 'lucide-react'
 import {
   resolveAssets,
   type ArticleOutlineResult,
@@ -88,6 +106,7 @@ export function ArticleStudio({ project, aiReady, onChange, onPersist }: Article
   const [outline, setOutline] = useState<ArticleOutlineResult | null>(null)
   const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit')
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
   // 编辑面板草稿 + 已花算力生成的标题候选 / 大纲：切页、刷新后都恢复，不用重新调用 AI
   const uiDraftKey = `article:${project.id}:ui`
@@ -158,6 +177,170 @@ export function ArticleStudio({ project, aiReady, onChange, onPersist }: Article
     const saved = await onPersist(next)
     return saved
   }
+
+  // ── Markdown 快捷编辑（加粗 / 标题 / 列表 / 引用 / 链接 / 表格等）─────────
+  type MdAction =
+    | 'bold' | 'italic' | 'strike'
+    | 'h1' | 'h2' | 'h3'
+    | 'quote' | 'ul' | 'ol'
+    | 'hr' | 'link' | 'image' | 'code' | 'table'
+
+  const applyMarkdown = (action: MdAction) => {
+    const textarea = textareaRef.current
+    const value = markdown
+    const start = textarea?.selectionStart ?? value.length
+    const end = textarea?.selectionEnd ?? value.length
+    const selected = value.slice(start, end)
+
+    const commit = (nextValue: string, selStart: number, selEnd: number) => {
+      onChange({ ...project, master: { ...project.master, markdown: nextValue } })
+      requestAnimationFrame(() => {
+        const el = textareaRef.current
+        if (!el) return
+        el.focus()
+        el.setSelectionRange(selStart, selEnd)
+      })
+    }
+
+    const wrap = (before: string, after: string, placeholder: string) => {
+      const content = selected || placeholder
+      const next = value.slice(0, start) + before + content + after + value.slice(end)
+      const innerStart = start + before.length
+      commit(next, innerStart, innerStart + content.length)
+    }
+
+    const insertBlock = (block: string, selectText?: string) => {
+      const needsBreak = start > 0 && value[start - 1] !== '\n'
+      const prefix = needsBreak ? '\n\n' : ''
+      const suffix = end < value.length && value[end] !== '\n' ? '\n\n' : '\n'
+      const insert = prefix + block + suffix
+      const next = value.slice(0, start) + insert + value.slice(end)
+      const selectFrom = start + prefix.length
+      if (selectText) {
+        const idx = insert.indexOf(selectText)
+        if (idx >= 0) commit(next, start + idx, start + idx + selectText.length)
+        else commit(next, start + insert.length, start + insert.length)
+      } else {
+        commit(next, start + insert.length, start + insert.length)
+      }
+    }
+
+    const linePrefix = (kind: 'h1' | 'h2' | 'h3' | 'quote' | 'ul' | 'ol') => {
+      const lineStart = value.lastIndexOf('\n', Math.max(0, start - 1)) + 1
+      const rawLineEnd = value.indexOf('\n', end)
+      const lineEnd = rawLineEnd === -1 ? value.length : rawLineEnd
+      const block = value.slice(lineStart, lineEnd)
+      const lines = block.split('\n')
+      const nonEmpty = lines.filter(line => line.trim().length > 0)
+      const target = nonEmpty.length ? nonEmpty : ['']
+      let nextLines: string[]
+      if (kind === 'ul') {
+        const all = target.every(line => /^\s*[-*+]\s+/.test(line))
+        nextLines = lines.map(line => {
+          if (!line.trim()) return line
+          return all ? line.replace(/^(\s*)[-*+]\s+/, '$1') : `- ${line.replace(/^(\s*)(\d+\.\s+|[-*+]\s+)/, '$1')}`
+        })
+      } else if (kind === 'ol') {
+        const all = target.every(line => /^\s*\d+\.\s+/.test(line))
+        let i = 0
+        nextLines = lines.map(line => {
+          if (!line.trim()) return line
+          if (all) return line.replace(/^(\s*)\d+\.\s+/, '$1')
+          i += 1
+          return `${i}. ${line.replace(/^(\s*)(\d+\.\s+|[-*+]\s+)/, '$1')}`
+        })
+      } else if (kind === 'quote') {
+        const all = target.every(line => /^\s*>\s?/.test(line))
+        nextLines = lines.map(line => {
+          if (!line.trim()) return line
+          return all ? line.replace(/^(\s*)>\s?/, '$1') : `> ${line}`
+        })
+      } else {
+        const level = kind === 'h1' ? 1 : kind === 'h2' ? 2 : 3
+        const hashes = '#'.repeat(level)
+        const all = target.every(line => new RegExp(`^\\s*${hashes}\\s+`).test(line))
+        nextLines = lines.map(line => {
+          if (!line.trim()) return line
+          const stripped = line.replace(/^(\s*)#{1,6}\s+/, '$1')
+          return all ? stripped : `${hashes} ${stripped}`
+        })
+      }
+      const nextBlock = nextLines.join('\n')
+      const next = value.slice(0, lineStart) + nextBlock + value.slice(lineEnd)
+      commit(next, lineStart + nextBlock.length, lineStart + nextBlock.length)
+    }
+
+    switch (action) {
+      case 'bold':
+        wrap('**', '**', '粗体文字')
+        break
+      case 'italic':
+        wrap('*', '*', '斜体文字')
+        break
+      case 'strike':
+        wrap('~~', '~~', '删除线文字')
+        break
+      case 'h1':
+      case 'h2':
+      case 'h3':
+      case 'quote':
+      case 'ul':
+      case 'ol':
+        linePrefix(action)
+        break
+      case 'hr':
+        insertBlock('---')
+        break
+      case 'link': {
+        const label = selected || '链接文字'
+        const insert = `[${label}](https://)`
+        const next = value.slice(0, start) + insert + value.slice(end)
+        const urlStart = start + label.length + 3
+        commit(next, urlStart, urlStart + 'https://'.length)
+        break
+      }
+      case 'image': {
+        const alt = selected || '配图描述'
+        const insert = `![${alt}](https://)`
+        const next = value.slice(0, start) + insert + value.slice(end)
+        const urlStart = start + alt.length + 4
+        commit(next, urlStart, urlStart + 'https://'.length)
+        break
+      }
+      case 'code': {
+        if (selected && !selected.includes('\n')) {
+          wrap('`', '`', '代码')
+        } else {
+          const content = selected || '代码块'
+          const insert = `\`\`\`\n${content}\n\`\`\``
+          const next = value.slice(0, start) + insert + value.slice(end)
+          const innerStart = start + 4
+          commit(next, innerStart, innerStart + content.length)
+        }
+        break
+      }
+      case 'table':
+        insertBlock('| 列 1 | 列 2 |\n| --- | --- |\n| 内容 | 内容 |', '列 1')
+        break
+    }
+  }
+
+  const mdTools: Array<{ action: MdAction; label: string; icon: typeof Bold }> = [
+    { action: 'bold', label: '加粗 **文字**', icon: Bold },
+    { action: 'italic', label: '斜体 *文字*', icon: Italic },
+    { action: 'strike', label: '删除线 ~~文字~~', icon: Strikethrough },
+    { action: 'h1', label: '一级标题 #', icon: Heading1 },
+    { action: 'h2', label: '二级标题 ##', icon: Heading2 },
+    { action: 'h3', label: '三级标题 ###', icon: Heading3 },
+    { action: 'quote', label: '引用 >', icon: Quote },
+    { action: 'ul', label: '无序列表 -', icon: List },
+    { action: 'ol', label: '有序列表 1.', icon: ListOrdered },
+    { action: 'hr', label: '分割线 ---', icon: Minus },
+    { action: 'link', label: '链接 [文字](地址)', icon: Link2 },
+    { action: 'image', label: '图片 ![描述](地址)', icon: ImageIcon },
+    { action: 'code', label: '代码', icon: Code },
+    { action: 'table', label: '表格', icon: Table },
+  ]
 
   // ── 改写 ────────────────────────────────────────────────
   const runRewrite = async (mode: RewriteMode | 'custom') => {
@@ -873,7 +1056,33 @@ export function ArticleStudio({ project, aiReady, onChange, onPersist }: Article
       {/* 双栏：编辑 + 预览 */}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className={`${mobileView === 'edit' ? 'block' : 'hidden'} xl:block`}>
+          {/* Markdown 快捷工具栏：对选中文字 / 当前行生效，不改变已有内容 */}
+          <div className="mb-1.5 flex flex-wrap items-center gap-0.5 rounded-lg border bg-muted/30 p-1">
+            {mdTools.map((tool, index) => {
+              const Icon = tool.icon
+              const divider = index === 2 || index === 5 || index === 9 || index === 11
+              return (
+                <span key={tool.action} className="flex items-center">
+                  {divider && <span className="mx-0.5 h-4 w-px bg-border" />}
+                  <button
+                    type="button"
+                    title={tool.label}
+                    aria-label={tool.label}
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => applyMarkdown(tool.action)}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              )
+            })}
+            <span className="ml-auto hidden pr-1 text-[10px] text-muted-foreground sm:inline">
+              选中文字后点按钮即可套用格式
+            </span>
+          </div>
           <textarea
+            ref={textareaRef}
             className="uga-input min-h-[520px] font-mono text-[12px] leading-relaxed"
             value={markdown}
             placeholder="Markdown 正文（可用 ## 分节、![配图](图片链接) 插图）"

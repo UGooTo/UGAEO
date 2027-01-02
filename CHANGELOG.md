@@ -6,6 +6,14 @@
 
 ## Unreleased
 
+### v2.21.0 控制台/弹窗 UI 细节修复：控制台入口强化、下拉框错位、更多热点、Markdown 工具栏、品牌与文案（2027-01-03）
+- **弹窗「控制台」入口**：从和小图标并排的普通按钮改为浅蓝描边胶囊（图标 + 加粗「控制台」+ 小箭头，`bg-primary/10` / `border-primary/35` / `hover:bg-primary/15`），明显但不突兀；其余导航保持轻量
+- **下拉框文字错位**：`styles.css` 新增 `select.uga-input.h-7 / .h-8 { padding-top: 0; padding-bottom: 0; line-height: 1.25 }`，修复效果数据回填「选择平台」、线索「来源平台 / 自动判断归属」等固定高度下拉文字被上下内边距压扁裁切
+- **今日热点「更多热点」**：总控台今日热点卡片右下角新增「更多热点 →」，跳转 `/workspace?tab=topics`（热点雷达）
+- **文章编辑器 Markdown 快捷工具栏（`ArticleStudio`）**：编辑区上方新增工具栏——加粗 / 斜体 / 删除线 / H1–H3 / 引用 / 无序列表 / 有序列表 / 分割线 / 链接 / 图片 / 代码（行内或代码块）/ 表格；对选中文字或当前行生效，完成后恢复焦点并选中可替换内容；走既有 `onChange` → 工作台自动暂存，不改动已有内容
+- **文案与品牌**：去创作底部说明改为「生成只引用你选择的知识库资料（最相关 3–6 段）；没有资料也能直接写。保存后自动进入知识库「生成内容资产」。」；侧边栏品牌改为「UG·AEO鱼骨器 / 多平台创作分发递归增长链」
+- **测试**：core 430 不变；extension 487（+5：`console-ui-polish.test.ts` 下拉样式、弹窗入口、更多热点、Markdown 工具栏动作覆盖、文案与品牌守卫）；typecheck、bundle、crx 通过
+
 ### v2.20.2 修复一键更新下载失败 Failed to fetch（改走 GitHub API 资产通道 + 多来源回退）（2027-01-03）
 - **根因**：`github.com/releases/download/...` 直链在部分网络下会 Failed to fetch（实测该域名连接被重置 / 504）；而 `api.github.com/repos/.../releases/assets/{id}` 配合 `Accept: application/octet-stream` 可 302 到 `release-assets.githubusercontent.com` 正常下载（实测未登录即可下载完整 1,451,376 B）
 - **更新检查（`update-service.ts`）**：`ReleaseAsset` 新增 `apiUrl`（按 asset id 生成 API 资产地址），zip / crx 资产都带

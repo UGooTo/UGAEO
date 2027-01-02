@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Settings, User, Clock, X, Download, Info, LayoutDashboard } from 'lucide-react'
+import { Settings, User, Clock, X, Download, Info, LayoutDashboard, ArrowUpRight } from 'lucide-react'
 import { useSyncStore } from '../stores/sync'
 import { SettingsDrawer } from '../components/SettingsDrawer'
 import { SyncDialog } from '@/components/sync-dialog'
@@ -182,11 +182,12 @@ export function HomeNew() {
         <nav className="flex items-center gap-0.5">
           <button
             onClick={() => openConsole('/')}
-            className="flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg hover:bg-muted transition-colors"
-            title="打开 WEB 控制台"
+            className="flex items-center gap-1.5 rounded-lg border border-primary/35 bg-primary/10 px-2.5 py-1.5 text-primary shadow-[0_1px_2px_hsl(var(--primary)/0.10)] transition-colors hover:border-primary/55 hover:bg-primary/15"
+            title="打开 WEB 控制台（多平台创作与分发工作台）"
           >
-            <LayoutDashboard className="w-3.5 h-3.5" />
-            <span className="text-[10px] text-muted-foreground leading-none">控制台</span>
+            <LayoutDashboard className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="text-[11px] font-semibold leading-none">控制台</span>
+            <ArrowUpRight className="w-3 h-3 opacity-70" />
           </button>
           <button
             onClick={() => navigate('/accounts')}

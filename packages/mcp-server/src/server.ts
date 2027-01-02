@@ -29,7 +29,7 @@ export class SyncAssistantMcpServer {
     this.server = new Server(
       {
         name: 'sync-assistant',
-        version: '2.20.2',
+        version: '2.21.0',
       },
       {
         capabilities: {
@@ -81,7 +81,7 @@ export class SyncAssistantMcpServer {
     this.app.get('/', (_req: Request, res: Response) => {
       res.json({
         name: 'Sync Assistant MCP Server',
-        version: '2.20.2',
+        version: '2.21.0',
         endpoints: {
           sse: '/sse',
           health: '/health',

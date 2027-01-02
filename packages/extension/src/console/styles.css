@@ -290,6 +290,14 @@
     box-shadow: 0 0 0 4px hsl(var(--primary) / 0.14);
   }
 
+  /* 固定高度的下拉框（h-7 / h-8）：去掉大号上下内边距，避免文字被压扁裁切 */
+  select.uga-input.h-7,
+  select.uga-input.h-8 {
+    padding-top: 0;
+    padding-bottom: 0;
+    line-height: 1.25;
+  }
+
   /* —— 徽标 / 胶囊 —— */
   .uga-chip {
     @apply inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium;

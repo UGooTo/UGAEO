@@ -228,8 +228,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-400" />
           </div>
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold tracking-tight text-foreground">UG·AEO鱼骨</div>
-            <div className="mt-0.5 truncate text-[10.5px] text-muted-foreground">多平台智能增长控制台</div>
+            <div className="truncate text-sm font-semibold tracking-tight text-foreground">UG·AEO鱼骨器</div>
+            <div className="mt-0.5 truncate text-[10.5px] text-muted-foreground">多平台创作分发递归增长链</div>
           </div>
         </div>
 

@@ -282,6 +282,16 @@ export function DashboardPage() {
                 ))}
             </div>
           )}
+          <div className="mt-3 flex justify-end border-t pt-2">
+            <button
+              className="uga-link inline-flex items-center gap-0.5 text-[11px]"
+              onClick={() => navigate('/workspace?tab=topics')}
+              title="前往热点雷达看全部平台热点"
+            >
+              更多热点
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
         </div>
 
         <div className="uga-card flex flex-col p-5">
