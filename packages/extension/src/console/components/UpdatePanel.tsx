@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowUpCircle, CheckCircle2, Download, FolderOpen, Loader2, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { isNewerVersion } from '@ugaeo/core'
 import type { UpdateInfo } from '../../background/update-service'
 import {
   applyInPlaceUpdate,
@@ -228,6 +229,8 @@ export function UpdatePanel() {
   const current = info?.current || ''
   const latest = info?.latest || ''
   const hasUpdate = info?.hasUpdate === true
+  // 本机版本比 GitHub 最新 Release 还新：通常是这个版本还没发布 Release，提示出来而不是误报「已是最新」
+  const localAhead = Boolean(info && !info.error && !hasUpdate && current && latest && isNewerVersion(current, latest))
   const zip = info?.assets.find(asset => asset.name.toLowerCase().endsWith('.zip'))
   const crx = info?.assets.find(asset => asset.name.toLowerCase().endsWith('.crx'))
 
@@ -245,9 +248,15 @@ export function UpdatePanel() {
                 <> · 最新版本 <span className="font-medium text-foreground">v{latest}</span></>
               )}
               {info && !info.error && !hasUpdate && (
-                <span className="ml-2 inline-flex items-center gap-1 text-emerald-600">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> 已是最新
-                </span>
+                localAhead ? (
+                  <span className="ml-2 inline-flex items-center gap-1 text-amber-600">
+                    本机版本高于 GitHub 最新 Release，可能该版本尚未发布 Release
+                  </span>
+                ) : (
+                  <span className="ml-2 inline-flex items-center gap-1 text-emerald-600">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> 已是最新
+                  </span>
+                )
               )}
             </p>
           </div>

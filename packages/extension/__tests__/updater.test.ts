@@ -168,4 +168,15 @@ describe('更新面板接线（静态守卫）', () => {
     expect(index).toContain('autoUpdate?: boolean')
     expect(service).toContain('设置 → 版本更新')
   })
+
+  it('本机版本高于最新 Release 时明确提示（不误报「已是最新」），并保留发版脚本', () => {
+    const panel = read('../src/console/components/UpdatePanel.tsx')
+    const pkg = read('../../../package.json')
+    const script = read('../../../scripts/release-gh.mjs')
+    expect(panel).toContain('isNewerVersion(current, latest)')
+    expect(panel).toContain('本机版本高于 GitHub 最新 Release')
+    expect(pkg).toContain('"release": "node scripts/release-gh.mjs"')
+    expect(script).toContain('/releases/tags/')
+    expect(script).toContain('uploads.github.com')
+  })
 })

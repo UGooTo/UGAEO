@@ -6,6 +6,13 @@
 
 ## Unreleased
 
+### v2.20.1 修复更新检查停在旧 Release（补发 Release 流程 + 版本更新提示）（2027-01-03）
+- **根因**：v2.13–v2.20 只 push 了 commit / 未创建 GitHub Release，`releases/latest` 仍指向 v2.12.0；本机 v2.19.0 对比 v2.12.0 判定「已是最新」，因此看不到一键更新按钮。
+- **发版脚本 `scripts/release-gh.mjs`（`pnpm release`）**：读取 manifest 版本号与 `CHANGELOG.md` 对应段落，自动创建 / 更新 `vX.Y.Z` Release，并上传 `ugaeo-vX.Y.Z.zip` / `.crx`（同名资产已存在则跳过）；Token 取 `GITHUB_TOKEN` 或本机 git 凭据
+- **版本更新页提示**：当本机版本高于 GitHub 最新 Release 时不再显示「已是最新」，改为「本机版本高于 GitHub 最新 Release，可能该版本尚未发布 Release」（`isNewerVersion(current, latest)`）
+- **文档**：`docs/自动更新-方案.md` §六 明确「必须创建 Release 并上传资产 + pnpm release」；`docs/安装与使用.md` 补发版方注意
+- **测试**：extension 479（+1 守卫）；core 430 不变；typecheck、bundle、crx 通过
+
 ### v2.20.0 修复爆款文章生成「只输出思考、正文为空」（DeepSeek v4 默认关闭思考 + 预算上限提高到 16384）（2027-01-03）
 - **根因（实测）**：`deepseek-v4-pro` 在爆款文章 prompt 下把 8192 输出预算全部花在 reasoning 上（reasoning 16184 字符、completion=8192、finish=stop、content 为空）；由于 8192 已是客户端自动加码上限，重试没有提高预算，直接报「模型只输出了思考内容」。
 - **修复（`core/ai/client.ts`）**：对 `deepseek-v4 / r1` 系模型默认发送 `thinking: { type: 'disabled' }`（`ChatOptions.thinking` 可显式 `'enabled'` 关闭该行为）；个别网关不认识该字段返回 400 时自动去掉并重试；正文仍为空时的自动加码重试上限从 8192 提高到 16384，并把重试超时放宽到 240s；`ChatOptions` 新增 `thinking?: 'disabled' | 'enabled'`
