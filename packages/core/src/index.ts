@@ -53,4 +53,4 @@ export * from './package'
 export * from './update'
 
 // Version
-export const VERSION = '2.20.0'
+export const VERSION = '2.20.1'
