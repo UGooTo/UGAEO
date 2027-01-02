@@ -169,13 +169,14 @@ export function FindTopics({ onUse }: { onUse: (payload: FindTopicsUsePayload) =
     await loadTopics()
   }
 
-  const recommend = async () => {
+  const recommend = async (seed?: string) => {
     if (recommendBusy) return
+    const direction = (seed || '').trim()
+    const hotTitles = boards
+      .flatMap(board => board.items.slice(0, 4).map(item => `[${board.name}] ${item.title}`))
+      .slice(0, 12)
     setRecommendBusy(true)
     try {
-      const hotTitles = boards
-        .flatMap(board => board.items.slice(0, 4).map(item => `[${board.name}] ${item.title}`))
-        .slice(0, 12)
       const [brand, projects, leads] = await Promise.all([
         getBrandProfile().catch(() => null),
         listProjects().catch(() => []),
@@ -188,15 +189,24 @@ export function FindTopics({ onUse }: { onUse: (payload: FindTopicsUsePayload) =
         .filter(Boolean)
         .slice(0, 6)
       const highPerformers = candidates.map(item => item.title).slice(0, 6)
-      if (!hotTitles.length && !gaps.length && !leadQuestions.length && !highPerformers.length) {
-        throw new Error('还没有可用信号：先刷新热点，或在知识库 / 线索里积累一些资料')
+
+      // 没有任何依据时不发请求：先让用户给一点内容（收藏热点 / 写个方向 / 补品牌资料），
+      // 避免把「没内容」误报成「模型出错」。
+      if (!hotTitles.length && !gaps.length && !leadQuestions.length && !highPerformers.length && !direction) {
+        setNotice({
+          kind: 'info',
+          text: 'AI 推荐选题需要先有一点依据：在左侧热点里点星标收藏一条，或在上方「记一个选题」里写下方向 / 关键词，再点「AI 推荐选题」。',
+        })
+        return
       }
+
       const brandText = brand ? [brand.brandName, brand.oneLiner].filter(Boolean).join('：') : undefined
       const response = await chrome.runtime.sendMessage({
         type: 'AI_TASK',
         payload: {
           type: 'viralTopics',
           hotTitles,
+          ...(direction ? { topicSeed: direction } : {}),
           ...(brandText ? { brand: brandText } : {}),
           gaps,
           leadQuestions,
@@ -209,7 +219,15 @@ export function FindTopics({ onUse }: { onUse: (payload: FindTopicsUsePayload) =
       setIdeas(list)
       setNotice({ kind: 'ok', text: `AI 推荐了 ${list.length} 个选题，可收藏或直接去写作` })
     } catch (error) {
-      setNotice({ kind: 'error', text: `AI 推荐选题失败：${(error as Error).message}` })
+      const message = (error as Error).message || 'AI 推荐失败'
+      const notReady = /API Key|未开启/.test(message)
+      const modelIssue = !notReady && /思考内容|空内容|换用非思考模型|模型/.test(message)
+      const hint = notReady
+        ? '（到「设置 → AI 设置」填入 API Key 即可）'
+        : modelIssue
+          ? '（可到「设置 → AI 设置 → 分功能模型」给「找选题」单独指定一个模型）'
+          : ''
+      setNotice({ kind: 'error', text: `AI 推荐选题失败：${message}${hint}` })
     } finally {
       setRecommendBusy(false)
     }
@@ -317,7 +335,7 @@ export function FindTopics({ onUse }: { onUse: (payload: FindTopicsUsePayload) =
         onStatus={(topic, status) => void changeStatus(topic, status)}
         onDelete={topic => void removeTopic(topic)}
         recommendBusy={recommendBusy}
-        onRecommend={() => void recommend()}
+        onRecommend={seed => void recommend(seed)}
         ideas={ideas}
         onSaveIdea={idea => void saveIdea(idea)}
         onUseIdea={idea => void useIdea(idea)}

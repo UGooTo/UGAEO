@@ -331,7 +331,9 @@ export class OpenAIProcessor implements AIProcessor {
         { role: 'system', content: SYSTEM_EDITOR },
         { role: 'user', content: viralTopicsPrompt(input) },
       ],
-      { temperature: 0.75, maxTokens: 1400 }
+      // 思考类模型（deepseek-v4-pro / gpt-6.x）会先消耗一段 reasoning tokens，
+      // 1400 的预算常常只够思考、正文为空；给到 3000，客户端还有一次自动加码重试兜底
+      { temperature: 0.75, maxTokens: 3000 }
     )
     const ideas = parseViralTopics(raw)
     if (!ideas.length) throw new Error('AI 没有返回可用的选题，请重试')

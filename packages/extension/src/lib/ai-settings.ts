@@ -7,6 +7,7 @@ import {
   DEFAULT_AI_BASE_URL,
   DEFAULT_AI_MODEL,
   isAIConfigured as coreIsAIConfigured,
+  type AIFunctionModels,
   type AIConfig,
   type ModelTier,
 } from '@ugaeo/core'
@@ -47,6 +48,8 @@ export interface AISettings {
   monthlyBudgetAlert?: number
   /** v4 M6：生成后按规则建议自动修订一次（默认关闭，省算力） */
   autoRevise?: boolean
+  /** 2027-01：分功能模型（找选题 / 文章 / 图文 / 短任务 / 复盘 / 对话 / 生图 / 向量）；留空跟随档位 */
+  taskModels?: AIFunctionModels
 }
 
 export const DEFAULT_AI_SETTINGS: AISettings = {
@@ -68,10 +71,13 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
   manualModel: '',
   monthlyBudgetAlert: 0,
   autoRevise: false,
+  taskModels: {},
 }
 
 function normalize(raw: Partial<AISettings> | undefined): AISettings {
-  if (!raw) return { ...DEFAULT_AI_SETTINGS, features: { ...DEFAULT_AI_SETTINGS.features } }
+  if (!raw) {
+    return { ...DEFAULT_AI_SETTINGS, features: { ...DEFAULT_AI_SETTINGS.features }, taskModels: {} }
+  }
   return {
     ...DEFAULT_AI_SETTINGS,
     ...raw,
@@ -90,7 +96,18 @@ function normalize(raw: Partial<AISettings> | undefined): AISettings {
         ? raw.monthlyBudgetAlert
         : 0,
     autoRevise: raw.autoRevise === true,
+    taskModels: normalizeTaskModels(raw.taskModels),
   }
+}
+
+/** 只保留非空的字符串模型 id，避免旧数据或脏值把设置页下拉搞乱 */
+function normalizeTaskModels(raw: unknown): AIFunctionModels {
+  if (!raw || typeof raw !== 'object') return {}
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === 'string' && value.trim()) out[key] = value.trim()
+  }
+  return out as AIFunctionModels
 }
 
 export async function getAISettings(): Promise<AISettings> {

@@ -10,7 +10,7 @@ export function viralTopicsPrompt(input: ViralTopicsInput): string {
     lines.length ? `${title}\n${lines.map(line => `- ${line}`).join('\n')}\n` : ''
   return `你是内容选题策划。基于下面这些真实信号，提出 5 个具体、可写、有明确读者的选题。
 
-${section('【当前热点】', input.hotTitles.slice(0, 12))}${section('【品牌】', input.brand ? [input.brand] : [])}${section('【知识库资料缺口（客户问了但资料没覆盖）】', (input.gaps || []).slice(0, 6))}${section('【线索里反复出现的问题】', (input.leadQuestions || []).slice(0, 6))}${section('【历史高表现内容主题】', (input.highPerformers || []).slice(0, 6))}
+${section('【当前热点】', input.hotTitles.slice(0, 12))}${section('【用户指定的选题方向 / 关键词】', input.topicSeed ? [input.topicSeed] : [])}${section('【品牌】', input.brand ? [input.brand] : [])}${section('【知识库资料缺口（客户问了但资料没覆盖）】', (input.gaps || []).slice(0, 6))}${section('【线索里反复出现的问题】', (input.leadQuestions || []).slice(0, 6))}${section('【历史高表现内容主题】', (input.highPerformers || []).slice(0, 6))}
 【要求】
 1. 每条包含：title（≤30 字，具体，可用数字 / 反例 / 结果承诺）、angle（切入角度，≤60 字）、audience（目标读者，≤20 字）、platform（从 ${PLATFORM_NAMES} 中选一个，填英文 id）、reason（为什么值得写，≤60 字，点明用了上面哪条信号）。
 2. 禁止编造数据、机构、人名；不要用「震惊 / 必看 / 速看」这类标题党词。

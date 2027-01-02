@@ -6,6 +6,13 @@
 
 ## Unreleased
 
+### v2.17.0 去配置 AI 直达 AI 设置 + 分功能模型（覆盖全部 AI 功能）+ 找选题前置提示与思考模型自动加码（2027-01-02）
+- **总控台去配置 AI 直达**：总控台头部「去配置 AI」与快捷入口「配模型」改为 `/settings?tab=ai`；`Settings.tsx` 用 `useSearchParams` 读取 `tab`（切 tab 回写地址），点击直接落到「设置 → AI 设置」；「已登录账号」卡直达平台账号 tab
+- **分功能模型（core + extension）**：新增 `core/ai/functions.ts` 的 `AI_FUNCTIONS / aiFunctionOfTask / aiFunctionModel`，把全部 AI 任务归为 8 组（找选题、文章创作、图文卡片、标题/摘要/标签/发布计划、复盘/评分/审改、AI 对话、AI 配图、知识库向量）；`AISettings.taskModels` 保存每组的模型，`ai-service.configFrom` 按「任务显式 model > 分功能模型 > 全局手动模型/生图模型 > 档位默认」解析；`AIModelSettings` 高级区新增「分功能模型（覆盖 UGAEO 全部 AI 功能）」：每组与【AI逻辑/文本】【生图/成片】同款的下拉 + 「拉取模型」按钮，留「自动」跟随全局与档位
+- **找选题前置提示与错误分级**：`FindTopics.recommend(seed)` 在没有任何热点/品牌/资料缺口/线索/高表现信号且未输入方向时直接提示先收藏热点或在输入框写下方向，不再发请求；`TopicList` 把输入框里未提交的内容作为 `topicSeed` 传给 `viralTopics`（`ViralTopicsInput.topicSeed` + 提示词新增「用户指定的选题方向 / 关键词」段）；模型报错时提示去「设置 → AI 设置 → 分功能模型」给「找选题」单独换模型，缺 Key 提示去「设置 → AI 设置」；`ensureReady` 文案同步为「设置 → AI 设置」
+- **思考模型自动加码重试**：`client.chatWithUsage` 在正文为空且 `finish_reason=length`/存在 reasoning 时，把 `max_tokens` 自动加到 3 倍（≥2048，封顶 8192）重试一次；`generateViralTopics` 预算由 1400 提到 3000；仍为空时错误信息明确引导去「分功能模型」换非思考模型；实测鱼骨 API 三档文本模型输出选题 JSON 正常（deepseek-v4-pro 26.7s / deepseek-v4.1-flash 3.6s / gpt-6.3-astra 8.4s）
+- **测试**：core 426（+5：`functions.test.ts` 功能覆盖、任务归组、空值处理、自动加码重试与最终报错）；extension 462（+15：分功能路由优先级与 topicSeed 透传、总控台直达/设置 tab/前置提示/分功能 UI 守卫）；typecheck、bundle、crx 通过
+
 ### 文档：媒体宣发通稿与 60 期内容选题蓝本（2027-01-02，仅文档）
 - 新增 `docs/媒体宣发通稿-产品原始资料-v1.md`：基于 v2.16.0 的定位、功能、安装教程、README、CHANGELOG 与 v3/v4/v5 产品方案整理，含标准通稿（约 1100 字 + 300/100 字短版 + 5 个媒体版本 + 20 个标题）、品牌事实底座（定位 / 愿景 / 使命 / 产品原则 / 立项目标 / 5 阶段演进 / 目标用户与 JTBD / 关键数字 / 品牌视觉）、13 个功能模块说明与演示看点、0→1 教程与 10 分钟演示脚本及排障表、P0–P6 阶段宣发地图（含 24 周排期与渠道矩阵）、8 大系列 60 期选题库（含 30 期精简启动包与单期 SOP）、分平台改编模板与完整示例脚本、金句库、20 条媒体 QA、合规与口径红线、素材包清单、合作与联系、51 平台全表、术语表与 24 周排期模板
 - README 同步至 v2.16.0 口径（当前版本、v2.13–v2.16 变化、AI 接入步骤、导航「去创作」、上手指南 7 步与位置、平台账号改版）并新增「媒体与宣发资料」入口；`docs/安装与使用.md` 同步版本号与 AI 配置步骤；`docs/功能清单.md` 文档索引补该通稿

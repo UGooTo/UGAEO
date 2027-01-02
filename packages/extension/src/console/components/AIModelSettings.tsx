@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, PlugZap, RefreshCw, Sparkles } from 'lucide-react'
-import { describeRouting, describeTier } from '@ugaeo/core'
+import { AI_FUNCTIONS, EMBEDDING_MODEL, describeRouting, describeTier, type AIFunctionId } from '@ugaeo/core'
 import {
   DEFAULT_AI_SETTINGS,
   getAISettings,
@@ -72,6 +72,15 @@ export function AIModelSettings({ focus }: Props) {
   // 已拉取到的模型库（文本/推理 与 生图 两组），档位默认模型据此挑在架的最新款
   const catalog = { chat: settings.models, image: settings.imageModels }
   const routing = describeRouting(settings.modelTier, null, catalog)
+
+  /** 分功能模型：留空表示跟随档位（不写入 storage，避免脏键） */
+  const taskModels = settings.taskModels || {}
+  const setTaskModel = (fnId: AIFunctionId, value: string) => {
+    const next = { ...taskModels }
+    if (value.trim()) next[fnId] = value.trim()
+    else delete next[fnId]
+    void update({ taskModels: next })
+  }
 
   /**
    * 拉取模型库（官方鱼骨API /models → 按能力分类成 AI 逻辑/文本 与 生图/成片两组）
@@ -338,6 +347,65 @@ export function AIModelSettings({ focus }: Props) {
                     ? `来自官方鱼骨API 的生图模型（${settings.imageModels.length} 个），留「自动」按档位选`
                     : '点右上角「拉取模型」，从官方鱼骨API 返回的生图模型里选'}
                 </p>
+              </div>
+            </div>
+            <div className="space-y-2.5 rounded-lg border p-3">
+              <div>
+                <p className="text-[11px] font-medium">分功能模型（覆盖 UGAEO 全部 AI 功能）</p>
+                <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">
+                  每个功能都可单独选模型（与上面【AI逻辑/文本】【生图/成片】同一套模型库）；留「自动」则跟随全局选择与档位。某个功能报错、太慢或想省钱时只换这一项。
+                </p>
+              </div>
+              <div className="space-y-2.5">
+                {AI_FUNCTIONS.map(fn => {
+                  const isImage = fn.kind === 'image'
+                  const isEmbedding = fn.kind === 'embedding'
+                  const pullKind: 'text' | 'image' = isImage ? 'image' : 'text'
+                  const options = isImage
+                    ? settings.imageModels
+                    : isEmbedding
+                      ? Array.from(new Set([EMBEDDING_MODEL, ...settings.models]))
+                      : settings.models
+                  const value = taskModels[fn.id] || ''
+                  const autoModel = isImage
+                    ? settings.imageModel?.trim() || routing.image
+                    : isEmbedding
+                      ? EMBEDDING_MODEL
+                      : settings.manualModel?.trim() || routing.standard
+                  return (
+                    <div key={fn.id}>
+                      <div className="mb-1 flex items-center justify-between gap-1">
+                        <p className="truncate text-[11px] text-muted-foreground" title={fn.hint}>{fn.label}</p>
+                        <button
+                          type="button"
+                          onClick={() => void pullModels(pullKind)}
+                          disabled={pulling !== null || !settings.apiKey?.trim()}
+                          className="flex flex-shrink-0 items-center gap-1 text-[10.5px] text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          {pulling === pullKind
+                            ? <Loader2 className="h-3 w-3 animate-spin" />
+                            : <RefreshCw className="h-3 w-3" />}
+                          拉取模型
+                        </button>
+                      </div>
+                      <select
+                        className="uga-input w-full text-[11px]"
+                        value={value}
+                        aria-label={`${fn.label} 模型`}
+                        onChange={e => setTaskModel(fn.id, e.target.value)}
+                      >
+                        <option value="">自动（{autoModel}）</option>
+                        {value && !options.includes(value) && (
+                          <option value={value}>{value}（当前已选）</option>
+                        )}
+                        {options.map(model => (
+                          <option key={model} value={model}>{model}</option>
+                        ))}
+                      </select>
+                      <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">{fn.hint}</p>
+                    </div>
+                  )
+                })}
               </div>
             </div>
             <label className="flex cursor-pointer items-start gap-1.5 text-[11px] text-muted-foreground">

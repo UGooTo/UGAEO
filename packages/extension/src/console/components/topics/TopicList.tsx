@@ -40,7 +40,8 @@ interface Props {
   onStatus: (topic: TopicIdea, status: TopicStatus) => void
   onDelete: (topic: TopicIdea) => void
   recommendBusy: boolean
-  onRecommend: () => void
+  /** 可带上输入框里还没提交的选题方向 / 关键词，AI 会按它来推荐 */
+  onRecommend: (seed?: string) => void
   ideas: ViralTopicIdea[]
   onSaveIdea: (idea: ViralTopicIdea) => void
   onUseIdea: (idea: ViralTopicIdea) => void
@@ -119,9 +120,9 @@ export function TopicList({
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           className="uga-btn-secondary px-2.5 py-1.5 text-[11px]"
-          onClick={onRecommend}
+          onClick={() => onRecommend(draft.trim())}
           disabled={recommendBusy}
-          title="结合当前热点、品牌档案、资料缺口、线索问题与历史高表现推荐 5 个选题"
+          title="结合当前热点、品牌档案、资料缺口、线索问题与历史高表现推荐 5 个选题；输入框里有内容时也会当作选题方向"
         >
           {recommendBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
           {recommendBusy ? '推荐中…' : 'AI 推荐选题'}
@@ -221,7 +222,7 @@ export function TopicList({
       {visible.length === 0 ? (
         <p className="py-6 text-center text-[11px] leading-relaxed text-muted-foreground">
           {filter === 'todo'
-            ? '还没有待做选题。从左边热点里点星标收藏，或点「AI 推荐选题」。'
+            ? '还没有待做选题。从左边热点里点星标收藏，或在上方输入框写个方向再点「AI 推荐选题」。'
             : filter === 'writing'
               ? '还没有写作中的选题。点选题标题或「去写作」开始。'
               : '还没有完成的选题。'}

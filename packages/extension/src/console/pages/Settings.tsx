@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Archive, BookMarked, BookOpen, Coins, KeyRound, Loader2, Plus, RefreshCw, Save, Trash2, Users } from 'lucide-react'
 import { getCatalogEntry, getPlatformIntro, isLocalToolPlatform, platformDisplayOrder } from '@ugaeo/core'
 import type { Platform } from '../lib/types'
@@ -32,6 +33,8 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof Users }> = [
   { id: 'maintenance', label: '平台维护', icon: RefreshCw },
 ]
 
+const TAB_IDS = TABS.map(item => item.id)
+
 type PlatformStatusKind = 'logged' | 'probe' | 'loggedOut' | 'public'
 
 const PLATFORM_STATUS_META: Record<PlatformStatusKind, { label: string; dot: string; pill: string }> = {
@@ -49,7 +52,15 @@ function platformStatusOf(p: Platform): PlatformStatusKind {
 
 export function SettingsPage() {
   const { platforms, refreshPlatforms, loadingPlatforms, setNotice } = useConsoleStore()
-  const [tab, setTab] = useState<Tab>('platforms')
+  // 支持 ?tab=ai 直达「AI 设置」：总控台「去配置 AI」与快捷入口「配模型」都跳这里
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = searchParams.get('tab')
+  const tab: Tab = TAB_IDS.includes(tabParam as Tab) ? (tabParam as Tab) : 'platforms'
+  const setTab = (next: Tab) => {
+    const nextParams = new URLSearchParams(searchParams)
+    nextParams.set('tab', next)
+    setSearchParams(nextParams, { replace: true })
+  }
   const [presets, setPresets] = useState<PlatformPreset[]>([])
   const [prefs, setPrefs] = useState<PlatformPrefs>({ id: 'main', hiddenPlatformIds: [] })
   const [ready, setReady] = useState(false)

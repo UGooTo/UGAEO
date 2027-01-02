@@ -124,6 +124,46 @@ describe('AI 任务算力记账（M6）', () => {
     expect(calls[0].model).toBe('deepseek-chat')
   })
 
+  it('分功能模型优先于全局手动模型与档位：只给「找选题」换模型也能生效', async () => {
+    await chrome.storage.local.set({
+      aiSettings: {
+        enabled: true,
+        apiKey: 'sk-test',
+        modelTier: 'balanced',
+        manualModel: 'deepseek-chat',
+        taskModels: { topics: 'deepseek-v4.1-flash' },
+      },
+    })
+    const models: string[] = []
+    const prompts: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { model: string; messages: Array<{ content: string }> }
+        models.push(body.model)
+        prompts.push(body.messages.map(m => m.content).join('\n'))
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"ideas":[{"title":"选题 A","angle":"角度 A"}]}' } }],
+            usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+          }),
+          { status: 200 }
+        )
+      })
+    )
+    const response = await runAITask({
+      type: 'viralTopics',
+      hotTitles: ['[微博] 热点一条'],
+      topicSeed: 'AI 内容工作台',
+    })
+    expect(response.ok).toBe(true)
+    expect(models[0]).toBe('deepseek-v4.1-flash')
+    expect(prompts[0]).toContain('AI 内容工作台')
+    // 同一份设置下短任务仍走全局手动模型，互不影响
+    await runAITask({ type: 'title', title: 'x', platform: '知乎' })
+    expect(models[1]).toBe('deepseek-chat')
+  })
+
   it('AI 未开启时不产生账本记录', async () => {
     await chrome.storage.local.set({ aiSettings: { enabled: false, apiKey: 'sk-test' } })
     const response = await runAITask({ type: 'title', title: 'x', platform: '知乎' })

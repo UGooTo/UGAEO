@@ -279,77 +279,97 @@ export class OpenAICompatibleClient {
     options: ChatOptions = {}
   ): Promise<{ text: string; usage: AICallUsage }> {
     const model = options.model || this.defaultModel
-    const body = {
-      model,
-      messages,
-      temperature: options.temperature ?? this.temperature,
-      ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
-      stream: false,
-    }
 
-    const response = await this.fetchWithTimeout(
-      buildUrl(this.baseUrl, '/chat/completions'),
-      {
-        method: 'POST',
-        headers: this.headers(),
-        body: JSON.stringify(body),
-      },
-      options.timeout ?? this.timeout,
-      options.signal
-    )
+    const request = async (maxTokens?: number) => {
+      const body = {
+        model,
+        messages,
+        temperature: options.temperature ?? this.temperature,
+        ...(maxTokens ? { max_tokens: maxTokens } : {}),
+        stream: false,
+      }
+      const response = await this.fetchWithTimeout(
+        buildUrl(this.baseUrl, '/chat/completions'),
+        {
+          method: 'POST',
+          headers: this.headers(),
+          body: JSON.stringify(body),
+        },
+        options.timeout ?? this.timeout,
+        options.signal
+      )
 
-    if (!response.ok) {
-      throw new AIError(describeHttpError(response.status, await readErrorBody(response)), response.status)
-    }
+      if (!response.ok) {
+        throw new AIError(describeHttpError(response.status, await readErrorBody(response)), response.status)
+      }
 
-    const data = (await response.json()) as {
-      choices?: Array<{
-        message?: {
-          content?: string | null
-          reasoning_content?: string | null
-          reasoning_items?: unknown
-        }
-        text?: string
-        finish_reason?: string
-      }>
-      usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
-      error?: { message?: string }
-    }
+      const data = (await response.json()) as {
+        choices?: Array<{
+          message?: {
+            content?: string | null
+            reasoning_content?: string | null
+            reasoning_items?: unknown
+          }
+          text?: string
+          finish_reason?: string
+        }>
+        usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+        error?: { message?: string }
+      }
 
-    if (data.error?.message) {
-      throw new AIError(data.error.message)
-    }
+      if (data.error?.message) {
+        throw new AIError(data.error.message)
+      }
 
-    const choice = data.choices?.[0]
-    const content = choice?.message?.content ?? choice?.text ?? ''
-    if (!content.trim()) {
+      const choice = data.choices?.[0]
+      const content = choice?.message?.content ?? choice?.text ?? ''
       // 思考类模型（deepseek-v4.1-flash / gpt-6.x 等）可能只输出 reasoning_content，
       // 正文为空且 finish_reason=length：说明 token 配额被思考用完了
       const reasoningItems = choice?.message?.reasoning_items
       const hasReasoning = Boolean(
         choice?.message?.reasoning_content || (Array.isArray(reasoningItems) && reasoningItems.length > 0)
       )
-      if (!options.allowEmptyContent) {
-        if (hasReasoning || choice?.finish_reason === 'length') {
-          throw new AIError('模型只输出了思考内容，没有正文（token 配额可能被思考用完），请重试或换用非思考模型')
-        }
-        throw new AIError('模型返回了空内容，请更换模型或稍后重试')
+
+      const promptTokens = Math.max(0, Math.round(data.usage?.prompt_tokens || 0))
+      const completionTokens = Math.max(0, Math.round(data.usage?.completion_tokens || 0))
+      const totalTokens = Math.max(0, Math.round(data.usage?.total_tokens || promptTokens + completionTokens))
+      const usage: AICallUsage = {
+        kind: 'chat',
+        model,
+        promptTokens,
+        completionTokens,
+        totalTokens,
+        estimated: !data.usage,
       }
+      this.notifyUsage(usage)
+      return { content, hasReasoning, finishReason: choice?.finish_reason, usage }
     }
 
-    const promptTokens = Math.max(0, Math.round(data.usage?.prompt_tokens || 0))
-    const completionTokens = Math.max(0, Math.round(data.usage?.completion_tokens || 0))
-    const totalTokens = Math.max(0, Math.round(data.usage?.total_tokens || promptTokens + completionTokens))
-    const usage: AICallUsage = {
-      kind: 'chat',
-      model,
-      promptTokens,
-      completionTokens,
-      totalTokens,
-      estimated: !data.usage,
+    const maxTokens = options.maxTokens
+    let result = await request(maxTokens)
+
+    // 预算被思考吃光时，自动把 max_tokens 加到 3 倍（至少 2048，封顶 8192）重试一次：
+    // 标题 / 摘要 / 选题推荐这些短任务的预算本来就不大，思考模型很容易只吐思考不吐正文。
+    if (
+      !result.content.trim() &&
+      !options.allowEmptyContent &&
+      maxTokens &&
+      (result.hasReasoning || result.finishReason === 'length')
+    ) {
+      const boosted = Math.min(8192, Math.max(maxTokens * 3, 2048))
+      if (boosted > maxTokens) result = await request(boosted)
     }
-    this.notifyUsage(usage)
-    return { text: content, usage }
+
+    if (!result.content.trim() && !options.allowEmptyContent) {
+      if (result.hasReasoning || result.finishReason === 'length') {
+        throw new AIError(
+          '模型只输出了思考内容，没有正文（已自动加大输出上限仍不足），请到「设置 → AI 设置 → 分功能模型」为本功能换一个非思考模型'
+        )
+      }
+      throw new AIError('模型返回了空内容，请更换模型或稍后重试')
+    }
+
+    return { text: result.content, usage: result.usage }
   }
 
   /** 对话补全（仅返回文本，保持旧调用方零改动） */

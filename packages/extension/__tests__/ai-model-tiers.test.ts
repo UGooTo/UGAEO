@@ -131,3 +131,36 @@ describe('AI 模型弹窗收敛（2027-01-02 改版）', () => {
     expect(quick).not.toContain('7 步跑通')
   })
 })
+
+describe('去配置 AI 直达 AI 设置 + 分功能模型 + 找选题前置提示', () => {
+  const dashboard = read('../src/console/pages/Dashboard.tsx')
+  const settingsPage = read('../src/console/pages/Settings.tsx')
+  const findTopics = read('../src/console/components/topics/FindTopics.tsx')
+  const topicList = read('../src/console/components/topics/TopicList.tsx')
+  const settingsForm = read('../src/console/components/AIModelSettings.tsx')
+
+  it('总控台头部「去配置 AI」与快捷入口「配模型」直达 设置 → AI 设置', () => {
+    expect(dashboard).toContain("navigate('/settings?tab=ai')")
+    expect(dashboard).toContain("to: '/settings?tab=ai'")
+    expect(dashboard).toContain('去配置 AI')
+  })
+
+  it('设置页用 ?tab=ai 定位到 AI 设置', () => {
+    expect(settingsPage).toContain('useSearchParams')
+    expect(settingsPage).toContain("searchParams.get('tab')")
+    expect(settingsPage).toContain('TAB_IDS')
+  })
+
+  it('找选题无依据时先提示用户输入内容，不发 AI 请求', () => {
+    expect(findTopics).toContain('AI 推荐选题需要先有一点依据')
+    expect(findTopics).toContain('topicSeed')
+    expect(findTopics).toContain('分功能模型')
+    expect(topicList).toContain('onRecommend(draft.trim())')
+  })
+
+  it('AI 设置提供分功能模型下拉，覆盖全部 AI 功能', () => {
+    expect(settingsForm).toContain('AI_FUNCTIONS.map')
+    expect(settingsForm).toContain('分功能模型')
+    expect(settingsForm).toContain('taskModels')
+  })
+})

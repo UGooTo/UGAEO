@@ -20,6 +20,8 @@ export interface ViralExtractTemplate {
 export interface ViralTopicsInput {
   /** 当前热点标题（Top 10 左右） */
   hotTitles: string[]
+  /** 用户在选题库里填的方向 / 关键词（可空） */
+  topicSeed?: string
   /** 品牌一句话（品牌名：一句话说明） */
   brand?: string
   /** 知识库资料缺口（客户问了但资料没覆盖的问题） */

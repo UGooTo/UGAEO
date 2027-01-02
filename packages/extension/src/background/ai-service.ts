@@ -19,6 +19,8 @@ import {
   type RewriteMode,
   resolveKnowledgeRefs,
   resolveModel,
+  aiFunctionOfTask,
+  aiFunctionModel,
   type AICallUsage,
   type AIDefaultModels,
   type ModelCatalogLite,
@@ -141,6 +143,8 @@ export type AITask =
   | ({ /** v5.1：AI 推荐选题（基于热点 / 品牌 / 资料缺口 / 线索问题 / 历史高表现） */
       type: 'viralTopics'
       hotTitles: string[]
+      /** 用户在选题库里填的方向 / 关键词（未提交的输入框内容也带上） */
+      topicSeed?: string
       brand?: string
       gaps?: string[]
       leadQuestions?: string[]
@@ -232,9 +236,11 @@ async function readModelLibraryCache(): Promise<ModelCatalogLite | null> {
 }
 
 /**
- * 组装请求配置（M6 / v2.14：按档位路由模型）
+ * 组装请求配置（M6 / v2.14：按档位路由模型；v2.17：支持分功能指定模型）
  *
- * 优先级：任务显式 model > 高级手动模型（文本）/ 手动生图模型（生图）> 档位默认（有模型库时挑在架最新款）。
+ * 优先级：任务显式 model > 分功能模型（设置 → AI 设置 → 分功能模型）
+ *        > 高级全局手动模型（文本）/ 生图模型（生图）> 档位默认（有模型库时挑在架最新款）。
+ * 分功能模型按 `AI_FUNCTIONS` 分组，任务类型到分组的映射在 core 的 `aiFunctionOfTask`。
  */
 function configFrom(
   settings: AISettings,
@@ -243,25 +249,28 @@ function configFrom(
 ): AIConfig {
   const base = toAIConfig(settings)
   const taskType = opts.taskType || 'chat'
+  const fnId = aiFunctionOfTask(taskType)
+  const fnModel = aiFunctionModel(settings.taskModels, fnId)
   let resolved: string
-  if (taskType === 'image' && settings.imageModel?.trim()) {
-    resolved = settings.imageModel.trim()
-  } else if (taskType === 'image' || taskType === 'embedding') {
-    resolved = resolveModel({
-      taskType,
-      tier: settings.modelTier,
-      defaults: opts.defaults,
-      catalog: opts.catalog,
-      override: taskType === 'image' ? settings.imageModel?.trim() || undefined : undefined,
-    })
+  if (taskType === 'image') {
+    resolved =
+      fnModel ||
+      settings.imageModel?.trim() ||
+      resolveModel({ taskType, tier: settings.modelTier, defaults: opts.defaults, catalog: opts.catalog })
+  } else if (taskType === 'embedding') {
+    resolved =
+      fnModel ||
+      resolveModel({ taskType, tier: settings.modelTier, defaults: opts.defaults, catalog: opts.catalog })
   } else {
-    resolved = resolveModel({
-      taskType,
-      tier: settings.modelTier,
-      defaults: opts.defaults,
-      catalog: opts.catalog,
-      override: settings.manualModel?.trim() || undefined,
-    })
+    resolved =
+      fnModel ||
+      resolveModel({
+        taskType,
+        tier: settings.modelTier,
+        defaults: opts.defaults,
+        catalog: opts.catalog,
+        override: settings.manualModel?.trim() || undefined,
+      })
   }
   return {
     ...base,
@@ -276,8 +285,8 @@ function configFrom(
  * 生图任务要用「生图模型」，不能拿文本模型去糊（大多数中转站会直接 400）。
  */
 function ensureReady(settings: AISettings, kind: 'text' | 'image'): string | null {
-  if (!settings.enabled) return 'AI 功能未开启，请到「设置 → 发布与智能 → AI 模型」中开启'
-  if (!settings.apiKey?.trim()) return '尚未填写 API Key，请到「设置 → 发布与智能 → AI 模型」中添加'
+  if (!settings.apiKey?.trim()) return '尚未填写 API Key，请到「设置 → AI 设置」填入 API Key 即可使用 AI 全部能力'
+  if (!settings.enabled) return 'AI 能力未开启，请到「设置 → AI 设置」保存一次 API Key 即可自动开启'
   // M6：模型由路由自动选择（高级才手动指定），这里只校验开关与 Key
   return null
 }
@@ -729,6 +738,7 @@ export async function runAITask(task: AITask): Promise<AIResponse<unknown>> {
       case 'viralTopics': {
         const ideas = await processor.generateViralTopics({
           hotTitles: task.hotTitles || [],
+          ...(task.topicSeed ? { topicSeed: task.topicSeed } : {}),
           brand: task.brand,
           gaps: task.gaps,
           leadQuestions: task.leadQuestions,

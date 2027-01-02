@@ -42,7 +42,7 @@ const QUICK_ACTIONS: Array<{ label: string; to: string; icon: typeof PenLine; hi
   { label: '找选题', to: '/workspace?tab=topics', icon: Lightbulb, hint: '热点雷达' },
   { label: '去发布', to: '/publish', icon: Send, hint: '草稿与队列' },
   { label: '看效果', to: '/growth', icon: TrendingUp, hint: '增长复盘' },
-  { label: '配模型', to: '/settings', icon: Settings2, hint: '官方鱼骨API' },
+  { label: '配模型', to: '/settings?tab=ai', icon: Settings2, hint: '官方鱼骨API' },
 ]
 
 function compactTime(ts: number): string {
@@ -172,7 +172,7 @@ export function DashboardPage() {
           {!aiReady && (
             <button
               className="uga-glass uga-glass-hover inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-white"
-              onClick={() => navigate('/settings')}
+              onClick={() => navigate('/settings?tab=ai')}
             >
               <Sparkles className="h-3.5 w-3.5" /> 去配置 AI
             </button>
@@ -207,7 +207,7 @@ export function DashboardPage() {
         <StatCard icon={Lightbulb} label="待做选题" value={String(todoTopics.length)} hint="选题库 · 待做" onClick={() => navigate('/workspace?tab=topics')} />
         <StatCard icon={CalendarClock} label="待发排期" value={String(upcoming.length)} hint="定时任务" onClick={() => navigate('/publish')} />
         <StatCard icon={FolderKanban} label="内容项目" value={String(projects.length)} hint="全部在本地" onClick={() => navigate('/workspace')} />
-        <StatCard icon={KeyRound} label="已登录账号" value={`${authedCount}/${platformCount}`} hint="平台 Cookie 实测" onClick={() => navigate('/settings')} />
+        <StatCard icon={KeyRound} label="已登录账号" value={`${authedCount}/${platformCount}`} hint="平台 Cookie 实测" onClick={() => navigate('/settings?tab=platforms')} />
       </section>
 
       {/* 热点 / 选题 / 排期 */}
