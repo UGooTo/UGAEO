@@ -6,6 +6,13 @@
 
 ## Unreleased
 
+### v2.20.0 修复爆款文章生成「只输出思考、正文为空」（DeepSeek v4 默认关闭思考 + 预算上限提高到 16384）（2027-01-03）
+- **根因（实测）**：`deepseek-v4-pro` 在爆款文章 prompt 下把 8192 输出预算全部花在 reasoning 上（reasoning 16184 字符、completion=8192、finish=stop、content 为空）；由于 8192 已是客户端自动加码上限，重试没有提高预算，直接报「模型只输出了思考内容」。
+- **修复（`core/ai/client.ts`）**：对 `deepseek-v4 / r1` 系模型默认发送 `thinking: { type: 'disabled' }`（`ChatOptions.thinking` 可显式 `'enabled'` 关闭该行为）；个别网关不认识该字段返回 400 时自动去掉并重试；正文仍为空时的自动加码重试上限从 8192 提高到 16384，并把重试超时放宽到 240s；`ChatOptions` 新增 `thinking?: 'disabled' | 'enabled'`
+- **超时保护（`core/ai/processor.ts`）**：`generateIllustrated` / `generateDraft` / `generateImageText` 显式给 180s 超时（不增加正常耗时，避免长 JSON 半路被 90s 默认超时掐断）
+- **实测（鱼骨 API，本机 Key，不输出 Key）**：`deepseek-v4-pro` 原文 max_tokens=8192 → 41.6s 正文 0 / reasoning 16184；加 `thinking: disabled` → 35.3s 返回 2815 字符合法 JSON；`deepseek-v4.1-flash` 短请求 8.8s→4.9s（思考关闭）；`gpt-6.3-astra` 不受影响（46.3s 返回 3060 字符合法 JSON）
+- **测试**：core 430（+4：DeepSeek 带 thinking、GPT 不带、400 自动回退、8192→16384 重试）；extension 478 不变；typecheck、bundle、crx 通过
+
 ### v2.19.0 一键原地更新：GitHub Release 下载 → 校验 → 覆盖扩展目录 → 自动重载（解压安装 / 数据全保留）（2027-01-03）
 - **原地更新引擎（`lib/updater.ts`）**：File System Access API 目录授权（校验目录 `manifest.json` 的 `key` 与当前扩展一致）、句柄存 IndexedDB（`ugaeo-updater`）；`downloadReleaseZip`（流式下载 + 进度）、`extractUpdateZip`（JSZip，拒绝路径穿越）、`inspectUpdatePackage`（根目录 manifest、key 一致、版本必须等于 Release 标注）、`writeEntriesToDirectory`（保序覆盖 + 进度）、`applyInPlaceUpdate` 串起全流程；`ensureWritePermission` 区分交互 / 静默授权
 - **设置 → 版本更新（`UpdatePanel`）**：当前版本 / 检查更新 / 更新说明折叠；首次「选择扩展安装目录」授权一次，显示已授权目录与目录内版本，可重新授权 / 更换 / 清除；「一键更新到 vX」完成后 `chrome.runtime.reload()` 自动重载；「有新版本时自动原地更新」开关（默认关，进入本页且权限仍有效时自动执行）；保留 zip / crx 手动更新与「不要点移除」提示

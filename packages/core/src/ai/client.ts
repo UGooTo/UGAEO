@@ -58,6 +58,12 @@ export interface ChatOptions {
    * 仅连通性测试使用；正常生成任务必须拿到正文，仍会按空内容报错。
    */
   allowEmptyContent?: boolean
+  /**
+   * 是否向模型发送 `thinking: { type: 'disabled' }`（默认对 DeepSeek v4 / R1 系自动开启）。
+   * 长文任务（爆款文章）在思考模型上会把 8192 的输出预算全花在 reasoning 上、正文为空；
+   * 关闭思考后稳定 30~40s 出稿，也省 token。个别网关不支持该字段时会自动去掉重试。
+   */
+  thinking?: 'disabled' | 'enabled'
 }
 
 export interface ModelInfo {
@@ -273,19 +279,31 @@ export class OpenAICompatibleClient {
    *
    * usage 解析 OpenAI 兼容字段 prompt_tokens / completion_tokens / total_tokens；
    * 网关没返回 usage 时字段记 0 并标 estimated=true，同时通知 onUsage 记账。
+   *
+   * 对 DeepSeek v4 等「先思考再回答」的模型默认关闭思考（thinking: disabled）：
+   * 爆款文章这类长 JSON 任务在思考模式下会用满 8192 输出预算、正文为空（v2.20 修复）。
    */
   async chatWithUsage(
     messages: ChatMessage[],
     options: ChatOptions = {}
   ): Promise<{ text: string; usage: AICallUsage }> {
     const model = options.model || this.defaultModel
+    const baseTimeout = options.timeout ?? this.timeout
+    const disableThinking =
+      options.thinking !== 'enabled' && /^deepseek[-_.]?(v4|r1)/i.test(model)
 
-    const request = async (maxTokens?: number) => {
+    const request = async (
+      maxTokens: number | undefined,
+      withThinkingDisabled: boolean,
+      timeoutMs: number
+    ) => {
       const body = {
         model,
         messages,
         temperature: options.temperature ?? this.temperature,
         ...(maxTokens ? { max_tokens: maxTokens } : {}),
+        // DeepSeek v4 系支持 thinking: { type: 'disabled' }；不支持该字段的网关会在下面自动去掉重试
+        ...(withThinkingDisabled ? { thinking: { type: 'disabled' } } : {}),
         stream: false,
       }
       const response = await this.fetchWithTimeout(
@@ -295,12 +313,21 @@ export class OpenAICompatibleClient {
           headers: this.headers(),
           body: JSON.stringify(body),
         },
-        options.timeout ?? this.timeout,
+        timeoutMs,
         options.signal
       )
 
       if (!response.ok) {
-        throw new AIError(describeHttpError(response.status, await readErrorBody(response)), response.status)
+        const errorText = await readErrorBody(response)
+        // 少数中转站不认识 thinking 字段会直接 400：去掉后原样重试一次
+        if (
+          withThinkingDisabled &&
+          response.status === 400 &&
+          /thinking|unknown|unsupported|extra/i.test(errorText)
+        ) {
+          return request(maxTokens, false, timeoutMs)
+        }
+        throw new AIError(describeHttpError(response.status, errorText), response.status)
       }
 
       const data = (await response.json()) as {
@@ -346,18 +373,21 @@ export class OpenAICompatibleClient {
     }
 
     const maxTokens = options.maxTokens
-    let result = await request(maxTokens)
+    let result = await request(maxTokens, disableThinking, baseTimeout)
 
-    // 预算被思考吃光时，自动把 max_tokens 加到 3 倍（至少 2048，封顶 8192）重试一次：
-    // 标题 / 摘要 / 选题推荐这些短任务的预算本来就不大，思考模型很容易只吐思考不吐正文。
+    // 预算被思考吃光时，自动把 max_tokens 加到 3 倍（至少 2048，封顶 16384）并给足超时重试一次：
+    // 标题 / 摘要 / 选题推荐 / 长文这些任务在思考模型上都可能只吐思考不吐正文。
     if (
       !result.content.trim() &&
       !options.allowEmptyContent &&
       maxTokens &&
       (result.hasReasoning || result.finishReason === 'length')
     ) {
-      const boosted = Math.min(8192, Math.max(maxTokens * 3, 2048))
-      if (boosted > maxTokens) result = await request(boosted)
+      const boosted = Math.min(16384, Math.max(maxTokens * 3, 2048))
+      if (boosted > maxTokens) {
+        // 重试时保持关闭思考；若网关实际仍要求思考，长文可能要 2 分钟以上，给 240s 超时
+        result = await request(boosted, disableThinking, Math.max(baseTimeout, 240_000))
+      }
     }
 
     if (!result.content.trim() && !options.allowEmptyContent) {

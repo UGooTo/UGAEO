@@ -212,7 +212,8 @@ export class OpenAIProcessor implements AIProcessor {
         { role: 'system', content: SYSTEM_EDITOR },
         { role: 'user', content: draftPrompt(input) },
       ],
-      { temperature: 0.8, maxTokens: 4096 }
+      // 长 JSON 在不同模型上可能要 40~90s，超时给足 180s（不增加耗时，只避免半路被掐）
+      { temperature: 0.8, maxTokens: 4096, timeout: 180_000 }
     )
 
     const result = parseDraft(raw, input.title || input.prompt)
@@ -234,7 +235,7 @@ export class OpenAIProcessor implements AIProcessor {
         { role: 'system', content: SYSTEM_EDITOR },
         { role: 'user', content: articlePipelinePrompt(input) },
       ],
-      { temperature: 0.8, maxTokens: 8192 }
+      { temperature: 0.8, maxTokens: 8192, timeout: 180_000 }
     )
 
     const result = parseArticlePipeline(raw)
@@ -272,7 +273,7 @@ export class OpenAIProcessor implements AIProcessor {
         { role: 'system', content: SYSTEM_EDITOR },
         { role: 'user', content: imageTextPrompt({ ...input, style }) },
       ],
-      { temperature: 0.85, maxTokens: 3000 }
+      { temperature: 0.85, maxTokens: 3000, timeout: 180_000 }
     )
 
     const result = parseImageText(raw, style)

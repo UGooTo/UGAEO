@@ -124,3 +124,99 @@ describe('extractJSON', () => {
     expect(extractJSON('完全不是 JSON')).toBeNull()
   })
 })
+
+describe('DeepSeek v4 思考开关与长文预算', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('deepseek-v4 系默认带 thinking: disabled，并在正文返回后正常结束', async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>)
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"ok":true}' }, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 },
+          }),
+          { status: 200 }
+        )
+      })
+    )
+    const client = new OpenAICompatibleClient({ apiKey: 'k', baseUrl: 'https://example.com/v1', model: 'deepseek-v4-pro' })
+    const text = await client.chat([{ role: 'user', content: '写文章' }], { maxTokens: 8192 })
+    expect(text).toBe('{"ok":true}')
+    expect(bodies[0].thinking).toEqual({ type: 'disabled' })
+    expect(bodies[0].max_tokens).toBe(8192)
+  })
+
+  it('非 DeepSeek 模型不发送 thinking 字段', async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>)
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }),
+          { status: 200 }
+        )
+      })
+    )
+    const client = new OpenAICompatibleClient({ apiKey: 'k', baseUrl: 'https://example.com/v1', model: 'gpt-6.3-astra' })
+    await client.chat([{ role: 'user', content: 'hi' }], { maxTokens: 512 })
+    expect(bodies[0].thinking).toBeUndefined()
+  })
+
+  it('网关不认 thinking 字段返回 400 时自动去掉并重试', async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>
+        bodies.push(body)
+        if (body.thinking) {
+          return new Response(JSON.stringify({ error: { message: 'unknown field: thinking' } }), { status: 400 })
+        }
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }),
+          { status: 200 }
+        )
+      })
+    )
+    const client = new OpenAICompatibleClient({ apiKey: 'k', baseUrl: 'https://example.com/v1', model: 'deepseek-v4-pro' })
+    await expect(client.chat([{ role: 'user', content: 'hi' }], { maxTokens: 1000 })).resolves.toBe('ok')
+    expect(bodies).toHaveLength(2)
+    expect(bodies[0].thinking).toEqual({ type: 'disabled' })
+    expect(bodies[1].thinking).toBeUndefined()
+  })
+
+  it('8192 预算被思考吃光时，自动加到 16384 重试（不再封顶在 8192）', async () => {
+    const budgets: number[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { max_tokens?: number }
+        budgets.push(body.max_tokens || 0)
+        if (budgets.length === 1) {
+          return new Response(
+            JSON.stringify({
+              choices: [{ message: { content: '', reasoning_content: 'thinking long...' }, finish_reason: 'stop' }],
+              usage: { prompt_tokens: 100, completion_tokens: 8192, total_tokens: 8292 },
+            }),
+            { status: 200 }
+          )
+        }
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: '{"title":"ok"}' }, finish_reason: 'stop' }] }),
+          { status: 200 }
+        )
+      })
+    )
+    const client = new OpenAICompatibleClient({ apiKey: 'k', baseUrl: 'https://example.com/v1', model: 'deepseek-v4-pro' })
+    const text = await client.chat([{ role: 'user', content: '写长文' }], { maxTokens: 8192 })
+    expect(text).toBe('{"title":"ok"}')
+    expect(budgets).toEqual([8192, 16384])
+  })
+})
