@@ -186,7 +186,12 @@ export function UpdatePanel() {
         }
         await validateExtensionDirectory(dir)
         const result = await applyInPlaceUpdate({
-          zipUrl: zip.url,
+          sources: [
+            // 优先 GitHub API 资产地址（api.github.com + Accept: octet-stream 跳转下载）：
+            // 部分网络直连 github.com/releases/download 会 Failed to fetch，这一步能绕开
+            ...(zip.apiUrl ? [{ url: zip.apiUrl, headers: { Accept: 'application/octet-stream' } }] : []),
+            { url: zip.url },
+          ],
           expectedVersion: info.latest,
           dir,
           onProgress: setProgress,

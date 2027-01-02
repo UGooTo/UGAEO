@@ -6,6 +6,13 @@
 
 ## Unreleased
 
+### v2.20.2 修复一键更新下载失败 Failed to fetch（改走 GitHub API 资产通道 + 多来源回退）（2027-01-03）
+- **根因**：`github.com/releases/download/...` 直链在部分网络下会 Failed to fetch（实测该域名连接被重置 / 504）；而 `api.github.com/repos/.../releases/assets/{id}` 配合 `Accept: application/octet-stream` 可 302 到 `release-assets.githubusercontent.com` 正常下载（实测未登录即可下载完整 1,451,376 B）
+- **更新检查（`update-service.ts`）**：`ReleaseAsset` 新增 `apiUrl`（按 asset id 生成 API 资产地址），zip / crx 资产都带
+- **下载器（`lib/updater.ts`）**：`downloadReleaseZip` 支持多来源按顺序回退（`DownloadSource[]`，可带请求头）；`applyInPlaceUpdate` 改收 `sources`；全部失败时给出中文汇总原因
+- **版本更新页（`UpdatePanel`）**：一键更新优先走 API 资产地址（带 `Accept: application/octet-stream`），失败自动退回直链
+- **测试**：extension 482（+3：API 通道优先、回退与中文报错、apiUrl 接线守卫）；core 430 不变；typecheck、bundle、crx 通过
+
 ### v2.20.1 修复更新检查停在旧 Release（补发 Release 流程 + 版本更新提示）（2027-01-03）
 - **根因**：v2.13–v2.20 只 push 了 commit / 未创建 GitHub Release，`releases/latest` 仍指向 v2.12.0；本机 v2.19.0 对比 v2.12.0 判定「已是最新」，因此看不到一键更新按钮。
 - **发版脚本 `scripts/release-gh.mjs`（`pnpm release`）**：读取 manifest 版本号与 `CHANGELOG.md` 对应段落，自动创建 / 更新 `vX.Y.Z` Release，并上传 `ugaeo-vX.Y.Z.zip` / `.crx`（同名资产已存在则跳过）；Token 取 `GITHUB_TOKEN` 或本机 git 凭据

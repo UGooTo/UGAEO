@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import JSZip from 'jszip'
 import {
+  downloadReleaseZip,
   extractUpdateZip,
   inspectUpdatePackage,
   validateExtensionDirectory,
@@ -144,6 +145,63 @@ describe('覆盖写入目录', () => {
     expect(files['src/popup/index.html']).toBe('<html>new</html>')
     expect(files['old.txt']).toBe('keep')
     expect(progress).toEqual([[1, 3], [2, 3], [3, 3]])
+  })
+})
+
+describe('更新包下载：多来源回退', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('直链 github.com 报 Failed to fetch 时，自动改走 API 资产地址（带 Accept: octet-stream）', async () => {
+    const calls: Array<{ url: string; headers?: Record<string, string> }> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, headers: (init?.headers as Record<string, string>) || undefined })
+        if (url.includes('github.com/releases/download')) throw new TypeError('Failed to fetch')
+        if (url.includes('api.github.com/repos/UGooTo/UGAEO/releases/assets/')) {
+          return new Response(new Uint8Array([1, 2, 3, 4]), { status: 200, headers: { 'content-length': '4' } })
+        }
+        return new Response('not found', { status: 404 })
+      })
+    )
+    const bytes = await downloadReleaseZip([
+      { url: 'https://api.github.com/repos/UGooTo/UGAEO/releases/assets/123', headers: { Accept: 'application/octet-stream' } },
+      { url: 'https://github.com/UGooTo/UGAEO/releases/download/v2.20.2/ugaeo-v2.20.2.zip' },
+    ])
+    expect(Array.from(bytes)).toEqual([1, 2, 3, 4])
+    expect(calls[0].url).toContain('/releases/assets/123')
+    expect(calls[0].headers).toEqual({ Accept: 'application/octet-stream' })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('API 地址失败时退回直链；全部失败给出中文原因', async () => {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url)
+        if (url.includes('api.github.com')) return new Response('rate limited', { status: 403 })
+        if (url.includes('github.com/releases/download')) throw new TypeError('Failed to fetch')
+        return new Response('nope', { status: 500 })
+      })
+    )
+    await expect(
+      downloadReleaseZip([
+        { url: 'https://api.github.com/repos/UGooTo/UGAEO/releases/assets/123' },
+        { url: 'https://github.com/UGooTo/UGAEO/releases/download/v2.20.2/ugaeo-v2.20.2.zip' },
+      ])
+    ).rejects.toThrow('下载更新包失败')
+    expect(urls).toHaveLength(2)
+  })
+
+  it('更新检查为每个资产补上 apiUrl（供一键更新优先走 API 通道）', () => {
+    const service = read('../src/background/update-service.ts')
+    const panel = read('../src/console/components/UpdatePanel.tsx')
+    expect(service).toContain('apiUrl: `https://api.github.com/repos/UGooTo/UGAEO/releases/assets/${asset.id}`')
+    expect(panel).toContain('zip.apiUrl')
+    expect(panel).toContain("Accept: 'application/octet-stream'")
   })
 })
 

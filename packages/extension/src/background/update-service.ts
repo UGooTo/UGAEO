@@ -21,8 +21,15 @@ const CACHE_TTL = 48 * 60 * 60 * 1000
 
 export interface ReleaseAsset {
   name: string
+  /** 浏览器直接下载地址（github.com/releases/download/…，部分网络会连不上） */
   url: string
   size: number
+  /**
+   * GitHub API 资产地址（api.github.com/repos/.../releases/assets/{id}）。
+   * 配合 `Accept: application/octet-stream` 使用，可绕开 github.com 直链被墙的情况，
+   * 扩展内一键更新的下载优先走这里。
+   */
+  apiUrl?: string
 }
 
 export interface UpdateInfo {
@@ -143,7 +150,7 @@ export async function checkForUpdate(force = false): Promise<UpdateInfo | null> 
       html_url?: string
       body?: string
       published_at?: string
-      assets?: Array<{ name?: string; browser_download_url?: string; size?: number }>
+      assets?: Array<{ id?: number; name?: string; browser_download_url?: string; size?: number }>
     }
 
     const latest = normalizeVersion(data.tag_name || '')
@@ -160,6 +167,9 @@ export async function checkForUpdate(force = false): Promise<UpdateInfo | null> 
           name: asset.name as string,
           url: asset.browser_download_url as string,
           size: asset.size || 0,
+          ...(typeof asset.id === 'number'
+            ? { apiUrl: `https://api.github.com/repos/UGooTo/UGAEO/releases/assets/${asset.id}` }
+            : {}),
         })),
       checkedAt: Date.now(),
     }

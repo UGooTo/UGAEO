@@ -35,7 +35,7 @@ function createServer(): Server {
   const server = new Server(
     {
       name: 'sync-assistant',
-      version: '2.20.1',
+      version: '2.20.2',
     },
     {
       capabilities: {
@@ -320,7 +320,7 @@ async function startSSEMode() {
   app.get('/', (_req: Request, res: Response) => {
     res.json({
       name: 'Sync Assistant MCP Server',
-      version: '2.20.1',
+      version: '2.20.2',
       extensionConnected: bridge.isConnected(),
     })
   })

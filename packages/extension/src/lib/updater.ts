@@ -205,12 +205,20 @@ export async function clearUpdateDirectory(): Promise<void> {
 
 /* --------------------------------- 下载与解压 --------------------------------- */
 
-export async function downloadReleaseZip(
-  url: string,
+export interface DownloadSource {
+  url: string
+  headers?: Record<string, string>
+}
+
+async function downloadFromSource(
+  source: DownloadSource,
   onProgress?: (loaded: number, total: number) => void
 ): Promise<Uint8Array> {
-  const response = await fetch(url, { cache: 'no-store' })
-  if (!response.ok) throw new Error(`下载更新包失败（HTTP ${response.status}）`)
+  const response = await fetch(source.url, {
+    cache: 'no-store',
+    ...(source.headers ? { headers: source.headers } : {}),
+  })
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
   const total = Number(response.headers.get('content-length') || 0)
   if (!response.body) return new Uint8Array(await response.arrayBuffer())
   const reader = response.body.getReader()
@@ -232,6 +240,31 @@ export async function downloadReleaseZip(
     offset += chunk.length
   }
   return out
+}
+
+/**
+ * 下载 Release 资产，按来源顺序自动回退。
+ *
+ * 为什么有多个来源：部分网络连 github.com 直链会直接 Failed to fetch，
+ * 但 api.github.com 的资产接口（带 Accept: application/octet-stream）可以正常跳转下载，
+ * 所以优先走 API 来源，失败再退回直链。
+ */
+export async function downloadReleaseZip(
+  sources: DownloadSource[] | string,
+  onProgress?: (loaded: number, total: number) => void
+): Promise<Uint8Array> {
+  const list = (typeof sources === 'string' ? [{ url: sources }] : sources).filter(item => item.url)
+  if (!list.length) throw new Error('没有可用的下载地址')
+  const failures: string[] = []
+  for (const source of list) {
+    try {
+      return await downloadFromSource(source, onProgress)
+    } catch (error) {
+      const message = (error as Error).message || '网络错误'
+      failures.push(message)
+    }
+  }
+  throw new Error(`下载更新包失败（${failures.join('；') || '网络不可达'}），请检查网络或手动下载 zip 覆盖`)
 }
 
 /** 解压更新包（只取文件，过滤目录；拒绝路径穿越） */
@@ -314,14 +347,14 @@ export async function writeEntriesToDirectory(
 
 /** 一键原地更新：下载 → 解压 → 校验 → 覆盖写入（调用方随后执行 chrome.runtime.reload()） */
 export async function applyInPlaceUpdate(options: {
-  zipUrl: string
+  sources: DownloadSource[] | string
   expectedVersion: string
   dir: DirHandleLike
   onProgress?: (progress: UpdateProgress) => void
 }): Promise<{ version: string; files: number }> {
-  const { zipUrl, expectedVersion, dir, onProgress } = options
+  const { sources, expectedVersion, dir, onProgress } = options
   onProgress?.({ phase: 'download', message: '正在下载更新包…', loaded: 0, total: 0 })
-  const bytes = await downloadReleaseZip(zipUrl, (loaded, total) => {
+  const bytes = await downloadReleaseZip(sources, (loaded, total) => {
     const text = total
       ? `正在下载 ${Math.min(100, Math.round((loaded / total) * 100))}%`
       : `已下载 ${(loaded / 1024).toFixed(0)} KB`
